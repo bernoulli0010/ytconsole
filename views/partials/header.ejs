@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
 <header class="topbar">
@@ -38,6 +38,7 @@
       <a href="/" class="<%= path === '/' ? 'on' : '' %>">Forum</a>
       <a href="/yeni-mesajlar" class="<%= path === '/yeni-mesajlar' ? 'on' : '' %>">Yeni Mesajlar</a>
       <a href="/uyeler" class="<%= path === '/uyeler' ? 'on' : '' %>">Üyeler</a>
+      <% if (user && user.role === 'admin') { %><a href="/strateji" class="nav-admin <%= path.startsWith('/strateji') ? 'on' : '' %>">Strateji</a><% } %>
     </nav>
     <form class="search" action="/ara" role="search">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -58,6 +59,7 @@
             <a href="<%= h.userUrl(user.username) %>">Profilim</a>
             <a href="/profil/duzenle">Profili düzenle</a>
             <a href="/yeni-konu">Yeni konu aç</a>
+            <% if (user.role === 'admin') { %><a href="/strateji">İçerik stratejisi</a><% } %>
             <form method="post" action="/cikis"><button type="submit">Çıkış yap</button></form>
           </div>
         </details>

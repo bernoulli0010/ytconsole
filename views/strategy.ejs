@@ -1,0 +1,159 @@
+<%- include('partials/header') %>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span>
+  <% if (node) { %><a href="/strateji">İçerik Stratejisi</a><span>›</span><span><%= node.name %></span>
+  <% } else { %><span>İçerik Stratejisi</span><% } %>
+</nav>
+
+<div class="st-layout">
+  <aside class="card st-side">
+    <nav aria-label="Strateji sayfaları">
+      <h2>Genel bakış</h2>
+      <a href="/strateji" class="<%= node ? '' : 'on' %>"<% if (!node) { %> aria-current="page"<% } %>><i class="st-dot"></i>Özet</a>
+      <% s.nodes.forEach(function (n) { %>
+      <a href="/strateji/<%= n.slug %>" class="st-<%= n.slug %> <%= node === n ? 'on' : '' %>"<% if (node === n) { %> aria-current="page"<% } %>><i class="st-dot"></i><%= n.name %></a>
+      <% }) %>
+      <h2>Plan</h2>
+      <a href="/strateji#yol-haritasi"><i class="st-dot"></i>Yol haritası</a>
+      <a href="/strateji#yayin-dengesi"><i class="st-dot"></i>Yayın dengesi</a>
+    </nav>
+  </aside>
+
+  <div class="st-main">
+  <% if (node) { %>
+    <% var prev = s.nodes[node.phase - 2], next = s.nodes[node.phase]; %>
+    <article class="card st-hero st-<%= node.slug %>">
+      <span class="st-icon" aria-hidden="true"><%= node.icon %></span>
+      <p class="st-when"><%= node.phase %>. aşama · <%= node.when %></p>
+      <h1><%= node.name %> video</h1>
+      <% node.body.forEach(function (p) { %><p><%= p %></p><% }) %>
+    </article>
+
+    <dl class="st-facts">
+      <% node.facts.forEach(function (f) { %><div class="card"><dt><%= f[0] %></dt><dd><%= f[1] %></dd></div><% }) %>
+    </dl>
+
+    <div class="st-two">
+      <section class="card st-box st-<%= node.slug %>">
+        <h2>Kahve kanalından örnekler</h2>
+        <ul class="st-examples">
+          <% node.examples.forEach(function (e) { %>
+          <li><%= e[0] %><% if (e[1]) { %> <span class="st-tag"><%= e[1] %> kitlesi</span><% } %></li>
+          <% }) %>
+        </ul>
+      </section>
+      <section class="card st-box st-<%= node.slug %>">
+        <h2>Yayınlamadan önce kontrol et</h2>
+        <ul class="st-checks">
+          <% node.checks.forEach(function (c) { %><li><%= c %></li><% }) %>
+        </ul>
+      </section>
+    </div>
+
+    <nav class="st-pager" aria-label="Aşamalar arası geçiş">
+      <% if (prev) { %><a class="btn ghost" href="/strateji/<%= prev.slug %>">← <%= prev.name %></a><% } else { %><a class="btn ghost" href="/strateji">← Özet</a><% } %>
+      <% if (next) { %><a class="btn" href="/strateji/<%= next.slug %>"><%= next.name %> →</a><% } else { %><a class="btn" href="/strateji#yayin-dengesi">Yayın dengesi →</a><% } %>
+    </nav>
+
+  <% } else { %>
+    <div class="st-head">
+      <div>
+        <h1>YouTube İçerik Stratejisi</h1>
+        <p class="muted">5 video türü, adım adım büyüme planı ve örnek bir kahve kanalı</p>
+      </div>
+      <a class="btn" href="/strateji/temel">İlk aşamadan başla →</a>
+    </div>
+
+    <div class="st-cards">
+      <% s.nodes.forEach(function (n) { %>
+      <a class="card st-card st-<%= n.slug %>" href="/strateji/<%= n.slug %>">
+        <span class="st-icon" aria-hidden="true"><%= n.icon %></span>
+        <b><%= n.name %></b>
+        <span class="muted"><%= n.tagline %></span>
+        <span class="st-tag"><%= n.phase %>. aşama</span>
+      </a>
+      <% }) %>
+    </div>
+
+    <section class="card st-section" id="yol-haritasi">
+      <div class="st-sec-h">
+        <h2>Kanal yol haritası</h2>
+        <p class="muted">Sıfırdan başlayan bir kahve kanalı için örnek plan. Süreleri kendi yayın hızına göre ayarla.</p>
+      </div>
+      <div class="st-scroll" tabindex="0" role="region" aria-label="Kanal yol haritası tablosu">
+        <table class="st-table st-road">
+          <thead><tr><th>Zaman</th><th>Tür</th><th>Ne yapmalı?</th><th>Örnek video</th><th>Hedef</th></tr></thead>
+          <tbody>
+          <% s.nodes.forEach(function (n) { %>
+            <tr class="st-<%= n.slug %>">
+              <td class="st-nowrap"><%= n.when %></td>
+              <td><a class="st-tag" href="/strateji/<%= n.slug %>"><%= n.name %></a></td>
+              <td><%= n.plan %></td>
+              <td class="st-ex"><%= n.examples[0][0] %></td>
+              <td><%= n.outcome %></td>
+            </tr>
+          <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="st-two">
+      <section class="card st-box">
+        <h2>Kısa özet</h2>
+        <ul class="st-ref">
+          <% s.nodes.forEach(function (n) { %>
+          <li class="st-<%= n.slug %>"><span class="st-name"><%= n.name %></span><b>"<%= n.motto %>"</b><span class="muted"><%= n.short %></span></li>
+          <% }) %>
+        </ul>
+      </section>
+      <section class="card st-box">
+        <h2>Mahalle kahvecisi benzetmesi</h2>
+        <p>Kanalını yeni açılmış bir kahve dükkânı gibi düşün. Kahven güzel olabilir, ama insanların önce seni bulması, sonra da geri gelmesi gerekir. Her video türü bu işin bir parçasını üstlenir.</p>
+        <ul class="st-ref">
+          <% s.analogy.forEach(function (a) { %>
+          <li class="st-<%= a[0] %>"><span class="st-name"><%= s.bySlug[a[0]].name %></span><span><%= a[1] %></span></li>
+          <% }) %>
+        </ul>
+      </section>
+    </div>
+
+    <div class="st-two">
+      <% s.compares.forEach(function (c) { var a = s.bySlug[c.a], b = s.bySlug[c.b]; %>
+      <section class="card st-section">
+        <div class="st-sec-h">
+          <h2><%= a.name %> ve <%= b.name %></h2>
+          <p class="muted"><%= c.sub %></p>
+        </div>
+        <table class="st-table st-cmp">
+          <thead><tr><td></td><th scope="col" class="st-<%= a.slug %>"><span class="st-name"><%= a.name %></span></th><th scope="col" class="st-<%= b.slug %>"><span class="st-name"><%= b.name %></span></th></tr></thead>
+          <tbody>
+          <% c.rows.forEach(function (r) { %><tr><th scope="row"><%= r[0] %></th><td><%= r[1] %></td><td><%= r[2] %></td></tr><% }) %>
+          </tbody>
+        </table>
+      </section>
+      <% }) %>
+    </div>
+
+    <section class="card st-box" id="yayin-dengesi">
+      <h2>Aylık yayın dengesi</h2>
+      <p class="muted">İlk aşamalar bitince ayda 4 videoyu böyle dağıtabilirsin. Daha sık yayın yapıyorsan aynı oranı koru, sonuçlara göre değiştir.</p>
+      <div class="st-ratio">
+        <% s.ratio.forEach(function (r) { %>
+        <div class="st-<%= r.nodes[0] %>">
+          <span class="st-count"><b><%= r.count %></b> video / ay</span>
+          <h3><%= r.title %></h3>
+          <p class="muted"><%= r.text %></p>
+        </div>
+        <% }) %>
+      </div>
+      <ol class="st-flow">
+        <% s.nodes.forEach(function (n) { %>
+        <li class="st-<%= n.slug %>"><span class="st-icon" aria-hidden="true"><%= n.icon %></span><span class="st-name"><%= n.name %></span><span class="muted small">"<%= n.motto %>"</span></li>
+        <% }) %>
+      </ol>
+      <p class="muted small">Bu plan bir garanti değil, çalışma çerçevesidir. Her aşamadan sonra YouTube Studio verilerine bak ve planı güncelle.</p>
+    </section>
+  <% } %>
+  </div>
+</div>
+<%- include('partials/footer') %>

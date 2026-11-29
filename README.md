@@ -31,6 +31,7 @@ Tablolar `forum` şemasında durur ve RLS açıktır; Supabase'in herkese açık
 - YouTube linkleri mesajda otomatik video olarak gömülür
 - Üye profilleri (kanal linki, hakkında), üye listesi, arama
 - Yönetici/moderatör: konu sabitleme, kilitleme, silme
+- **İçerik stratejisi** (`/strateji`): 5 video türü ve büyüme planı. Yalnızca yöneticiler görür, metinler `strategy.js` dosyasında
 - Koyu / açık tema, mobil uyumlu
 
 ## Moderatör atama

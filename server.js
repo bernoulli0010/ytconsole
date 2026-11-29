@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const db = require('./db');
 const h = require('./helpers');
+const strategy = require('./strategy');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -154,6 +155,7 @@ function checkPassword(pw, stored) {
   const b = Buffer.from(hex, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+const isAdmin = (u) => !!u && u.role === 'admin';
 const isMod = (u) => !!u && (u.role === 'admin' || u.role === 'mod');
 const toInt = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 && n < 2147483647 ? n : 0; };
 const clampPage = (v, pages) => Math.min(Math.max(1, toInt(v) || 1), pages);
@@ -217,6 +219,11 @@ function requireUser(req, res, next) {
 function requireMod(req, res, next) {
   if (isMod(req.user)) return next();
   return fail(req, res, 403, 'Bu işlem için yetkin yok.');
+}
+// Yönetici olmayanlara sayfanın varlığını belli etmemek için 404 döner.
+function requireAdmin(req, res, next) {
+  if (isAdmin(req.user)) return next();
+  return notFound(req, res);
 }
 
 // Basit deneme sınırlayıcı (giriş / kayıt) - sunucu örneği başına
@@ -451,6 +458,16 @@ app.post('/api/heartbeat', async (req, res) => {
     members: o.members.slice(0, 40).map((m) => ({ u: m.username, r: m.role })),
     memberCount: o.members.length,
   });
+});
+
+// ---------- İçerik stratejisi (yalnızca yönetici) ----------
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+app.get(['/strateji', '/strateji/:slug'], requireAdmin, async (req, res) => {
+  const slug = req.params.slug;
+  const node = slug ? strategy.nodes.find((n) => n.slug === slug) : null;
+  if (slug && !node) return notFound(req, res);
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'strategy', { title: node ? `${node.name} · İçerik Stratejisi` : 'İçerik Stratejisi', s: strategy, node }, null);
 });
 
 // ---------- Çevrimiçi / üyeler / arama ----------
