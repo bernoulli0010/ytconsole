@@ -2,6 +2,7 @@
 <section class="card form-card auth">
   <h1>Tekrar hoş geldin</h1>
   <p class="muted">ytconsole hesabınla giriş yap.</p>
+  <% if (locals.membersOnly) { %><div class="alert wait" role="status">Konuları yalnızca üyeler görebilir. Devam etmek için giriş yap ya da ücretsiz kayıt ol.</div><% } %>
   <% if (error) { %><div class="alert"><%= error %></div><% } %>
   <form method="post" action="/giris" class="form">
     <input type="hidden" name="r" value="<%= r %>">

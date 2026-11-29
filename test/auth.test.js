@@ -555,6 +555,57 @@ test('gizlilik: Google dönüş kodu ve kimliği herkese açık sayfalarda gör�
   }
 });
 
+test('konular: içerik yalnızca üyelere açık, ziyaretçi giriş sayfasına yönlendirilir', async () => {
+  const now = Date.now();
+  const author = await userRow('kurucu');
+  const cat = await db.one("SELECT id FROM forum.categories WHERE slug <> 'duyurular' LIMIT 1");
+  const add = async (title, body, approved) => {
+    const t = await db.one(`INSERT INTO forum.threads(category_id, user_id, title, created_at, last_post_at, last_post_user, approved)
+      VALUES($1,$2,$3,$4,$4,$2,$5) RETURNING id`, [cat.id, author.id, title, now, approved]);
+    const p = await db.one('INSERT INTO forum.posts(thread_id, user_id, body, created_at) VALUES($1,$2,$3,$4) RETURNING id', [t.id, author.id, body, now]);
+    return { tid: t.id, pid: p.id };
+  };
+  const open = await add('Uyelere ozel baslik', 'cokgizliicerik burada', 1);
+  const pending = await add('Bekleyen baslik', 'bekleyenicerik burada', 0);
+
+  // Yayındaki, onay bekleyen ve olmayan konu ziyaretçiye aynı yanıtı verir
+  const guest = new Client();
+  for (const url of [`/konu/${open.tid}-uyelere-ozel-baslik?sayfa=1`, `/mesaj/${open.pid}`, `/konu/${pending.tid}`, `/mesaj/${pending.pid}`, '/konu/999999', '/mesaj/999999']) {
+    const r = await guest.get(url);
+    assert.equal(r.status, 302, url);
+    assert.equal(r.location, '/giris?r=' + encodeURIComponent(url));
+    assert.match((await guest.get(r.location)).body, /Konuları yalnızca üyeler görebilir/);
+  }
+  assert.doesNotMatch((await guest.get('/giris')).body, /Konuları yalnızca üyeler görebilir/);
+  assert.equal((await db.one('SELECT views FROM forum.threads WHERE id = $1', [open.tid])).views, 0);
+
+  // Başlıklar görünür; mesaj metni arama, profil ve listelerden sızmaz
+  for (const url of ['/', '/yeni-mesajlar', '/ara?q=ozel+baslik', '/uye/kurucu']) {
+    const { status, body } = await guest.get(url);
+    assert.equal(status, 200, url);
+    assert.ok(body.includes('Uyelere ozel baslik') && !body.includes('cokgizliicerik'), url);
+  }
+  assert.ok(!(await guest.get('/ara?q=cokgizliicerik')).body.includes('Uyelere ozel baslik'));
+  assert.match((await guest.get('/uye/kurucu')).body, /Mesajları yalnızca üyeler görebilir/);
+
+  // Üye, girişten sonra istediği konuya döner ve her şeyi görür
+  const url = `/konu/${open.tid}-uyelere-ozel-baslik`;
+  const member = new Client();
+  assert.equal((await member.login('ayse_1', PW, url)).location, url);
+  const page = await member.get(url);
+  assert.equal(page.status, 200);
+  assert.ok(page.body.includes('cokgizliicerik') && page.body.includes('name="mesaj"'));
+  assert.equal(page.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await member.get(`/mesaj/${open.pid}`)).location, `${url}#m${open.pid}`);
+  assert.ok((await member.get('/ara?q=cokgizliicerik')).body.includes('Uyelere ozel baslik'));
+  assert.ok((await member.get('/uye/kurucu')).body.includes('cokgizliicerik'));
+  assert.equal((await member.get(`/konu/${pending.tid}`)).status, 404);
+
+  // Çıkış yapınca erişim kapanır
+  await member.post('/cikis');
+  assert.equal((await member.get(url)).status, 302);
+});
+
 test('veritabanı: google_sub sütunu olmayan eski tablo veri kaybetmeden yükseltilir', async () => {
   const { PGlite } = require('@electric-sql/pglite');
   const { execFileSync } = require('child_process');

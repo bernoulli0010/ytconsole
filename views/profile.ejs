@@ -29,7 +29,8 @@
   </section>
   <section class="card list">
     <div class="list-h"><h2>Son mesajları</h2></div>
-    <% if (!posts.length) { %><div class="empty"><p>Henüz mesaj yok.</p></div><% } %>
+    <% if (!user) { %><div class="empty"><p>Mesajları yalnızca üyeler görebilir. <a href="/giris?r=<%= encodeURIComponent(h.userUrl(u.username)) %>">Giriş yap</a> ya da <a href="/kayit">ücretsiz kayıt ol</a>.</p></div>
+    <% } else if (!posts.length) { %><div class="empty"><p>Henüz mesaj yok.</p></div><% } %>
     <ul class="recent-posts">
       <% posts.forEach(function (p) { %>
       <li>

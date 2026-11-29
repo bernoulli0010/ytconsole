@@ -33,7 +33,7 @@
 
 <div class="posts">
 <% posts.forEach(function (p, i) {
-     var mine = user && user.id === p.user_id;
+     var mine = user.id === p.user_id;
      var online = isOnline(p.user_seen);
      var lv = h.level(p.post_count);
      var isOwner = p.user_id === t.user_id;
@@ -126,7 +126,7 @@
           </form>
         <% } %>
       </div>
-      <% if (user && t.approved && (!t.locked || isMod)) { %>
+      <% if (t.approved && (!t.locked || isMod)) { %>
       <div class="pf-right">
         <button type="button" class="pf-btn" data-quote="<%= p.username %>" data-quote-text="<%= h.excerpt(p.body, 300) %>">
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 5h16v10H9l-4 4v-4H4z" fill="currentColor"/></svg> alıntı
@@ -144,9 +144,7 @@
 <%- include('partials/pager') %>
 
 <section class="card reply" id="cevap">
-  <% if (!user) { %>
-    <p class="reply-guest">Cevap yazmak için <a href="/giris?r=<%= encodeURIComponent(base) %>">giriş yap</a> ya da <a href="/kayit">ücretsiz kayıt ol</a>.</p>
-  <% } else if (!t.approved) { %>
+  <% if (!t.approved) { %>
     <p class="reply-guest">Konu yayınlandığında cevap yazılabilir.</p>
   <% } else if (t.locked && !isMod) { %>
     <p class="reply-guest">🔒 Bu konu kilitli, yeni cevap yazılamaz.</p>

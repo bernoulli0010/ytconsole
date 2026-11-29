@@ -141,8 +141,9 @@ const q = {
   members: `SELECT u.username, u.role, u.created_at, u.last_seen, ${POST_COUNT} AS post_count
     FROM forum.users u WHERE ${REAL_USER} OR u.role = 'admin' ORDER BY post_count DESC, u.id LIMIT 200`,
 
+  // $2 = üye mi: ziyaretçinin araması mesaj metinlerine bakmaz, yalnızca başlıklara bakar
   search: `SELECT ${T_COLS}
-    WHERE t.approved = 1 AND (t.title ILIKE $1 OR EXISTS(SELECT 1 FROM forum.posts p WHERE p.thread_id = t.id AND p.body ILIKE $1))
+    WHERE t.approved = 1 AND (t.title ILIKE $1 OR $2::boolean AND EXISTS(SELECT 1 FROM forum.posts p WHERE p.thread_id = t.id AND p.body ILIKE $1))
     ORDER BY t.last_post_at DESC LIMIT 50`,
   searchUsers: 'SELECT username, role FROM forum.users WHERE username ILIKE $1 LIMIT 10',
 
@@ -314,7 +315,8 @@ app.get('/yeni-mesajlar', async (req, res) => {
   await page(req, res, 'latest', { title: 'Yeni Mesajlar', threads, page: p, pages, base: '/yeni-mesajlar', ...side }, 'Yeni mesajlara bakıyor');
 });
 
-app.get('/konu/:id', async (req, res) => {
+// Konu içerikleri yalnızca üyelere açık: ziyaretçi, konu aranmadan önce giriş sayfasına yönlendirilir
+app.get('/konu/:id', requireUser, async (req, res) => {
   const id = toInt(req.params.id);
   const t = id && await one(q.threadById, [id]);
   if (!t || !canSeeThread(t, req.user)) return notFound(req, res);
@@ -322,17 +324,17 @@ app.get('/konu/:id', async (req, res) => {
   const pages = Math.max(1, Math.ceil(total / POSTS_PER_PAGE));
   const p = clampPage(req.query.sayfa, pages);
   const [posts, first] = await Promise.all([
-    all(q.postsInThread, [req.user ? req.user.id : 0, t.id, POSTS_PER_PAGE, (p - 1) * POSTS_PER_PAGE]),
+    all(q.postsInThread, [req.user.id, t.id, POSTS_PER_PAGE, (p - 1) * POSTS_PER_PAGE]),
     one(q.firstPostId, [t.id]),
     t.approved ? all(q.incViews, [t.id]) : null,
   ]);
   if (t.approved) t.views += 1;
-  else res.set('Cache-Control', 'private, no-store');
+  res.set('Cache-Control', 'private, no-store');
   // Onaysız konunun başlığı herkese açık çevrimiçi listesinde görünmemeli: konum etiketi verilmez
   await page(req, res, 'thread', { title: t.title, t, posts, firstPostId: first.id, page: p, pages, base: h.threadUrl(t), offset: (p - 1) * POSTS_PER_PAGE }, t.approved ? `Konu: ${t.title}` : null);
 });
 
-app.get('/mesaj/:id', async (req, res) => {
+app.get('/mesaj/:id', requireUser, async (req, res) => {
   const id = toInt(req.params.id);
   const post = id && await one(q.postById, [id]);
   if (!post) return notFound(req, res);
@@ -535,7 +537,7 @@ app.get('/uye/:name', async (req, res) => {
   const u = await one(q.profile, [req.params.name]);
   if (!u) return notFound(req, res);
   const seePending = isAdmin(req.user) || (!!req.user && req.user.id === u.id);
-  const [threads, posts] = await Promise.all([all(q.userThreads, [u.id, seePending]), all(q.userPosts, [u.id, seePending])]);
+  const [threads, posts] = await Promise.all([all(q.userThreads, [u.id, seePending]), req.user ? all(q.userPosts, [u.id, seePending]) : []]);
   await page(req, res, 'profile', { title: u.username, u, threads, posts }, `Profil: ${u.username}`);
 });
 
@@ -559,7 +561,7 @@ app.get('/ara', async (req, res) => {
   let threads = [], users = [];
   if (term.length >= 2) {
     const like = '%' + term.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
-    [threads, users] = await Promise.all([all(q.search, [like]), all(q.searchUsers, [like])]);
+    [threads, users] = await Promise.all([all(q.search, [like, !!req.user]), all(q.searchUsers, [like])]);
   }
   res.locals.searchQ = term;
   await page(req, res, 'search', { title: term ? `"${term}" araması` : 'Arama', term, threads, users }, 'Arama yapıyor');
@@ -568,7 +570,8 @@ app.get('/ara', async (req, res) => {
 // ---------- Giriş / kayıt ----------
 app.get('/giris', async (req, res) => {
   if (req.user) return res.redirect('/');
-  await page(req, res, 'login', { title: 'Giriş yap', r: safeRedirect(req.query.r), error: null, form: {} }, 'Giriş yapıyor');
+  const r = safeRedirect(req.query.r);
+  await page(req, res, 'login', { title: 'Giriş yap', r, error: null, form: {}, membersOnly: /^\/(konu|mesaj)\/\d/.test(r) }, 'Giriş yapıyor');
 });
 app.post('/giris', async (req, res) => {
   const form = { username: str(req.body.username).trim() };

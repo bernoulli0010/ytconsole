@@ -52,6 +52,7 @@ Giriş, kayıt, oturum ve Google akışını geçici veritabanı ve sahte Google
 - YouTube linkleri mesajda otomatik video olarak gömülür
 - Kullanıcı adı ve şifreyle ya da Google ile giriş
 - Üye profilleri (kanal linki, hakkında), üye listesi, arama
+- **Üyelere özel konular**: konu ve mesaj içeriklerini yalnızca giriş yapan üyeler görür. Ziyaretçiler kategorileri ve konu başlıklarını görür; bir konuya tıklayınca giriş sayfasına yönlendirilir. Ziyaretçi araması mesaj metinlerine bakmaz
 - **Konu onayı** (`/onay`): üyelerin açtığı konular yönetici onayından sonra yayınlanır; yönetici ve moderatörlerin konuları doğrudan yayınlanır
 - Yönetici/moderatör: konu sabitleme, kilitleme, silme
 - **İçerik stratejisi** (`/strateji`): 5 video türü ve büyüme planı. Yalnızca yöneticiler görür, metinler `strategy.js` dosyasında
