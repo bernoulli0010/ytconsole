@@ -1,0 +1,19 @@
+<%- include('partials/header') %>
+<section class="card form-card auth">
+  <h1>Şifremi unuttum</h1>
+  <% if (error) { %><div class="alert" role="alert"><%= error %></div><% } %>
+  <% if (!mailOn) { %>
+  <p class="muted" role="status">Şifre sıfırlama şu an kullanılamıyor. Lütfen daha sonra tekrar dene.</p>
+  <% } else if (sent) { %>
+  <div class="alert ok" role="status">Bu adres bir hesapta doğrulanmışsa sıfırlama bağlantısı gönderilir.</div>
+  <p class="muted">Bağlantı 30 dakika geçerlidir. Birkaç dakika içinde gelmezse istenmeyen klasörüne bak ya da daha sonra tekrar dene.</p>
+  <% } else { %>
+  <p class="muted">Hesabında doğruladığın e-posta adresini yaz, sana yeni şifre belirleme bağlantısı gönderelim.</p>
+  <form method="post" action="/sifremi-unuttum" class="form">
+    <label>E-posta<input name="email" type="email" autocomplete="email" required maxlength="254" value="<%= form.email || '' %>" autofocus></label>
+    <button class="btn block" type="submit">Sıfırlama bağlantısı gönder</button>
+  </form>
+  <% } %>
+  <p class="muted center"><a href="/giris">Giriş sayfasına dön</a></p>
+</section>
+<%- include('partials/footer') %>

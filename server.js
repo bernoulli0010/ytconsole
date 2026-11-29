@@ -6,6 +6,7 @@ const db = require('./db');
 const h = require('./helpers');
 const strategy = require('./strategy');
 const google = require('./google');
+const mail = require('./mail');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -14,6 +15,10 @@ const THREADS_PER_PAGE = 25;
 const POSTS_PER_PAGE = 20;
 const PENDING_LIMIT = 50;                      // onay sayfasında bir seferde gösterilen konu
 const FLOOD_MS = 15 * 1000;
+const HOUR = 3600 * 1000;
+const RESET_MS = HOUR / 2;                     // şifre sıfırlama bağlantısının süresi
+const VERIFY_MS = 24 * HOUR;                   // e-posta doğrulama bağlantısının süresi
+const MAILS_PER_HOUR = 3;                      // üye ve adres başına, bağlantı türüne göre
 // Vercel / Render gibi HTTPS proxy arkasında: gerçek IP'yi al, çerezleri Secure yap
 const BEHIND_PROXY = !!(process.env.VERCEL || process.env.RENDER) || process.env.TRUST_PROXY === '1';
 const SECURE_COOKIES = BEHIND_PROXY || process.env.NODE_ENV === 'production';
@@ -54,6 +59,18 @@ const q = {
   insUser: 'INSERT INTO forum.users(username, pass, google_sub, role, created_at, last_seen) VALUES($1,$2,$3,$4,$5,$5) RETURNING id',
   userSeen: 'UPDATE forum.users SET last_seen = $1 WHERE id = $2',
   updProfile: 'UPDATE forum.users SET bio = $1, channel = $2 WHERE id = $3',
+
+  setEmail: 'UPDATE forum.users SET email = $1 WHERE id = $2',
+  setPass: 'UPDATE forum.users SET pass = $1 WHERE id = $2',
+  userByEmail: 'SELECT id, username FROM forum.users WHERE email = $1 AND pass IS NOT NULL',
+  delUserSessions: 'DELETE FROM forum.sessions WHERE user_id = $1',
+  recentTokens: 'SELECT COUNT(*)::int AS c FROM forum.email_tokens WHERE kind = $1 AND created_at > $2 AND (user_id = $3 OR email = $4)',
+  insToken: 'INSERT INTO forum.email_tokens(hash, user_id, kind, email, created_at, expires) VALUES($1,$2,$3,$4,$5,$6)',
+  tokenByHash: `SELECT k.user_id, u.username FROM forum.email_tokens k JOIN forum.users u ON u.id = k.user_id
+    WHERE k.hash = $1 AND k.kind = $2 AND k.used = 0 AND k.expires > $3`,
+  useToken: 'UPDATE forum.email_tokens SET used = 1 WHERE hash = $1 AND kind = $2 AND used = 0 AND expires > $3 RETURNING user_id, email',
+  // Kullanılan satırlar silinmez: saatlik gönderim sınırı bunlara göre sayılır
+  voidTokens: 'UPDATE forum.email_tokens SET used = 1 WHERE user_id = $1',
 
   upsertPresence: `INSERT INTO forum.presence(vkey, user_id, last_seen, location, url) VALUES($1,$2,$3,$4,$5)
     ON CONFLICT (vkey) DO UPDATE SET user_id = EXCLUDED.user_id, last_seen = EXCLUDED.last_seen, location = EXCLUDED.location, url = EXCLUDED.url`,
@@ -149,6 +166,7 @@ const q = {
 
   cleanPresence: 'DELETE FROM forum.presence WHERE last_seen < $1',
   cleanSessions: 'DELETE FROM forum.sessions WHERE expires < $1',
+  cleanTokens: 'DELETE FROM forum.email_tokens WHERE created_at < $1',
 };
 
 // ---------- Yardımcılar ----------
@@ -202,7 +220,7 @@ async function onlineStats() {
   const now = Date.now();
   if (now - lastCleanup > 60 * 1000) {
     lastCleanup = now;
-    await Promise.all([all(q.cleanPresence, [now - ONLINE_WINDOW * 2]), all(q.cleanSessions, [now])]);
+    await Promise.all([all(q.cleanPresence, [now - ONLINE_WINDOW * 2]), all(q.cleanSessions, [now]), all(q.cleanTokens, [now - 2 * VERIFY_MS])]);
   }
   const since = now - ONLINE_WINDOW;
   const [members, guestRow, recRaw] = await Promise.all([all(q.onlineMembers, [since]), one(q.onlineGuests, [since]), db.getMeta('record_online')]);
@@ -286,6 +304,7 @@ app.use(async (req, res, next) => {
   res.locals.path = req.path;
   res.locals.searchQ = '';
   res.locals.googleOn = google.enabled();
+  res.locals.mailOn = mail.enabled();
   res.locals.siteUrl = `${req.protocol}://${req.get('host')}`;
   next();
 });
@@ -543,14 +562,14 @@ app.get('/uye/:name', async (req, res) => {
 
 app.get('/profil/duzenle', requireUser, async (req, res) => {
   const u = await one(q.profile, [req.user.username]);
-  await page(req, res, 'profile-edit', { title: 'Profili düzenle', form: { bio: u.bio, channel: u.channel }, error: null, saved: req.query.ok === '1', linked: !!u.google_sub, justLinked: req.query.google === '1' }, 'Profilini düzenliyor');
+  await page(req, res, 'profile-edit', { title: 'Profili düzenle', form: { bio: u.bio, channel: u.channel }, error: null, saved: req.query.ok === '1', newPass: req.query.sifre === '1', linked: !!u.google_sub, justLinked: req.query.google === '1' }, 'Profilini düzenliyor');
 });
 app.post('/profil/duzenle', requireUser, async (req, res) => {
   const form = { bio: str(req.body.bio).trim().slice(0, 300), channel: str(req.body.channel).trim() };
   if (form.channel && !/^https:\/\/(www\.|m\.)?youtube\.com\/[\w@./?=&%-]+$/i.test(form.channel)) {
     const u = await one(q.profile, [req.user.username]);
     res.status(400);
-    return page(req, res, 'profile-edit', { title: 'Profili düzenle', form, error: 'Kanal bağlantısı https://www.youtube.com/@kanaladi biçiminde olmalı.', saved: false, linked: !!u.google_sub, justLinked: false }, 'Profilini düzenliyor');
+    return page(req, res, 'profile-edit', { title: 'Profili düzenle', form, error: 'Kanal bağlantısı https://www.youtube.com/@kanaladi biçiminde olmalı.', saved: false, newPass: false, linked: !!u.google_sub, justLinked: false }, 'Profilini düzenliyor');
   }
   await all(q.updProfile, [form.bio, form.channel, req.user.id]);
   res.redirect('/profil/duzenle?ok=1');
@@ -592,6 +611,8 @@ app.post('/giris', async (req, res) => {
 const USERNAME_RE = /^[a-zA-Z0-9_.]{3,20}$/;
 const USERNAME_ERR = 'Kullanıcı adı 3-20 karakter olmalı; harf, rakam, nokta ve alt çizgi kullanabilirsin.';
 const NAME_TAKEN = 'Bu kullanıcı adı alınmış.';
+const EMAIL_ERR = 'Geçerli bir e-posta adresi yaz.';
+const passwordError = (pw, pw2) => (pw.length < 6 ? 'Şifre en az 6 karakter olmalı.' : pw !== pw2 ? 'Şifreler eşleşmiyor.' : null);
 const REG_LIMIT = 'Bu bağlantıdan çok fazla kayıt yapıldı. Daha sonra tekrar dene.';
 
 function createUser(username, { pass = null, googleSub = null }) {
@@ -609,12 +630,15 @@ app.get('/kayit', async (req, res) => {
   await page(req, res, 'register', { title: 'Kayıt ol', error: null, form: {} }, 'Kayıt oluyor');
 });
 app.post('/kayit', async (req, res) => {
-  const form = { username: str(req.body.username).trim() };
+  const form = { username: str(req.body.username).trim(), email: str(req.body.email).trim() };
   const pw = str(req.body.password);
+  // E-posta gönderimi kapalıyken adres istenmez
+  const email = mail.enabled() ? mail.normalize(form.email) : '';
+  const pwError = passwordError(pw, str(req.body.password2));
   let error = null;
   if (!USERNAME_RE.test(form.username)) error = USERNAME_ERR;
-  else if (pw.length < 6) error = 'Şifre en az 6 karakter olmalı.';
-  else if (pw !== str(req.body.password2)) error = 'Şifreler eşleşmiyor.';
+  else if (mail.enabled() && !email) error = EMAIL_ERR;
+  else if (pwError) error = pwError;
   else if (await one(q.userByName, [form.username])) error = NAME_TAKEN;
   else if (tooMany('reg:' + req.ip, 5, 60 * 60 * 1000)) error = REG_LIMIT;
   if (error) {
@@ -632,7 +656,167 @@ app.post('/kayit', async (req, res) => {
     throw e;
   }
   await startSession(req, res, id);
-  res.redirect('/');
+  if (!email) return res.redirect('/');
+  res.redirect('/profil/eposta?durum=' + (await sendVerify({ id, username: form.username }, email)));
+});
+
+// ---------- E-posta doğrulama ve şifre sıfırlama ----------
+// Adres, gelen bağlantı açılana kadar hesaba yazılmaz; sıfırlama yalnızca doğrulanmış adrese gider.
+const TOKEN_RE = /^[a-f0-9]{64}$/;
+const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const mailOnly = (req, res, next) => (mail.enabled() ? next() : notFound(req, res));
+// Bağlantıdaki gizli anahtar önbelleğe ve başka sitelere sızmasın.
+// "no-referrer" kullanılmaz: form gönderiminde Origin "null" olur ve kaynak denetiminden geçmez.
+function privatePage(req, res, next) {
+  res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'same-origin' });
+  next();
+}
+
+// Saatlik sınır aşıldıysa null döner. Sınır veritabanında tutulur; sunucu örnekleri arasında ortaktır.
+function createToken(kind, userId, email, ttl) {
+  const token = crypto.randomBytes(32).toString('hex');
+  return db.tx(async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock(712003)');
+    const now = Date.now();
+    const [{ c: n }] = await c.query(q.recentTokens, [kind, now - HOUR, userId, email]);
+    if (n >= MAILS_PER_HOUR) return null;
+    await c.query(q.insToken, [tokenHash(token), userId, kind, email, now, now + ttl]);
+    return token;
+  });
+}
+
+// Sonuç: gonderildi | sinir | hata
+async function sendVerify(u, email) {
+  try {
+    const token = await createToken('verify', u.id, email, VERIFY_MS);
+    if (!token) return 'sinir';
+    await mail.send(email, 'ytconsole: e-posta adresini doğrula', `Merhaba ${u.username},
+
+ytconsole hesabına bu e-posta adresini eklemek için bağlantıyı aç (24 saat geçerli):
+
+${mail.siteUrl()}/eposta-dogrula?t=${token}
+
+Bu isteği sen yapmadıysan bu e-postayı yok say.`);
+    return 'gonderildi';
+  } catch (e) {
+    console.error('Doğrulama e-postası:', e.message);
+    return 'hata';
+  }
+}
+async function sendReset(email) {
+  try {
+    const u = await one(q.userByEmail, [email]);
+    const token = u && await createToken('reset', u.id, email, RESET_MS);
+    if (!token) return;
+    await mail.send(email, 'ytconsole: şifreni sıfırla', `Merhaba ${u.username},
+
+Yeni şifre belirlemek için bağlantıyı aç (30 dakika geçerli, tek kullanımlık):
+
+${mail.siteUrl()}/sifre-sifirla?t=${token}
+
+Bu isteği sen yapmadıysan bu e-postayı yok say; şifren değişmez.`);
+  } catch (e) {
+    console.error('Sıfırlama e-postası:', e.message);
+  }
+}
+
+// Bu bölümdeki sayfalara konum etiketi verilmez: adresleri herkese açık çevrimiçi listesinde görünürdü
+function forgotPage(req, res, status, data) {
+  res.status(status);
+  return page(req, res, 'forgot', { title: 'Şifremi unuttum', form: {}, error: null, sent: false, ...data }, null);
+}
+app.get('/sifremi-unuttum', (req, res) => forgotPage(req, res, 200));
+app.post('/sifremi-unuttum', async (req, res) => {
+  if (!mail.enabled()) return forgotPage(req, res, 503);
+  const form = { email: str(req.body.email).trim() };
+  const email = mail.normalize(form.email);
+  if (!email) return forgotPage(req, res, 400, { form, error: EMAIL_ERR });
+  if (tooMany('forgot:' + req.ip, 5, 15 * 60 * 1000)) {
+    return forgotPage(req, res, 429, { form, error: 'Çok fazla istek gönderdin. 15 dakika sonra tekrar dene.' });
+  }
+  // Hesap olsa da olmasa da, gönderim başarısız olsa da aynı yanıt verilir
+  await Promise.all([sendReset(email), new Promise((ok) => setTimeout(ok, mail.config.minMs))]);
+  return forgotPage(req, res, 200, { sent: true });
+});
+
+const findToken = async (kind, t) => (TOKEN_RE.test(t) ? one(q.tokenByHash, [tokenHash(t), kind, Date.now()]) : null);
+const badReset = (req, res) => forgotPage(req, res, 400, { error: 'Bu bağlantı geçersiz, kullanılmış ya da süresi dolmuş. Yeni bir bağlantı iste.' });
+function resetPage(req, res, status, token, username, error) {
+  res.status(status);
+  return page(req, res, 'reset', { title: 'Yeni şifre belirle', token, username, error }, null);
+}
+app.get('/sifre-sifirla', privatePage, async (req, res) => {
+  const t = str(req.query.t);
+  const found = await findToken('reset', t);
+  return found ? resetPage(req, res, 200, t, found.username, null) : badReset(req, res);
+});
+app.post('/sifre-sifirla', privatePage, async (req, res) => {
+  const t = str(req.body.t);
+  const pw = str(req.body.password);
+  const found = await findToken('reset', t);
+  if (!found) return badReset(req, res);
+  const error = passwordError(pw, str(req.body.password2));
+  if (error) return resetPage(req, res, 400, t, found.username, error);
+  const pass = hashPassword(pw);
+  const done = await db.tx(async (c) => {
+    const [row] = await c.query(q.useToken, [tokenHash(t), 'reset', Date.now()]);
+    if (!row) return false;
+    await c.query(q.setPass, [pass, row.user_id]);
+    await c.query(q.voidTokens, [row.user_id]);
+    await c.query(q.delUserSessions, [row.user_id]); // şifreyi ele geçiren biri varsa oturumu kapanır
+    return true;
+  });
+  if (!done) return badReset(req, res);
+  await startSession(req, res, found.user_id);
+  res.redirect('/profil/duzenle?sifre=1');
+});
+
+// Adresi yalnızca isteği yapan üye doğrulayabilir. Giriş yapmamışsa /giris?r=... adresine
+// yönlendirilmez, form doğrudan gösterilir; yoksa anahtar çevrimiçi listesinde görünürdü.
+app.get('/eposta-dogrula', mailOnly, privatePage, async (req, res) => {
+  const t = str(req.query.t);
+  if (!req.user) return loginError(req, res, 401, 'E-posta adresini doğrulamak için önce giriş yap.', TOKEN_RE.test(t) ? '/eposta-dogrula?t=' + t : '/');
+  const found = await findToken('verify', t);
+  if (!found) return fail(req, res, 400, 'Bu bağlantı geçersiz, kullanılmış ya da süresi dolmuş. "Profili düzenle" sayfasından yenisini isteyebilirsin.');
+  if (found.user_id !== req.user.id) return fail(req, res, 403, 'Bu bağlantı başka bir hesap için. Doğru hesapla giriş yapıp tekrar dene.');
+  let done;
+  try {
+    done = await db.tx(async (c) => {
+      const [row] = await c.query(q.useToken, [tokenHash(t), 'verify', Date.now()]);
+      if (!row) return false;
+      await c.query(q.setEmail, [row.email, row.user_id]);
+      await c.query(q.voidTokens, [row.user_id]); // önceki adrese gönderilen sıfırlama bağlantıları da geçersiz olur
+      return true;
+    });
+  } catch (e) {
+    if (e && e.code === '23505') return fail(req, res, 409, 'Bu e-posta adresi başka bir üyeye bağlı.');
+    throw e;
+  }
+  if (!done) return fail(req, res, 400, 'Bu bağlantı daha önce kullanılmış.');
+  res.redirect('/profil/eposta?durum=dogrulandi');
+});
+
+const EMAIL_STATUS = new Map([
+  ['gonderildi', { ok: 'Doğrulama bağlantısı gönderildi. Gelen kutunu ve istenmeyen klasörünü kontrol et.' }],
+  ['dogrulandi', { ok: 'E-posta adresin doğrulandı.' }],
+  ['sinir', { error: 'Çok fazla doğrulama e-postası istendi. 1 saat sonra tekrar dene.' }],
+  ['hata', { error: 'Doğrulama e-postası gönderilemedi. Daha sonra tekrar dene.' }],
+]);
+async function emailPage(req, res, status, form, msg) {
+  const u = await one(q.userByName, [req.user.username]);
+  res.status(status);
+  return page(req, res, 'email', { title: 'E-posta adresi', form, email: u.email, hasPass: !!u.pass, ok: null, error: null, ...msg }, null);
+}
+app.get('/profil/eposta', mailOnly, requireUser, privatePage, (req, res) => emailPage(req, res, 200, {}, EMAIL_STATUS.get(req.query.durum)));
+app.post('/profil/eposta', mailOnly, requireUser, privatePage, async (req, res) => {
+  const form = { email: str(req.body.email).trim() };
+  const email = mail.normalize(form.email);
+  if (!email) return emailPage(req, res, 400, form, { error: EMAIL_ERR });
+  if (tooMany('email:' + req.user.id, 10, 10 * 60 * 1000)) return emailPage(req, res, 429, form, { error: 'Çok fazla deneme yaptın. 10 dakika sonra tekrar dene.' });
+  // Açık kalmış bir oturumla adres değiştirilip hesap ele geçirilemesin
+  const u = await one(q.userByName, [req.user.username]);
+  if (!checkPassword(str(req.body.password), u.pass)) return emailPage(req, res, 400, form, { error: 'Şifren hatalı.' });
+  res.redirect('/profil/eposta?durum=' + (await sendVerify(u, email)));
 });
 
 // ---------- Google ile giriş ----------

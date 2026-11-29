@@ -8,6 +8,7 @@
     <input type="hidden" name="r" value="<%= r %>">
     <label>Kullanıcı adı<input name="username" autocomplete="username" required value="<%= form.username || '' %>" autofocus></label>
     <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>
+    <a class="forgot" href="/sifremi-unuttum">Şifremi unuttum</a>
     <button class="btn block" type="submit">Giriş yap</button>
   </form>
   <%- include('partials/google-btn', { gr: r }) %>

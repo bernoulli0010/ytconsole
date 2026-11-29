@@ -15,10 +15,12 @@ const CLIENT = { clientId: 'test-client.apps.googleusercontent.com', clientSecre
 const db = require('../db');
 const google = require('../google');
 const app = require('../server');
+const mail = require('../mail');
 const { startFakeGoogle } = require('./fake-google');
+const { startFakeMail } = require('./fake-mail');
 
 const PW = 'dogru-sifre';
-let server, base, fake;
+let server, base, fake, fakeMail;
 let ipN = 0;
 
 // Çerez tutan küçük tarayıcı. Her istemci ayrı IP'den gelir; deneme sınırı testleri karışmaz.
@@ -67,18 +69,23 @@ const userRow = (name) => db.one('SELECT * FROM forum.users WHERE lower(username
 before(async () => {
   fake = await startFakeGoogle(CLIENT);
   Object.assign(google.endpoints, fake.endpoints);
+  fakeMail = await startFakeMail(MAIL_KEY);
+  Object.assign(mail.config, { endpoint: fakeMail.endpoint, minMs: 0 });
   await new Promise((ok) => { server = app.listen(0, '127.0.0.1', ok); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
 beforeEach(() => {
   process.env.GOOGLE_CLIENT_ID = CLIENT.clientId;
   process.env.GOOGLE_CLIENT_SECRET = CLIENT.clientSecret;
+  for (const k of ['RESEND_API_KEY', 'MAIL_FROM', 'SITE_URL']) delete process.env[k];
+  Object.assign(fakeMail, { sent: [], status: 200 });
   Object.assign(fake, { deny: false, claims: {}, tokenResponse: null, tokenCalls: 0 });
 });
 after(() => {
   server.closeAllConnections();
   server.close();
   fake.close();
+  fakeMail.close();
   // Gömülü Postgres dosyaları açık tutar; klasör süreç kapanırken silinir
   process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* yoksay */ } });
 });
@@ -606,15 +613,232 @@ test('konular: içerik yalnızca üyelere açık, ziyaretçi giriş sayfasına y
   assert.equal((await member.get(url)).status, 302);
 });
 
-test('veritabanı: google_sub sütunu olmayan eski tablo veri kaybetmeden yükseltilir', async () => {
+// ---------- E-posta doğrulama ve şifre sıfırlama ----------
+const MAIL_KEY = 'test-mail-key';
+const mailOn = () => { process.env.RESEND_API_KEY = MAIL_KEY; };
+const lastLink = () => {
+  const u = new URL(/https?:\/\/\S+/.exec(fakeMail.sent.at(-1).text)[0]);
+  return { origin: u.origin, path: u.pathname + u.search, token: u.searchParams.get('t') };
+};
+const registerMail = (c, username, email) => c.post('/kayit', { username, email, password: PW, password2: PW });
+async function verified(username, email) {
+  const c = new Client();
+  assert.equal((await registerMail(c, username, email)).location, '/profil/eposta?durum=gonderildi');
+  assert.equal((await c.get(lastLink().path)).location, '/profil/eposta?durum=dogrulandi');
+  return c;
+}
+async function askReset(email) {
+  const n = fakeMail.sent.length;
+  const r = await new Client().post('/sifremi-unuttum', { email });
+  assert.equal(r.status, 200);
+  return { body: r.body, mails: fakeMail.sent.length - n };
+}
+
+test('sıfırlama: e-posta ayarlı değilse bağlantı açılır, kullanılamadığı yazar, e-posta istenmez', async () => {
+  const c = new Client();
+  assert.match((await c.get('/giris')).body, /href="\/sifremi-unuttum"/);
+  const p = await c.get('/sifremi-unuttum');
+  assert.equal(p.status, 200);
+  assert.match(p.body, /şu an kullanılamıyor/);
+  assert.doesNotMatch(p.body, /name="email"/);
+  assert.equal((await c.post('/sifremi-unuttum', { email: 'a@ornek.com' })).status, 503);
+  assert.doesNotMatch((await c.get('/kayit')).body, /name="email"/);
+  await c.login('ayse_1');
+  assert.equal((await c.get('/profil/eposta')).status, 404);
+});
+
+test('e-posta: kayıtta geçerli adres istenir, bağlantı açılmadan hesaba yazılmaz', async () => {
+  mailOn();
+  for (const bad of ['', 'yok', 'a@b', 'a@ornek.com, b@ornek.com', 'a@ornek.com\r\nBcc: x@y.com', 'a b@ornek.com']) {
+    const r = await registerMail(new Client(), 'postali', bad);
+    assert.equal(r.status, 400, bad);
+    assert.match(r.body, /Geçerli bir e-posta/);
+  }
+  assert.equal(fakeMail.sent.length, 0);
+
+  const c = new Client();
+  assert.equal((await registerMail(c, 'postali', ' Postali@Ornek.COM ')).location, '/profil/eposta?durum=gonderildi');
+  assert.deepEqual(fakeMail.sent[0].to, ['postali@ornek.com']);
+  assert.equal(lastLink().origin, 'https://ytconsole.com'); // Host başlığından üretilmez
+  assert.equal((await userRow('postali')).email, null);
+  assert.equal((await askReset('postali@ornek.com')).mails, 0);
+
+  const { path: link, token } = lastLink();
+  const rows = await db.query('SELECT * FROM forum.email_tokens');
+  assert.ok(rows.length && !JSON.stringify(rows).includes(token));
+
+  // Başka üye doğrulayamaz; giriş yapmamış kişi girişten sonra devam eder
+  const other = new Client();
+  await other.login('ayse_1');
+  assert.equal((await other.get(link)).status, 403);
+  const guest = new Client();
+  const asked = await guest.get(link);
+  assert.equal(asked.status, 401);
+  assert.match(asked.body, new RegExp(token));
+  assert.equal((await guest.login('postali', PW, link)).location, link);
+  assert.equal((await guest.get(link)).location, '/profil/eposta?durum=dogrulandi');
+  assert.equal((await userRow('postali')).email, 'postali@ornek.com');
+  assert.equal((await guest.get(link)).status, 400);
+});
+
+test('e-posta: gönderim başarısız olsa da kayıt tamamlanır', async (t) => {
+  mailOn();
+  t.mock.method(console, 'error', () => {});
+  fakeMail.status = 500;
+  const c = new Client();
+  const r = await registerMail(c, 'postasiz', 'postasiz@ornek.com');
+  assert.equal(r.location, '/profil/eposta?durum=hata');
+  assert.match((await c.get(r.location)).body, /gönderilemedi/);
+  assert.equal(await c.whoami(), 'postasiz');
+});
+
+test('e-posta: mevcut üye adresini yalnızca şifresiyle ekler, başkasının adresini alamaz', async () => {
+  mailOn();
+  await new Client().get('/profil/eposta').then((r) => assert.match(r.location, /^\/giris/));
+  const c = new Client();
+  await c.login('ayse_1');
+  assert.match((await c.get('/profil/duzenle')).body, /href="\/profil\/eposta"/);
+  const wrong = await c.post('/profil/eposta', { email: 'ayse@ornek.com', password: 'yanlis' });
+  assert.equal(wrong.status, 400);
+  assert.match(wrong.body, /Şifren hatalı/);
+  assert.equal(fakeMail.sent.length, 0);
+
+  await c.post('/profil/eposta', { email: 'postali@ornek.com', password: PW });
+  assert.equal((await c.get(lastLink().path)).status, 409);
+  assert.equal((await userRow('ayse_1')).email, null);
+
+  await c.post('/profil/eposta', { email: 'ayse@ornek.com', password: PW });
+  assert.equal((await c.get(lastLink().path)).location, '/profil/eposta?durum=dogrulandi');
+  assert.equal((await userRow('ayse_1')).email, 'ayse@ornek.com');
+
+  // Saatte en fazla 3 doğrulama e-postası
+  await c.post('/profil/eposta', { email: 'ayse2@ornek.com', password: PW });
+  assert.equal((await c.post('/profil/eposta', { email: 'ayse3@ornek.com', password: PW })).location, '/profil/eposta?durum=sinir');
+  assert.equal(fakeMail.sent.length, 3);
+
+  // Google hesabının şifresi yok: adres eklenemez
+  const g = new Client();
+  await g.google('kurucu');
+  assert.match((await g.get('/profil/eposta')).body, /sıfırlanacak bir forum şifren yok/);
+  assert.equal((await g.post('/profil/eposta', { email: 'g@ornek.com', password: '' })).status, 400);
+});
+
+test('sıfırlama: bağlantı şifreyi yeniler, eski şifre, oturumlar ve bağlantılar geçersiz olur', async () => {
+  mailOn();
+  const old = await verified('unutkan', 'unutkan@ornek.com');
+  await askReset('unutkan@ornek.com');
+  const first = lastLink();
+  assert.equal((await askReset(' UNUTKAN@ornek.com ')).mails, 1);
+  const { path: link, token } = lastLink();
+  assert.ok(!JSON.stringify(await db.query('SELECT * FROM forum.email_tokens')).includes(token));
+
+  const c = new Client();
+  const p = await c.get(link);
+  assert.equal(p.status, 200);
+  assert.match(p.body, /unutkan/);
+  assert.equal(p.headers.get('cache-control'), 'private, no-store');
+  assert.equal(p.headers.get('referrer-policy'), 'same-origin');
+
+  const save = (who, a, b = a, t = token) => who.post('/sifre-sifirla', { t, password: a, password2: b }, { Origin: base });
+  assert.match((await save(c, '12345')).body, /en az 6 karakter/);
+  assert.match((await save(c, 'yeni-sifre', 'baska-sifre')).body, /eşleşmiyor/);
+  assert.equal((await c.post('/sifre-sifirla', { t: token, password: 'yeni-sifre', password2: 'yeni-sifre' }, { Origin: 'https://evil.com' })).status, 403);
+
+  const done = await save(c, 'yeni-sifre');
+  assert.equal(done.location, '/profil/duzenle?sifre=1');
+  assert.match((await c.get(done.location)).body, /Şifren yenilendi/);
+  assert.equal(await c.whoami(), 'unutkan');
+  assert.equal(await old.whoami(), null);
+  assert.equal((await new Client().login('unutkan')).status, 400);
+  assert.equal((await new Client().login('unutkan', 'yeni-sifre')).status, 302);
+  for (const t of [token, first.token]) assert.equal((await save(new Client(), 'saldirgan', 'saldirgan', t)).status, 400);
+  assert.equal((await new Client().get(link)).status, 400);
+});
+
+test('sıfırlama: aynı bağlantıyla eşzamanlı iki istekten yalnızca biri başarılı olur', async () => {
+  mailOn();
+  await verified('cifte', 'cifte@ornek.com');
+  await askReset('cifte@ornek.com');
+  const { token } = lastLink();
+  const rs = await Promise.all(['sifre-bir', 'sifre-iki'].map((p) => new Client().post('/sifre-sifirla', { t: token, password: p, password2: p })));
+  assert.deepEqual(rs.map((r) => r.status).sort(), [302, 400]);
+});
+
+test('sıfırlama: süresi dolmuş, bozuk ya da başka türden bağlantı kabul edilmez', async () => {
+  mailOn();
+  const c = await verified('suresi', 'suresi@ornek.com');
+  await askReset('suresi@ornek.com');
+  const { token } = lastLink();
+  assert.equal((await c.get('/eposta-dogrula?t=' + token)).status, 400);
+  await db.query('UPDATE forum.email_tokens SET expires = $1', [Date.now() - 1]);
+  for (const t of [token, '', 'x', '0'.repeat(64)]) {
+    assert.equal((await new Client().get('/sifre-sifirla?t=' + t)).status, 400);
+    assert.equal((await new Client().post('/sifre-sifirla', { t, password: 'yeni-sifre', password2: 'yeni-sifre' })).status, 400);
+  }
+  await c.post('/profil/eposta', { email: 'suresi2@ornek.com', password: PW });
+  const verify = lastLink().token;
+  assert.equal((await new Client().get('/sifre-sifirla?t=' + verify)).status, 400);
+});
+
+test('sıfırlama: adres değişince eski adrese gönderilen bağlantı geçersiz olur', async () => {
+  mailOn();
+  const c = await verified('tasinan', 'eski@ornek.com');
+  await askReset('eski@ornek.com');
+  const reset = lastLink().path;
+  await c.post('/profil/eposta', { email: 'yeni@ornek.com', password: PW });
+  await c.get(lastLink().path);
+  assert.equal((await new Client().get(reset)).status, 400);
+  assert.equal((await askReset('eski@ornek.com')).mails, 0);
+});
+
+test('sıfırlama: yanıt hesabın varlığını belli etmez, istekler sınırlıdır', async (t) => {
+  mailOn();
+  t.mock.method(console, 'error', () => {});
+  await verified('sessiz', 'sessiz@ornek.com');
+  const text = (html) => /<section class="card form-card auth">[\s\S]*?<\/section>/.exec(html)[0];
+  const known = await askReset('sessiz@ornek.com');
+  const unknown = await askReset('hicyok@ornek.com');
+  assert.deepEqual([known.mails, unknown.mails], [1, 0]);
+  assert.equal(text(known.body), text(unknown.body));
+  fakeMail.status = 500;
+  assert.equal(text((await askReset('sessiz@ornek.com')).body), text(unknown.body));
+  fakeMail.status = 200;
+  // Hesap başına saatte 3 (başarısız gönderim de sayılır)
+  assert.equal((await askReset('sessiz@ornek.com')).mails, 1);
+  const limited = await askReset('sessiz@ornek.com');
+  assert.equal(limited.mails, 0);
+  assert.equal(text(limited.body), text(unknown.body));
+
+  const ip = '10.9.0.7';
+  for (let i = 0; i < 5; i++) assert.equal((await new Client(ip).post('/sifremi-unuttum', { email: 'hicyok@ornek.com' })).status, 200);
+  assert.equal((await new Client(ip).post('/sifremi-unuttum', { email: 'hicyok@ornek.com' })).status, 429);
+  assert.equal((await new Client().post('/sifremi-unuttum')).status, 400);
+});
+
+test('gizlilik: e-posta adresi ve bağlantı anahtarları herkese açık sayfalarda görünmez', async () => {
+  mailOn();
+  const c = await verified('mahrem', 'mahrem-adres@ornek.com');
+  const tokens = [lastLink().token];
+  await new Client().get('/eposta-dogrula?t=' + tokens[0]);
+  await askReset('mahrem-adres@ornek.com');
+  tokens.push(lastLink().token);
+  await new Client().get(lastLink().path);
+  await c.get(lastLink().path);
+  for (const p of ['/cevrimici', '/uyeler', '/uye/mahrem', '/ara?q=mahrem']) {
+    const html = (await new Client().get(p)).body;
+    assert.ok(!html.includes('mahrem-adres') && !tokens.some((t) => html.includes(t)), p);
+  }
+});
+
+test('veritabanı: google_sub ve email sütunu olmayan eski tablo veri kaybetmeden yükseltilir', async () => {
   const { PGlite } = require('@electric-sql/pglite');
   const { execFileSync } = require('child_process');
   const dir = path.join(tmp, 'eski');
   const run = (code) => execFileSync(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
   run("require('./db').init().then(() => process.exit(0))");
   const old = new PGlite(dir);
-  await old.exec("ALTER TABLE forum.users DROP COLUMN google_sub; INSERT INTO forum.users(username, pass, created_at) VALUES('eski_uye', 'x', 1);");
+  await old.exec("ALTER TABLE forum.users DROP COLUMN google_sub, DROP COLUMN email; DROP TABLE forum.email_tokens; INSERT INTO forum.users(username, pass, created_at) VALUES('eski_uye', 'x', 1);");
   await old.close();
-  const out = run("const db = require('./db'); db.init().then(() => db.one(\"SELECT username, google_sub FROM forum.users WHERE username = 'eski_uye'\")).then((u) => { console.log(JSON.stringify(u)); process.exit(0); })");
-  assert.deepEqual(JSON.parse(out), { username: 'eski_uye', google_sub: null });
+  const out = run("const db = require('./db'); db.init().then(() => db.one(\"SELECT username, google_sub, email FROM forum.users WHERE username = 'eski_uye'\")).then((u) => { console.log(JSON.stringify(u)); process.exit(0); })");
+  assert.deepEqual(JSON.parse(out), { username: 'eski_uye', google_sub: null, email: null });
 });

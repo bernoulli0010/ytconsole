@@ -1,0 +1,19 @@
+<%- include('partials/header') %>
+<section class="card form-card auth">
+  <h1>E-posta adresi</h1>
+  <p class="muted">Şifreni unutursan sıfırlama bağlantısı bu adrese gönderilir. Forumda görünmez.</p>
+  <% if (error) { %><div class="alert" role="alert"><%= error %></div><% } %>
+  <% if (ok) { %><div class="alert ok" role="status"><%= ok %></div><% } %>
+  <p><% if (email) { %>Doğrulanmış adresin: <b class="break"><%= email %></b><% } else { %>Hesabında henüz doğrulanmış adres yok.<% } %></p>
+  <% if (hasPass) { %>
+  <form method="post" action="/profil/eposta" class="form">
+    <label><%= email ? 'Yeni e-posta' : 'E-posta' %><input name="email" type="email" autocomplete="email" required maxlength="254" value="<%= form.email || '' %>"></label>
+    <label>Mevcut şifren<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn block" type="submit">Doğrulama bağlantısı gönder</button>
+  </form>
+  <% } else { %>
+  <p class="muted">Hesabına Google ile giriyorsun; sıfırlanacak bir forum şifren yok.</p>
+  <% } %>
+  <p class="muted center"><a href="/profil/duzenle">Profili düzenlemeye dön</a></p>
+</section>
+<%- include('partials/footer') %>

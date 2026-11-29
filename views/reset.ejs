@@ -1,0 +1,14 @@
+<%- include('partials/header') %>
+<section class="card form-card auth">
+  <h1>Yeni şifre belirle</h1>
+  <p class="muted"><b><%= username %></b> hesabı için yeni şifreni yaz.</p>
+  <% if (error) { %><div class="alert" role="alert"><%= error %></div><% } %>
+  <form method="post" action="/sifre-sifirla" class="form">
+    <input type="hidden" name="t" value="<%= token %>">
+    <input type="hidden" name="username" autocomplete="username" value="<%= username %>">
+    <label>Yeni şifre<input name="password" type="password" autocomplete="new-password" required minlength="6" autofocus></label>
+    <label>Yeni şifre (tekrar)<input name="password2" type="password" autocomplete="new-password" required minlength="6"></label>
+    <button class="btn block" type="submit">Şifremi yenile</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

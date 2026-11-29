@@ -1,7 +1,7 @@
 'use strict';
 // Google ile giriş: OAuth 2.0 / OpenID Connect (authorization code + PKCE).
 // GOOGLE_CLIENT_ID ve GOOGLE_CLIENT_SECRET tanımlı değilse özellik kapalıdır.
-// Yalnızca Google'ın değişmeyen hesap kimliği (sub) saklanır; e-posta istenmez ve tutulmaz.
+// Yalnızca Google'ın değişmeyen hesap kimliği (sub) saklanır; Google'dan e-posta istenmez.
 const crypto = require('crypto');
 
 // Testler bu adresleri sahte bir sunucuya yönlendirir; ortam değişkeniyle değiştirilemez.

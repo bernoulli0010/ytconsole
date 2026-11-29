@@ -2,6 +2,7 @@
 <section class="card form-card">
   <h1>Profili düzenle</h1>
   <% if (error) { %><div class="alert"><%= error %></div><% } %>
+  <% if (newPass) { %><div class="alert ok">Şifren yenilendi ve giriş yaptın. Diğer oturumların kapatıldı.</div><% } %>
   <% if (saved) { %><div class="alert ok">Profilin kaydedildi.</div><% } %>
   <form method="post" action="/profil/duzenle" class="form">
     <label>YouTube kanalın
@@ -12,6 +13,13 @@
     </label>
     <div class="form-foot"><a class="btn ghost" href="<%= h.userUrl(user.username) %>">Profile dön</a><button class="btn" type="submit">Kaydet</button></div>
   </form>
+  <% if (mailOn) { %>
+  <div class="link-google">
+    <h2>E-posta ve şifre kurtarma</h2>
+    <p class="muted">Şifreni unutursan sıfırlama bağlantısı doğruladığın adrese gönderilir.</p>
+    <p><a class="btn ghost sm" href="/profil/eposta">E-posta adresini yönet</a></p>
+  </div>
+  <% } %>
   <% if (googleOn) { %>
   <div class="link-google">
     <h2>Google ile giriş</h2>

@@ -33,7 +33,21 @@ Google bilgileri tanımlı değilse "Google ile devam et" düğmesi görünmez; 
    - `http://localhost:3000/giris/google/donus` (yerelde denemek için)
 4. **Vercel > Settings > Environment Variables**: `GOOGLE_CLIENT_ID` ve `GOOGLE_CLIENT_SECRET` değerlerini ekle, sonra **Redeploy** yap. Gizli anahtarı koda ya da GitHub'a ekleme.
 
-Yeni kişiler Google ile girdikten sonra kullanıcı adı seçer. Mevcut üyeler önce şifreyle girip **Profili düzenle > Google hesabını bağla** ile hesaplarını bağlar. E-posta adresi istenmez ve saklanmaz; yalnızca Google'ın hesap kimliği (`google_sub`) tutulur.
+Yeni kişiler Google ile girdikten sonra kullanıcı adı seçer. Mevcut üyeler önce şifreyle girip **Profili düzenle > Google hesabını bağla** ile hesaplarını bağlar. Google'dan e-posta adresi istenmez; yalnızca Google'ın hesap kimliği (`google_sub`) tutulur.
+
+## Şifremi unuttum (e-posta)
+
+Giriş sayfasındaki "Şifremi unuttum" bağlantısı, [Resend](https://resend.com) ile e-posta gönderir. `RESEND_API_KEY` tanımlı değilse sayfa, sıfırlamanın şu an kullanılamadığını yazar; kayıtta ve profilde e-posta istenmez.
+
+1. Resend'de hesap aç, **Domains > Add Domain** ile `ytconsole.com` alan adını ekle.
+2. Resend'in gösterdiği DNS kayıtlarını alan adının DNS ayarlarına aynen ekle ve doğrulanmasını bekle.
+3. Resend'de bir API anahtarı oluştur. Anahtarı koda ya da GitHub'a ekleme.
+4. **Vercel > Settings > Environment Variables** (Production) bölümüne ekle, sonra **Redeploy** yap:
+   - `RESEND_API_KEY`: API anahtarı
+   - `MAIL_FROM` (isteğe bağlı): varsayılan `ytconsole <noreply@ytconsole.com>`. Resend'de doğrulanan alan adıyla aynı olmalı.
+   - `SITE_URL` (isteğe bağlı): e-postalardaki bağlantıların site adresi, varsayılan `https://ytconsole.com`. Yerelde denerken `http://localhost:3000` yap.
+
+Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üyeler **Profili düzenle > E-posta adresini yönet** bölümünden adres ekler. Sıfırlama yalnızca doğrulanmış adreslerde çalışır; adres eklemeden şifresini unutan üyeler kullanamaz. Sıfırlama bağlantısı 30 dakika geçerli ve tek kullanımlıktır; şifre yenilenince diğer oturumlar kapanır.
 
 ## Testler
 
@@ -41,7 +55,7 @@ Yeni kişiler Google ile girdikten sonra kullanıcı adı seçer. Mevcut üyeler
 npm test
 ```
 
-Giriş, kayıt, oturum ve Google akışını geçici veritabanı ve sahte Google sunucusuyla dener. Gerçek verilere ve Google'a dokunmaz.
+Giriş, kayıt, oturum, şifre sıfırlama ve Google akışını geçici veritabanı, sahte Google ve sahte e-posta sunucusuyla dener. Gerçek verilere dokunmaz, gerçek e-posta göndermez.
 
 ## Özellikler
 
@@ -50,7 +64,7 @@ Giriş, kayıt, oturum ve Google akışını geçici veritabanı ve sahte Google
 - **Çevrimiçi sayacı**: son 5 dakikada aktif olan üye + ziyaretçi sayısı, üst menüde ve yan panelde canlı güncellenir; `/cevrimici` sayfasında kimin nerede olduğu ve rekor görünür
 - "Faydalı" oyu ve en faydalı üyeler listesi
 - YouTube linkleri mesajda otomatik video olarak gömülür
-- Kullanıcı adı ve şifreyle ya da Google ile giriş
+- Kullanıcı adı ve şifreyle ya da Google ile giriş, e-postayla şifre sıfırlama
 - Üye profilleri (kanal linki, hakkında), üye listesi, arama
 - **Üyelere özel konular**: konu ve mesaj içeriklerini yalnızca giriş yapan üyeler görür. Ziyaretçiler kategorileri ve konu başlıklarını görür; bir konuya tıklayınca giriş sayfasına yönlendirilir. Ziyaretçi araması mesaj metinlerine bakmaz
 - **Konu onayı** (`/onay`): üyelerin açtığı konular yönetici onayından sonra yayınlanır; yönetici ve moderatörlerin konuları doğrudan yayınlanır

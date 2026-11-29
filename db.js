@@ -112,6 +112,21 @@ CREATE TABLE IF NOT EXISTS forum.users (
 CREATE UNIQUE INDEX IF NOT EXISTS users_lower_name ON forum.users (lower(username));
 ALTER TABLE forum.users ADD COLUMN IF NOT EXISTS google_sub TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON forum.users (google_sub);
+-- Yalnızca doğrulanmış adres tutulur (küçük harfle)
+ALTER TABLE forum.users ADD COLUMN IF NOT EXISTS email TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_email ON forum.users (email);
+-- E-postayla giden tek kullanımlık bağlantılar (kind: verify | reset). Anahtarın kendisi değil, özeti saklanır.
+CREATE TABLE IF NOT EXISTS forum.email_tokens (
+  hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES forum.users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  email TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  expires BIGINT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_email_tokens_user ON forum.email_tokens (user_id);
+CREATE INDEX IF NOT EXISTS ix_email_tokens_created ON forum.email_tokens (created_at);
 CREATE TABLE IF NOT EXISTS forum.sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES forum.users(id) ON DELETE CASCADE,
@@ -177,6 +192,7 @@ CREATE INDEX IF NOT EXISTS ix_presence_seen ON forum.presence (last_seen);
 
 ALTER TABLE forum.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE forum.sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE forum.email_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE forum.sections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE forum.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE forum.threads ENABLE ROW LEVEL SECURITY;
