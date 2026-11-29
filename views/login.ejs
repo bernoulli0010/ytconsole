@@ -3,13 +3,13 @@
   <h1>Tekrar hoş geldin</h1>
   <p class="muted">ytconsole hesabınla giriş yap.</p>
   <% if (error) { %><div class="alert"><%= error %></div><% } %>
-  <%- include('partials/google-btn', { gr: r }) %>
   <form method="post" action="/giris" class="form">
     <input type="hidden" name="r" value="<%= r %>">
     <label>Kullanıcı adı<input name="username" autocomplete="username" required value="<%= form.username || '' %>" autofocus></label>
     <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>
     <button class="btn block" type="submit">Giriş yap</button>
   </form>
+  <%- include('partials/google-btn', { gr: r }) %>
   <p class="muted center">Hesabın yok mu? <a href="/kayit">Ücretsiz kayıt ol</a></p>
 </section>
 <%- include('partials/footer') %>
