@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-<link rel="stylesheet" href="/static/style.css?v=5">
+<link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
 <header class="topbar">
@@ -53,12 +53,13 @@
       </button>
       <% if (user) { %>
         <details class="usermenu">
-          <summary><%- h.avatar(user.username, 'sm') %><span class="um-name"><%= user.username %></span>
+          <summary><%- h.avatar(user.username, 'sm') %><span class="um-name"><%= user.username %></span><% if (pendingCount) { %><span class="count-badge" title="<%= pendingCount %> konu onay bekliyor"><%= pendingCount %></span><% } %>
             <svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
           <div class="menu">
             <a href="<%= h.userUrl(user.username) %>">Profilim</a>
             <a href="/profil/duzenle">Profili düzenle</a>
             <a href="/yeni-konu">Yeni konu aç</a>
+            <% if (user.role === 'admin') { %><a href="/onay">Onay bekleyenler<% if (pendingCount) { %> <span class="count-badge"><%= pendingCount %></span><% } %></a><% } %>
             <% if (user.role === 'admin') { %><a href="/strateji">İçerik stratejisi</a><% } %>
             <form method="post" action="/cikis"><button type="submit">Çıkış yap</button></form>
           </div>

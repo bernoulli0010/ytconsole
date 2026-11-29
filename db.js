@@ -164,6 +164,9 @@ CREATE TABLE IF NOT EXISTS forum.presence (
 );
 CREATE TABLE IF NOT EXISTS forum.meta (k TEXT PRIMARY KEY, v TEXT);
 
+-- Konu onayı: 1 = yayında, 0 = yönetici onayı bekliyor. Önceden açılmış konular yayında kalır.
+ALTER TABLE forum.threads ADD COLUMN IF NOT EXISTS approved INTEGER NOT NULL DEFAULT 1;
+
 CREATE INDEX IF NOT EXISTS ix_threads_cat ON forum.threads (category_id, pinned DESC, last_post_at DESC);
 CREATE INDEX IF NOT EXISTS ix_threads_last ON forum.threads (last_post_at DESC);
 CREATE INDEX IF NOT EXISTS ix_posts_thread ON forum.posts (thread_id, id);

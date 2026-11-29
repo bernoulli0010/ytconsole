@@ -19,7 +19,8 @@
       <textarea name="mesaj" rows="12" maxlength="10000" required placeholder="Sorunu ya da paylaşımını detaylıca anlat. Kanal türü, abone sayısı, denediklerin…"><%= form.mesaj || '' %></textarea>
     </label>
     <p class="hint">İpucu: Alıntı için satır başına <code>&gt;</code> koy. YouTube bağlantıları otomatik olarak video olarak gösterilir.</p>
-    <div class="form-foot"><a class="btn ghost" href="/">Vazgeç</a><button class="btn" type="submit">Konuyu yayınla</button></div>
+    <% if (!isMod) { %><p class="hint">Konun, bir yönetici onayladıktan sonra yayınlanır.</p><% } %>
+    <div class="form-foot"><a class="btn ghost" href="/">Vazgeç</a><button class="btn" type="submit"><%= isMod ? 'Konuyu yayınla' : 'Onaya gönder' %></button></div>
   </form>
 </section>
 <%- include('partials/footer') %>

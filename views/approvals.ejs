@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Onay bekleyen konular</span></nav>
+<div class="page-h card">
+  <div class="ph-text">
+    <h1>Onay bekleyen konular</h1>
+    <p><%= h.num(pendingCount) %> konu bekliyor<% if (pendingCount > threads.length) { %> · en eski <%= threads.length %> konu gösteriliyor<% } %></p>
+  </div>
+</div>
+
+<% if (!threads.length) { %><section class="card approvals-empty"><div class="empty"><p>Onay bekleyen konu yok.</p></div></section><% } %>
+<% threads.forEach(function (t) { %>
+<article class="card pending">
+  <h2><a href="<%= h.threadUrl(t) %>"><%= t.title %></a></h2>
+  <p class="muted small">
+    <a href="<%= h.userUrl(t.author) %>"><%= t.author %></a> · <a href="/kategori/<%= t.cat_slug %>"><%= t.cat_name %></a> · <%= h.timeAgo(t.created_at) %>
+  </p>
+  <p class="pending-body"><%= h.excerpt(t.body, 400) %></p>
+  <div class="mod-actions">
+    <a class="btn ghost sm" href="<%= h.threadUrl(t) %>">Tamamını oku</a>
+    <form method="post" action="/konu/<%= t.id %>/reddet" data-confirm="Bu konu reddedilip kalıcı olarak silinecek. Emin misin?"><button class="btn danger sm">Reddet ve sil</button></form>
+    <form method="post" action="/konu/<%= t.id %>/onayla"><input type="hidden" name="r" value="onay"><button class="btn sm">Onayla</button></form>
+  </div>
+</article>
+<% }) %>
+<%- include('partials/footer') %>

@@ -4,13 +4,19 @@
 <div class="thread-h card">
   <div>
     <h1>
+      <% if (!t.approved) { %><span class="tag tag-wait">Onay bekliyor</span><% } %>
       <% if (t.pinned) { %><span class="tag tag-pin">Sabit</span><% } %>
       <% if (t.locked) { %><span class="tag tag-lock">Kilitli</span><% } %>
       <%= t.title %>
     </h1>
     <p class="muted"><%= h.num(t.reply_count) %> cevap · <%= h.num(t.views) %> görüntülenme · <%= h.dateFull(t.created_at) %></p>
   </div>
-  <% if (isMod) { %>
+  <% if (!t.approved && user.role === 'admin') { %>
+  <div class="mod-actions">
+    <form method="post" action="/konu/<%= t.id %>/onayla"><button class="btn sm">Onayla</button></form>
+    <form method="post" action="/konu/<%= t.id %>/reddet" data-confirm="Bu konu reddedilip kalıcı olarak silinecek. Emin misin?"><button class="btn danger sm">Reddet ve sil</button></form>
+  </div>
+  <% } else if (t.approved && isMod) { %>
   <div class="mod-actions">
     <form method="post" action="/konu/<%= t.id %>/sabitle"><button class="btn ghost sm"><%= t.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle' %></button></form>
     <form method="post" action="/konu/<%= t.id %>/kilitle"><button class="btn ghost sm"><%= t.locked ? 'Kilidi aç' : 'Kilitle' %></button></form>
@@ -18,6 +24,10 @@
   </div>
   <% } %>
 </div>
+
+<% if (!t.approved) { %>
+<div class="alert wait" role="status"><%= user.id === t.user_id ? 'Konun yönetici onayına gönderildi. Onaylanana kadar yalnızca sen ve yöneticiler görebilir.' : 'Bu konu onay bekliyor. Yalnızca konu sahibi ve yöneticiler görebilir.' %></div>
+<% } %>
 
 <%- include('partials/pager') %>
 
@@ -88,6 +98,7 @@
 
     <div class="post-body"><%- h.formatBody(p.body) %></div>
 
+    <% if (t.approved) { %>
     <div class="like-bar">
       <button type="button" class="like-btn<%= p.liked ? ' on' : '' %>" data-like="<%= p.id %>" <%= mine ? 'disabled title="Kendi mesajını beğenemezsin"' : '' %>>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 10v10H4V10zm2 10h8l2.5-8.5A1.5 1.5 0 0 0 18 9.5h-5V5.5A1.5 1.5 0 0 0 11.5 4L9 10z" fill="currentColor"/></svg>
@@ -104,6 +115,8 @@
       </div>
     </div>
 
+    <% } %>
+
     <footer class="post-foot">
       <div class="pf-left">
         <% if (mine || isMod) { %>
@@ -113,7 +126,7 @@
           </form>
         <% } %>
       </div>
-      <% if (user && (!t.locked || isMod)) { %>
+      <% if (user && t.approved && (!t.locked || isMod)) { %>
       <div class="pf-right">
         <button type="button" class="pf-btn" data-quote="<%= p.username %>" data-quote-text="<%= h.excerpt(p.body, 300) %>">
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 5h16v10H9l-4 4v-4H4z" fill="currentColor"/></svg> alıntı
@@ -133,6 +146,8 @@
 <section class="card reply" id="cevap">
   <% if (!user) { %>
     <p class="reply-guest">Cevap yazmak için <a href="/giris?r=<%= encodeURIComponent(base) %>">giriş yap</a> ya da <a href="/kayit">ücretsiz kayıt ol</a>.</p>
+  <% } else if (!t.approved) { %>
+    <p class="reply-guest">Konu yayınlandığında cevap yazılabilir.</p>
   <% } else if (t.locked && !isMod) { %>
     <p class="reply-guest">🔒 Bu konu kilitli, yeni cevap yazılamaz.</p>
   <% } else { %>

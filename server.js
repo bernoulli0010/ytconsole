@@ -11,6 +11,7 @@ const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = �
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 const THREADS_PER_PAGE = 25;
 const POSTS_PER_PAGE = 20;
+const PENDING_LIMIT = 50;                      // onay sayfasında bir seferde gösterilen konu
 const FLOOD_MS = 15 * 1000;
 // Vercel / Render gibi HTTPS proxy arkasında: gerçek IP'yi al, çerezleri Secure yap
 const BEHIND_PROXY = !!(process.env.VERCEL || process.env.RENDER) || process.env.TRUST_PROXY === '1';
@@ -33,6 +34,9 @@ const { query: all, one } = db;
 const T_COLS = `t.*, u.username AS author, lu.username AS last_user, c.name AS cat_name, c.slug AS cat_slug
   FROM forum.threads t JOIN forum.users u ON u.id = t.user_id LEFT JOIN forum.users lu ON lu.id = t.last_post_user
   JOIN forum.categories c ON c.id = t.category_id`;
+// Üye sayaçları: onay bekleyen konular ve mesajları sayılmaz
+const POST_COUNT = `(SELECT COUNT(*)::int FROM forum.posts x JOIN forum.threads xt ON xt.id = x.thread_id WHERE x.user_id = u.id AND xt.approved = 1)`;
+const THREAD_COUNT = `(SELECT COUNT(*)::int FROM forum.threads x WHERE x.user_id = u.id AND x.approved = 1)`;
 
 // ---------- Sorgular ----------
 const q = {
@@ -57,26 +61,33 @@ const q = {
   sections: 'SELECT * FROM forum.sections ORDER BY sort',
   allCategories: 'SELECT id, slug, name, icon FROM forum.categories ORDER BY section_id, sort',
   categoriesWithStats: `SELECT c.*,
-      (SELECT COUNT(*)::int FROM forum.threads t WHERE t.category_id = c.id) AS thread_count,
-      (SELECT COUNT(*)::int FROM forum.posts p JOIN forum.threads t ON t.id = p.thread_id WHERE t.category_id = c.id) AS post_count,
+      (SELECT COUNT(*)::int FROM forum.threads t WHERE t.category_id = c.id AND t.approved = 1) AS thread_count,
+      (SELECT COUNT(*)::int FROM forum.posts p JOIN forum.threads t ON t.id = p.thread_id WHERE t.category_id = c.id AND t.approved = 1) AS post_count,
       lt.id AS last_id, lt.title AS last_title, lt.last_post_at AS last_at, lu.username AS last_user
     FROM forum.categories c
-    LEFT JOIN forum.threads lt ON lt.id = (SELECT id FROM forum.threads WHERE category_id = c.id ORDER BY last_post_at DESC LIMIT 1)
+    LEFT JOIN forum.threads lt ON lt.id = (SELECT id FROM forum.threads WHERE category_id = c.id AND approved = 1 ORDER BY last_post_at DESC LIMIT 1)
     LEFT JOIN forum.users lu ON lu.id = lt.last_post_user
     ORDER BY c.section_id, c.sort`,
   categoryBySlug: 'SELECT * FROM forum.categories WHERE slug = $1',
 
-  countThreadsInCat: 'SELECT COUNT(*)::int AS c FROM forum.threads WHERE category_id = $1',
-  threadsInCat: `SELECT ${T_COLS} WHERE t.category_id = $1 ORDER BY t.pinned DESC, t.last_post_at DESC LIMIT $2 OFFSET $3`,
-  latestThreads: `SELECT ${T_COLS} ORDER BY t.last_post_at DESC LIMIT $1 OFFSET $2`,
-  countAllThreads: 'SELECT COUNT(*)::int AS c FROM forum.threads',
+  countThreadsInCat: 'SELECT COUNT(*)::int AS c FROM forum.threads WHERE category_id = $1 AND approved = 1',
+  threadsInCat: `SELECT ${T_COLS} WHERE t.category_id = $1 AND t.approved = 1 ORDER BY t.pinned DESC, t.last_post_at DESC LIMIT $2 OFFSET $3`,
+  latestThreads: `SELECT ${T_COLS} WHERE t.approved = 1 ORDER BY t.last_post_at DESC LIMIT $1 OFFSET $2`,
+  countAllThreads: 'SELECT COUNT(*)::int AS c FROM forum.threads WHERE approved = 1',
   threadById: 'SELECT t.*, c.name AS cat_name, c.slug AS cat_slug, c.icon AS cat_icon FROM forum.threads t JOIN forum.categories c ON c.id = t.category_id WHERE t.id = $1',
   incViews: 'UPDATE forum.threads SET views = views + 1 WHERE id = $1',
-  insThread: 'INSERT INTO forum.threads(category_id, user_id, title, created_at, last_post_at, last_post_user) VALUES($1,$2,$3,$4,$4,$2) RETURNING id',
+  insThread: 'INSERT INTO forum.threads(category_id, user_id, title, created_at, last_post_at, last_post_user, approved) VALUES($1,$2,$3,$4,$4,$2,$5) RETURNING id',
   setPinned: 'UPDATE forum.threads SET pinned = $1 WHERE id = $2',
   setLocked: 'UPDATE forum.threads SET locked = $1 WHERE id = $2',
   setTitle: 'UPDATE forum.threads SET title = $1 WHERE id = $2',
   delThread: 'DELETE FROM forum.threads WHERE id = $1',
+  countPending: 'SELECT COUNT(*)::int AS c FROM forum.threads WHERE approved = 0',
+  pendingThreads: `SELECT (SELECT body FROM forum.posts WHERE thread_id = t.id ORDER BY id LIMIT 1) AS body, ${T_COLS}
+    WHERE t.approved = 0 ORDER BY t.created_at, t.id LIMIT $1`,
+  // "approved = 0" koşulu: eski kalmış bir sayfadan yayındaki konu etkilenmesin
+  approveThread: 'UPDATE forum.threads SET approved = 1, created_at = $1, last_post_at = $1 WHERE id = $2 AND approved = 0 RETURNING id',
+  publishPosts: 'UPDATE forum.posts SET created_at = $1, edited_at = NULL WHERE thread_id = $2',
+  rejectThread: 'DELETE FROM forum.threads WHERE id = $1 AND approved = 0',
   recompute: `UPDATE forum.threads t SET
       reply_count = (SELECT COUNT(*) - 1 FROM forum.posts WHERE thread_id = t.id),
       last_post_at = COALESCE((SELECT MAX(created_at) FROM forum.posts WHERE thread_id = t.id), t.created_at),
@@ -85,8 +96,8 @@ const q = {
 
   countPosts: 'SELECT COUNT(*)::int AS c FROM forum.posts WHERE thread_id = $1',
   postsInThread: `SELECT p.*, u.username, u.role, u.created_at AS joined, u.last_seen AS user_seen, u.channel,
-      (SELECT COUNT(*)::int FROM forum.posts x WHERE x.user_id = u.id) AS post_count,
-      (SELECT COUNT(*)::int FROM forum.threads x WHERE x.user_id = u.id) AS thread_count,
+      ${POST_COUNT} AS post_count,
+      ${THREAD_COUNT} AS thread_count,
       (SELECT COUNT(*)::int FROM forum.likes l JOIN forum.posts x ON x.id = l.post_id WHERE x.user_id = u.id AND l.user_id <> u.id) AS likes_received,
       (SELECT COUNT(*)::int FROM forum.likes l WHERE l.post_id = p.id) AS like_count,
       (SELECT array_agg(z.username) FROM (SELECT lu.username FROM forum.likes l JOIN forum.users lu ON lu.id = l.user_id
@@ -109,22 +120,23 @@ const q = {
   topHelpers: `SELECT u.username, COUNT(*)::int AS likes FROM forum.likes l JOIN forum.posts p ON p.id = l.post_id JOIN forum.users u ON u.id = p.user_id
     WHERE l.user_id <> p.user_id GROUP BY u.id, u.username ORDER BY likes DESC LIMIT 5`,
 
-  stats: `SELECT (SELECT COUNT(*)::int FROM forum.threads) AS threads, (SELECT COUNT(*)::int FROM forum.posts) AS posts,
+  stats: `SELECT (SELECT COUNT(*)::int FROM forum.threads WHERE approved = 1) AS threads,
+      (SELECT COUNT(*)::int FROM forum.posts p JOIN forum.threads t ON t.id = p.thread_id WHERE t.approved = 1) AS posts,
       (SELECT COUNT(*)::int FROM forum.users WHERE pass IS NOT NULL) AS users,
       (SELECT username FROM forum.users WHERE pass IS NOT NULL ORDER BY id DESC LIMIT 1) AS newest`,
 
-  profile: `SELECT u.*, (SELECT COUNT(*)::int FROM forum.posts WHERE user_id = u.id) AS post_count,
-      (SELECT COUNT(*)::int FROM forum.threads WHERE user_id = u.id) AS thread_count,
+  profile: `SELECT u.*, ${POST_COUNT} AS post_count,
+      ${THREAD_COUNT} AS thread_count,
       (SELECT COUNT(*)::int FROM forum.likes l JOIN forum.posts p ON p.id = l.post_id WHERE p.user_id = u.id AND l.user_id <> u.id) AS like_count
     FROM forum.users u WHERE lower(u.username) = lower($1)`,
-  userThreads: `SELECT ${T_COLS} WHERE t.user_id = $1 ORDER BY t.created_at DESC LIMIT 15`,
+  userThreads: `SELECT ${T_COLS} WHERE t.user_id = $1 AND (t.approved = 1 OR $2::boolean) ORDER BY t.created_at DESC LIMIT 15`,
   userPosts: `SELECT p.id, p.body, p.created_at, t.id AS tid, t.title FROM forum.posts p JOIN forum.threads t ON t.id = p.thread_id
-    WHERE p.user_id = $1 ORDER BY p.id DESC LIMIT 10`,
-  members: `SELECT u.username, u.role, u.created_at, u.last_seen, (SELECT COUNT(*)::int FROM forum.posts WHERE user_id = u.id) AS post_count
+    WHERE p.user_id = $1 AND (t.approved = 1 OR $2::boolean) ORDER BY p.id DESC LIMIT 10`,
+  members: `SELECT u.username, u.role, u.created_at, u.last_seen, ${POST_COUNT} AS post_count
     FROM forum.users u WHERE u.pass IS NOT NULL OR u.role = 'admin' ORDER BY post_count DESC, u.id LIMIT 200`,
 
   search: `SELECT ${T_COLS}
-    WHERE t.title ILIKE $1 OR EXISTS(SELECT 1 FROM forum.posts p WHERE p.thread_id = t.id AND p.body ILIKE $1)
+    WHERE t.approved = 1 AND (t.title ILIKE $1 OR EXISTS(SELECT 1 FROM forum.posts p WHERE p.thread_id = t.id AND p.body ILIKE $1))
     ORDER BY t.last_post_at DESC LIMIT 50`,
   searchUsers: 'SELECT username, role FROM forum.users WHERE username ILIKE $1 LIMIT 10',
 
@@ -157,6 +169,8 @@ function checkPassword(pw, stored) {
 }
 const isAdmin = (u) => !!u && u.role === 'admin';
 const isMod = (u) => !!u && (u.role === 'admin' || u.role === 'mod');
+// Onay bekleyen konuyu yalnızca konu sahibi ve yöneticiler görebilir
+const canSeeThread = (t, u) => !!t.approved || isAdmin(u) || (!!u && u.id === t.user_id);
 const toInt = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 && n < 2147483647 ? n : 0; };
 const clampPage = (v, pages) => Math.min(Math.max(1, toInt(v) || 1), pages);
 const safeRedirect = (r) => (typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !r.startsWith('/\\') ? r : '/');
@@ -199,7 +213,8 @@ const isOnline = (lastSeen) => !!lastSeen && lastSeen > Date.now() - ONLINE_WIND
 
 async function page(req, res, view, data, label) {
   if (label) await track(req, label, req.originalUrl.slice(0, 300));
-  res.render(view, { title: null, ...data, online: await onlineStats() });
+  const [online, pending] = await Promise.all([onlineStats(), isAdmin(req.user) ? one(q.countPending) : { c: 0 }]);
+  res.render(view, { title: null, ...data, online, pendingCount: pending.c });
 }
 async function sidebarData() {
   const [stats, helpers, latest] = await Promise.all([one(q.stats), all(q.topHelpers), all(q.latestThreads, [6, 0])]);
@@ -294,17 +309,19 @@ app.get('/yeni-mesajlar', async (req, res) => {
 app.get('/konu/:id', async (req, res) => {
   const id = toInt(req.params.id);
   const t = id && await one(q.threadById, [id]);
-  if (!t) return notFound(req, res);
+  if (!t || !canSeeThread(t, req.user)) return notFound(req, res);
   const total = (await one(q.countPosts, [t.id])).c;
   const pages = Math.max(1, Math.ceil(total / POSTS_PER_PAGE));
   const p = clampPage(req.query.sayfa, pages);
   const [posts, first] = await Promise.all([
     all(q.postsInThread, [req.user ? req.user.id : 0, t.id, POSTS_PER_PAGE, (p - 1) * POSTS_PER_PAGE]),
     one(q.firstPostId, [t.id]),
-    all(q.incViews, [t.id]),
+    t.approved ? all(q.incViews, [t.id]) : null,
   ]);
-  t.views += 1;
-  await page(req, res, 'thread', { title: t.title, t, posts, firstPostId: first.id, page: p, pages, base: h.threadUrl(t), offset: (p - 1) * POSTS_PER_PAGE }, `Konu: ${t.title}`);
+  if (t.approved) t.views += 1;
+  else res.set('Cache-Control', 'private, no-store');
+  // Onaysız konunun başlığı herkese açık çevrimiçi listesinde görünmemeli: konum etiketi verilmez
+  await page(req, res, 'thread', { title: t.title, t, posts, firstPostId: first.id, page: p, pages, base: h.threadUrl(t), offset: (p - 1) * POSTS_PER_PAGE }, t.approved ? `Konu: ${t.title}` : null);
 });
 
 app.get('/mesaj/:id', async (req, res) => {
@@ -312,6 +329,7 @@ app.get('/mesaj/:id', async (req, res) => {
   const post = id && await one(q.postById, [id]);
   if (!post) return notFound(req, res);
   const [t, idx] = await Promise.all([one(q.threadById, [post.thread_id]), one(q.postIndex, [post.thread_id, post.id])]);
+  if (!t || !canSeeThread(t, req.user)) return notFound(req, res);
   const p = Math.ceil(idx.c / POSTS_PER_PAGE);
   res.redirect(`${h.threadUrl(t)}${p > 1 ? '?sayfa=' + p : ''}#m${post.id}`);
 });
@@ -333,8 +351,9 @@ async function loadPostForEdit(req, res) {
   const id = toInt(req.params.id);
   const post = id && await one(q.postById, [id]);
   if (!post) { await notFound(req, res); return null; }
-  if (post.user_id !== req.user.id && !isMod(req.user)) { await fail(req, res, 403, 'Bu mesaj üzerinde işlem yapamazsın.'); return null; }
   const [t, first] = await Promise.all([one(q.threadById, [post.thread_id]), one(q.firstPostId, [post.thread_id])]);
+  if (!t || !canSeeThread(t, req.user)) { await notFound(req, res); return null; }
+  if (post.user_id !== req.user.id && !isMod(req.user)) { await fail(req, res, 403, 'Bu mesaj üzerinde işlem yapamazsın.'); return null; }
   return { post, t, isFirst: first.id === post.id };
 }
 
@@ -355,8 +374,10 @@ app.post('/yeni-konu', requireUser, async (req, res) => {
     return page(req, res, 'new-thread', { title: 'Yeni konu', categories: await all(q.allCategories), form, error }, 'Yeni konu açıyor');
   }
   const now = Date.now();
+  // Üyelerin konuları yönetici onayına düşer; yönetici ve moderatörlerinki doğrudan yayınlanır
+  const approved = isMod(req.user) ? 1 : 0;
   const tid = await db.tx(async (c) => {
-    const [{ id }] = await c.query(q.insThread, [cat.id, req.user.id, form.baslik, now]);
+    const [{ id }] = await c.query(q.insThread, [cat.id, req.user.id, form.baslik, now, approved]);
     await c.query(q.insPost, [id, req.user.id, form.mesaj.trim(), now]);
     return id;
   });
@@ -366,7 +387,8 @@ app.post('/yeni-konu', requireUser, async (req, res) => {
 app.post('/konu/:id/cevap', requireUser, async (req, res) => {
   const id = toInt(req.params.id);
   const t = id && await one(q.threadById, [id]);
-  if (!t) return notFound(req, res);
+  if (!t || !canSeeThread(t, req.user)) return notFound(req, res);
+  if (!t.approved) return fail(req, res, 403, 'Bu konu onay bekliyor. Yayınlanmadan cevap yazılamaz.');
   if (t.locked && !isMod(req.user)) return fail(req, res, 403, 'Bu konu kilitli, cevap yazılamaz.');
   const error = validatePost(req.body.mesaj) || await floodCheck(req.user);
   if (error) return fail(req, res, 400, error);
@@ -417,7 +439,7 @@ app.post('/mesaj/:id/sil', requireUser, async (req, res) => {
 async function modThread(req, res, fn) {
   const id = toInt(req.params.id);
   const t = id && await one(q.threadById, [id]);
-  if (!t) return notFound(req, res);
+  if (!t || !canSeeThread(t, req.user)) return notFound(req, res);
   return fn(t);
 }
 app.post('/konu/:id/sabitle', requireUser, requireMod, (req, res) => modThread(req, res, async (t) => {
@@ -433,12 +455,32 @@ app.post('/konu/:id/sil', requireUser, requireMod, (req, res) => modThread(req, 
   res.redirect('/kategori/' + t.cat_slug);
 }));
 
+// Konu onayı (yalnızca yönetici)
+app.get('/onay', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'approvals', { title: 'Onay bekleyen konular', threads: await all(q.pendingThreads, [PENDING_LIMIT]) }, null);
+});
+app.post('/konu/:id/onayla', requireAdmin, (req, res) => modThread(req, res, async (t) => {
+  const now = Date.now();
+  // Konu onaylandığı anda yayınlanmış sayılır, böylece listelerde yeni konu olarak üstte çıkar
+  await db.tx(async (c) => {
+    const done = await c.query(q.approveThread, [now, t.id]);
+    if (done.length) await c.query(q.publishPosts, [now, t.id]);
+  });
+  res.redirect(str(req.body && req.body.r) === 'onay' ? '/onay' : h.threadUrl(t));
+}));
+app.post('/konu/:id/reddet', requireAdmin, async (req, res) => {
+  await all(q.rejectThread, [toInt(req.params.id)]);
+  res.redirect('/onay');
+});
+
 // ---------- API ----------
 app.post('/api/mesaj/:id/begen', async (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Faydalı vermek için giriş yapmalısın.' });
   const id = toInt(req.params.id);
   const post = id && await one(q.postById, [id]);
-  if (!post) return res.status(404).json({ error: 'Mesaj bulunamadı.' });
+  const t = post && await one(q.threadById, [post.thread_id]);
+  if (!t || !t.approved) return res.status(404).json({ error: 'Mesaj bulunamadı.' });
   if (post.user_id === req.user.id) return res.status(400).json({ error: 'Kendi mesajını faydalı olarak işaretleyemezsin.' });
   const had = !!(await one(q.hasLike, [post.id, req.user.id]));
   await all(had ? q.delLike : q.insLike, [post.id, req.user.id]);
@@ -484,7 +526,8 @@ app.get('/uyeler', async (req, res) => {
 app.get('/uye/:name', async (req, res) => {
   const u = await one(q.profile, [req.params.name]);
   if (!u) return notFound(req, res);
-  const [threads, posts] = await Promise.all([all(q.userThreads, [u.id]), all(q.userPosts, [u.id])]);
+  const seePending = isAdmin(req.user) || (!!req.user && req.user.id === u.id);
+  const [threads, posts] = await Promise.all([all(q.userThreads, [u.id, seePending]), all(q.userPosts, [u.id, seePending])]);
   await page(req, res, 'profile', { title: u.username, u, threads, posts }, `Profil: ${u.username}`);
 });
 

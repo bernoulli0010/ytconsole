@@ -2,6 +2,7 @@
   <%- h.avatar(t.author, 'md') %>
   <div class="tr-main">
     <div class="tr-title">
+      <% if (!t.approved) { %><span class="tag tag-wait">Onay bekliyor</span><% } %>
       <% if (t.pinned) { %><span class="tag tag-pin">Sabit</span><% } %>
       <% if (t.locked) { %><span class="tag tag-lock">Kilitli</span><% } %>
       <a href="<%= h.threadUrl(t) %>"><%= t.title %></a>
