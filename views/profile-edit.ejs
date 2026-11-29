@@ -12,5 +12,17 @@
     </label>
     <div class="form-foot"><a class="btn ghost" href="<%= h.userUrl(user.username) %>">Profile dön</a><button class="btn" type="submit">Kaydet</button></div>
   </form>
+  <% if (googleOn) { %>
+  <div class="link-google">
+    <h2>Google ile giriş</h2>
+    <% if (justLinked && linked) { %><div class="alert ok">Google hesabın bağlandı.</div><% } %>
+    <% if (linked) { %>
+    <p class="muted">Google hesabın bağlı. Forum hesabına Google ile giriş yapabilirsin.</p>
+    <% } else { %>
+    <p class="muted">Google hesabını bağla, sonraki girişlerinde şifre yazmadan giriş yap.</p>
+    <form method="post" action="/profil/google"><button class="btn-google" type="submit"><%- include('partials/google-icon') %>Google hesabını bağla</button></form>
+    <% } %>
+  </div>
+  <% } %>
 </section>
 <%- include('partials/footer') %>

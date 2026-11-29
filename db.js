@@ -110,6 +110,8 @@ CREATE TABLE IF NOT EXISTS forum.users (
   last_seen BIGINT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_lower_name ON forum.users (lower(username));
+ALTER TABLE forum.users ADD COLUMN IF NOT EXISTS google_sub TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON forum.users (google_sub);
 CREATE TABLE IF NOT EXISTS forum.sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES forum.users(id) ON DELETE CASCADE,

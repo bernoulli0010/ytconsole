@@ -1,0 +1,4 @@
+<% if (googleOn) { %>
+<a class="btn-google" href="/giris/google<%= gr && gr !== '/' ? '?r=' + encodeURIComponent(gr) : '' %>"><%- include('google-icon') %>Google ile devam et</a>
+<div class="or"><span>ya da</span></div>
+<% } %>

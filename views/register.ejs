@@ -3,6 +3,7 @@
   <h1>Topluluğa katıl</h1>
   <p class="muted">Kayıt ücretsiz, 10 saniye sürer.</p>
   <% if (error) { %><div class="alert"><%= error %></div><% } %>
+  <%- include('partials/google-btn', { gr: '/' }) %>
   <form method="post" action="/kayit" class="form">
     <label>Kullanıcı adı<input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_.]+" value="<%= form.username || '' %>" autofocus></label>
     <label>Şifre<input name="password" type="password" autocomplete="new-password" required minlength="6"></label>

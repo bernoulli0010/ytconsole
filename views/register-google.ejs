@@ -1,0 +1,13 @@
+<%- include('partials/header') %>
+<section class="card form-card auth">
+  <h1>Kullanıcı adını seç</h1>
+  <p class="muted">Google hesabın doğrulandı. Forumda görünecek adını seç, kaydın tamamlansın.</p>
+  <% if (error) { %><div class="alert"><%= error %></div><% } %>
+  <form method="post" action="/kayit/google" class="form">
+    <label>Kullanıcı adı<input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_.]+" value="<%= form.username || '' %>" autofocus></label>
+    <p class="hint">3-20 karakter; harf, rakam, nokta ve alt çizgi.</p>
+    <button class="btn block" type="submit">Kaydı tamamla</button>
+  </form>
+  <p class="muted center">Zaten üye misin? Önce <a href="/giris">şifrenle giriş yap</a>, sonra "Profili düzenle" sayfasından Google hesabını bağla.</p>
+</section>
+<%- include('partials/footer') %>

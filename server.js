@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const db = require('./db');
 const h = require('./helpers');
 const strategy = require('./strategy');
+const google = require('./google');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -38,14 +39,19 @@ const T_COLS = `t.*, u.username AS author, lu.username AS last_user, c.name AS c
 const POST_COUNT = `(SELECT COUNT(*)::int FROM forum.posts x JOIN forum.threads xt ON xt.id = x.thread_id WHERE x.user_id = u.id AND xt.approved = 1)`;
 const THREAD_COUNT = `(SELECT COUNT(*)::int FROM forum.threads x WHERE x.user_id = u.id AND x.approved = 1)`;
 
+// Giriş yapabilen gerçek üye (sistem hesabının ne şifresi ne Google bağlantısı vardır)
+const REAL_USER = '(pass IS NOT NULL OR google_sub IS NOT NULL)';
+
 // ---------- Sorgular ----------
 const q = {
   sessionUser: 'SELECT u.id, u.username, u.role FROM forum.sessions s JOIN forum.users u ON u.id = s.user_id WHERE s.token = $1 AND s.expires > $2',
   insSession: 'INSERT INTO forum.sessions(token, user_id, expires) VALUES($1,$2,$3)',
   delSession: 'DELETE FROM forum.sessions WHERE token = $1',
   userByName: 'SELECT * FROM forum.users WHERE lower(username) = lower($1)',
-  realUserCount: 'SELECT COUNT(*)::int AS c FROM forum.users WHERE pass IS NOT NULL',
-  insUser: 'INSERT INTO forum.users(username, pass, role, created_at, last_seen) VALUES($1,$2,$3,$4,$4) RETURNING id',
+  userByGoogle: 'SELECT id FROM forum.users WHERE google_sub = $1',
+  linkGoogle: 'UPDATE forum.users SET google_sub = $1 WHERE id = $2 AND google_sub IS NULL RETURNING id',
+  realUserCount: `SELECT COUNT(*)::int AS c FROM forum.users WHERE ${REAL_USER}`,
+  insUser: 'INSERT INTO forum.users(username, pass, google_sub, role, created_at, last_seen) VALUES($1,$2,$3,$4,$5,$5) RETURNING id',
   userSeen: 'UPDATE forum.users SET last_seen = $1 WHERE id = $2',
   updProfile: 'UPDATE forum.users SET bio = $1, channel = $2 WHERE id = $3',
 
@@ -122,8 +128,8 @@ const q = {
 
   stats: `SELECT (SELECT COUNT(*)::int FROM forum.threads WHERE approved = 1) AS threads,
       (SELECT COUNT(*)::int FROM forum.posts p JOIN forum.threads t ON t.id = p.thread_id WHERE t.approved = 1) AS posts,
-      (SELECT COUNT(*)::int FROM forum.users WHERE pass IS NOT NULL) AS users,
-      (SELECT username FROM forum.users WHERE pass IS NOT NULL ORDER BY id DESC LIMIT 1) AS newest`,
+      (SELECT COUNT(*)::int FROM forum.users WHERE ${REAL_USER}) AS users,
+      (SELECT username FROM forum.users WHERE ${REAL_USER} ORDER BY id DESC LIMIT 1) AS newest`,
 
   profile: `SELECT u.*, ${POST_COUNT} AS post_count,
       ${THREAD_COUNT} AS thread_count,
@@ -133,7 +139,7 @@ const q = {
   userPosts: `SELECT p.id, p.body, p.created_at, t.id AS tid, t.title FROM forum.posts p JOIN forum.threads t ON t.id = p.thread_id
     WHERE p.user_id = $1 AND (t.approved = 1 OR $2::boolean) ORDER BY p.id DESC LIMIT 10`,
   members: `SELECT u.username, u.role, u.created_at, u.last_seen, ${POST_COUNT} AS post_count
-    FROM forum.users u WHERE u.pass IS NOT NULL OR u.role = 'admin' ORDER BY post_count DESC, u.id LIMIT 200`,
+    FROM forum.users u WHERE ${REAL_USER} OR u.role = 'admin' ORDER BY post_count DESC, u.id LIMIT 200`,
 
   search: `SELECT ${T_COLS}
     WHERE t.approved = 1 AND (t.title ILIKE $1 OR EXISTS(SELECT 1 FROM forum.posts p WHERE p.thread_id = t.id AND p.body ILIKE $1))
@@ -263,6 +269,7 @@ app.use(async (req, res, next) => {
   }
   req.vid = vid;
   req.user = null;
+  if (!/^[a-f0-9]{64}$/.test(req.cookies.sid || '')) delete req.cookies.sid;
   if (req.cookies.sid) req.user = (await one(q.sessionUser, [req.cookies.sid, Date.now()])) || null;
 
   if (req.method === 'POST' && req.headers.origin) {
@@ -277,6 +284,7 @@ app.use(async (req, res, next) => {
   res.locals.isOnline = isOnline;
   res.locals.path = req.path;
   res.locals.searchQ = '';
+  res.locals.googleOn = google.enabled();
   res.locals.siteUrl = `${req.protocol}://${req.get('host')}`;
   next();
 });
@@ -533,13 +541,14 @@ app.get('/uye/:name', async (req, res) => {
 
 app.get('/profil/duzenle', requireUser, async (req, res) => {
   const u = await one(q.profile, [req.user.username]);
-  await page(req, res, 'profile-edit', { title: 'Profili düzenle', form: { bio: u.bio, channel: u.channel }, error: null, saved: req.query.ok === '1' }, 'Profilini düzenliyor');
+  await page(req, res, 'profile-edit', { title: 'Profili düzenle', form: { bio: u.bio, channel: u.channel }, error: null, saved: req.query.ok === '1', linked: !!u.google_sub, justLinked: req.query.google === '1' }, 'Profilini düzenliyor');
 });
 app.post('/profil/duzenle', requireUser, async (req, res) => {
   const form = { bio: str(req.body.bio).trim().slice(0, 300), channel: str(req.body.channel).trim() };
   if (form.channel && !/^https:\/\/(www\.|m\.)?youtube\.com\/[\w@./?=&%-]+$/i.test(form.channel)) {
+    const u = await one(q.profile, [req.user.username]);
     res.status(400);
-    return page(req, res, 'profile-edit', { title: 'Profili düzenle', form, error: 'Kanal bağlantısı https://www.youtube.com/@kanaladi biçiminde olmalı.', saved: false }, 'Profilini düzenliyor');
+    return page(req, res, 'profile-edit', { title: 'Profili düzenle', form, error: 'Kanal bağlantısı https://www.youtube.com/@kanaladi biçiminde olmalı.', saved: false, linked: !!u.google_sub, justLinked: false }, 'Profilini düzenliyor');
   }
   await all(q.updProfile, [form.bio, form.channel, req.user.id]);
   res.redirect('/profil/duzenle?ok=1');
@@ -568,7 +577,7 @@ app.post('/giris', async (req, res) => {
     res.status(429);
     return page(req, res, 'login', { title: 'Giriş yap', r, form, error: 'Çok fazla deneme yaptın. 10 dakika sonra tekrar dene.' }, null);
   }
-  const u = await one(q.userByName, [form.username]);
+  const u = USERNAME_RE.test(form.username) ? await one(q.userByName, [form.username]) : null;
   if (!u || !checkPassword(str(req.body.password), u.pass)) {
     res.status(400);
     return page(req, res, 'login', { title: 'Giriş yap', r, form, error: 'Kullanıcı adı ya da şifre hatalı.' }, null);
@@ -576,6 +585,21 @@ app.post('/giris', async (req, res) => {
   await startSession(req, res, u.id);
   res.redirect(r);
 });
+
+const USERNAME_RE = /^[a-zA-Z0-9_.]{3,20}$/;
+const USERNAME_ERR = 'Kullanıcı adı 3-20 karakter olmalı; harf, rakam, nokta ve alt çizgi kullanabilirsin.';
+const NAME_TAKEN = 'Bu kullanıcı adı alınmış.';
+const REG_LIMIT = 'Bu bağlantıdan çok fazla kayıt yapıldı. Daha sonra tekrar dene.';
+
+function createUser(username, { pass = null, googleSub = null }) {
+  return db.tx(async (c) => {
+    // İlk kayıt olan gerçek kullanıcı yönetici olur.
+    await c.query('SELECT pg_advisory_xact_lock(712002)');
+    const [{ c: n }] = await c.query(q.realUserCount);
+    const [row] = await c.query(q.insUser, [username, pass, googleSub, n === 0 ? 'admin' : 'uye', Date.now()]);
+    return row.id;
+  });
+}
 
 app.get('/kayit', async (req, res) => {
   if (req.user) return res.redirect('/');
@@ -585,33 +609,146 @@ app.post('/kayit', async (req, res) => {
   const form = { username: str(req.body.username).trim() };
   const pw = str(req.body.password);
   let error = null;
-  if (!/^[a-zA-Z0-9_.]{3,20}$/.test(form.username)) error = 'Kullanıcı adı 3-20 karakter olmalı; harf, rakam, nokta ve alt çizgi kullanabilirsin.';
+  if (!USERNAME_RE.test(form.username)) error = USERNAME_ERR;
   else if (pw.length < 6) error = 'Şifre en az 6 karakter olmalı.';
   else if (pw !== str(req.body.password2)) error = 'Şifreler eşleşmiyor.';
-  else if (await one(q.userByName, [form.username])) error = 'Bu kullanıcı adı alınmış.';
-  else if (tooMany('reg:' + req.ip, 5, 60 * 60 * 1000)) error = 'Bu bağlantıdan çok fazla kayıt yapıldı. Daha sonra tekrar dene.';
+  else if (await one(q.userByName, [form.username])) error = NAME_TAKEN;
+  else if (tooMany('reg:' + req.ip, 5, 60 * 60 * 1000)) error = REG_LIMIT;
   if (error) {
     res.status(400);
     return page(req, res, 'register', { title: 'Kayıt ol', form, error }, null);
   }
   let id;
   try {
-    id = await db.tx(async (c) => {
-      // İlk kayıt olan gerçek kullanıcı yönetici olur.
-      await c.query('SELECT pg_advisory_xact_lock(712002)');
-      const [{ c: n }] = await c.query(q.realUserCount);
-      const [row] = await c.query(q.insUser, [form.username, hashPassword(pw), n === 0 ? 'admin' : 'uye', Date.now()]);
-      return row.id;
-    });
+    id = await createUser(form.username, { pass: hashPassword(pw) });
   } catch (e) {
     if (e && e.code === '23505') {
       res.status(400);
-      return page(req, res, 'register', { title: 'Kayıt ol', form, error: 'Bu kullanıcı adı alınmış.' }, null);
+      return page(req, res, 'register', { title: 'Kayıt ol', form, error: NAME_TAKEN }, null);
     }
     throw e;
   }
   await startSession(req, res, id);
   res.redirect('/');
+});
+
+// ---------- Google ile giriş ----------
+// Akış: /giris/google -> Google -> /giris/google/donus
+//   hesap bağlıysa oturum açılır; yeni kişiyse /kayit/google adımında kullanıcı adı seçer.
+// Mevcut üye, giriş yaptıktan sonra profilinden (POST /profil/google) Google hesabını bağlar.
+const FLOW_COOKIE = 'g_flow';
+const SIGNUP_COOKIE = 'g_signup';
+const googleOnly = (req, res, next) => (google.enabled() ? next() : notFound(req, res));
+
+function startGoogle(req, res, extra) {
+  const { url, cookie } = google.start(`${res.locals.siteUrl}/giris/google/donus`, extra);
+  setCookie(res, FLOW_COOKIE, cookie, google.TTL_MS / 1000);
+  res.set('Cache-Control', 'no-store').redirect(url);
+}
+function loginError(req, res, status, error, r = '/') {
+  res.status(status);
+  return page(req, res, 'login', { title: 'Giriş yap', r, form: {}, error }, null);
+}
+
+app.get('/giris/google', googleOnly, (req, res) => {
+  const r = safeRedirect(req.query.r);
+  if (req.user) return res.redirect(r);
+  // Çerez boyutu sınırı (4 KB) aşılmasın
+  return startGoogle(req, res, { r: r.length <= 500 ? r : '/' });
+});
+
+app.post('/profil/google', googleOnly, requireUser, (req, res) => startGoogle(req, res, { link: req.user.id }));
+
+app.get('/giris/google/donus', googleOnly, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const flow = google.unseal('flow', req.cookies[FLOW_COOKIE]);
+  setCookie(res, FLOW_COOKIE, '', 0); // tek kullanımlık
+  if (!flow || !str(req.query.state) || req.query.state !== flow.state) {
+    return loginError(req, res, 400, 'Google ile giriş isteğinin süresi doldu ya da geçersiz. Lütfen tekrar dene.');
+  }
+  const r = safeRedirect(flow.r);
+  const bad = (status, msg) => (flow.link ? fail(req, res, status, msg) : loginError(req, res, status, msg, r));
+  if (req.query.error === 'access_denied') return bad(400, 'Google ile giriş iptal edildi.');
+  if (req.query.error || !str(req.query.code)) return bad(400, 'Google ile giriş tamamlanamadı. Lütfen tekrar dene.');
+
+  let who;
+  try {
+    who = await google.finish(flow, req.query.code);
+  } catch (e) {
+    console.error('Google ile giriş:', e.message);
+    return bad(502, 'Google ile giriş tamamlanamadı. Lütfen tekrar dene.');
+  }
+  const owner = await one(q.userByGoogle, [who.sub]);
+
+  if (flow.link) {
+    // Akış sürerken oturum kapandıysa ya da başka hesaba geçildiyse bağlama
+    if (!req.user || req.user.id !== flow.link) return bad(403, 'Oturumun değişti. Giriş yapıp tekrar dene.');
+    const TAKEN = 'Bu Google hesabı başka bir üyeye bağlı.';
+    if (owner && owner.id !== req.user.id) return bad(409, TAKEN);
+    if (!owner) {
+      try {
+        if (!(await one(q.linkGoogle, [who.sub, req.user.id]))) return bad(409, 'Hesabına zaten başka bir Google hesabı bağlı.');
+      } catch (e) {
+        if (e && e.code === '23505') return bad(409, TAKEN);
+        throw e;
+      }
+    }
+    return res.redirect('/profil/duzenle?google=1');
+  }
+
+  if (owner) {
+    await startSession(req, res, owner.id);
+    return res.redirect(r);
+  }
+  setCookie(res, SIGNUP_COOKIE, google.seal('signup', { sub: who.sub, name: who.name.slice(0, 60), r }), google.TTL_MS / 1000);
+  res.redirect('/kayit/google');
+});
+
+// Yeni Google kullanıcısı: herkese açık kullanıcı adını kendisi seçer
+function suggestName(name) {
+  const s = name.trim() ? h.slugify(name).replace(/-/g, '_').slice(0, 20) : '';
+  return USERNAME_RE.test(s) ? s : '';
+}
+function pendingSignup(req, res, next) {
+  if (req.user) return res.redirect('/');
+  req.signup = google.unseal('signup', req.cookies[SIGNUP_COOKIE]);
+  if (!req.signup) return loginError(req, res, 400, 'Google ile kayıt isteğinin süresi doldu. Lütfen tekrar dene.');
+  res.set('Cache-Control', 'no-store');
+  return next();
+}
+
+app.get('/kayit/google', googleOnly, pendingSignup, async (req, res) => {
+  await page(req, res, 'register-google', { title: 'Kullanıcı adını seç', error: null, form: { username: suggestName(req.signup.name) } }, 'Kayıt oluyor');
+});
+app.post('/kayit/google', googleOnly, pendingSignup, async (req, res) => {
+  const { sub, r } = req.signup;
+  const form = { username: str(req.body.username).trim() };
+  const alreadyLinked = () => {
+    setCookie(res, SIGNUP_COOKIE, '', 0);
+    return loginError(req, res, 409, 'Bu Google hesabıyla zaten kayıt olunmuş. "Google ile devam et" ile giriş yap.', r);
+  };
+  if (await one(q.userByGoogle, [sub])) return alreadyLinked();
+  let error = null;
+  if (!USERNAME_RE.test(form.username)) error = USERNAME_ERR;
+  else if (await one(q.userByName, [form.username])) error = NAME_TAKEN;
+  else if (tooMany('reg:' + req.ip, 5, 60 * 60 * 1000)) error = REG_LIMIT;
+  let id;
+  if (!error) {
+    try {
+      id = await createUser(form.username, { googleSub: sub });
+    } catch (e) {
+      if (!e || e.code !== '23505') throw e;
+      if (await one(q.userByGoogle, [sub])) return alreadyLinked();
+      error = NAME_TAKEN;
+    }
+  }
+  if (error) {
+    res.status(400);
+    return page(req, res, 'register-google', { title: 'Kullanıcı adını seç', form, error }, null);
+  }
+  setCookie(res, SIGNUP_COOKIE, '', 0);
+  await startSession(req, res, id);
+  res.redirect(safeRedirect(r));
 });
 
 async function startSession(req, res, userId) {
