@@ -53,12 +53,11 @@ Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üy
 
 `/dublaj` sayfası, başka bir sekmede oynayan İngilizce videoyu Türkçe seslendirir. Deneme aşamasındadır, yalnızca yöneticiler görür. API anahtarı, ek hesap ya da sunucu ayarı gerekmez; kullanım ücreti yoktur.
 
-- Konuşma algılama (Silero VAD), yazıya dökme (Whisper) ve çeviri (OPUS-MT) kullanıcının tarayıcısında çalışır. Videonun sesi sunucuya ya da başka bir servise gönderilmez.
-- Kitaplık jsDelivr'den, modeller Hugging Face'ten ilk kullanımda indirilir ve tarayıcı önbelleğinde tutulur. Sürümler `public/static/dub-worker.js` dosyasında sabittir.
+- Konuşma algılama (Silero VAD), yazıya dökme (Moonshine base) ve çeviri (Mozilla'nın Firefox modeli, Bergamot motoruyla) kullanıcının işlemcisinde çalışır. Videonun sesi sunucuya ya da başka bir servise gönderilmez.
+- Çeviri modeli `public/static/models/entr` klasöründedir (15 MB, MPL 2.0; kaynak bilgisi klasördeki README'de). Dosyalar açıldıktan sonra SHA-256 özetiyle doğrulanır. Modeli değiştirirsen `public/static/dub-translate-worker.js` dosyasındaki özetleri de güncelle.
+- Silero ve Moonshine Hugging Face'ten, Transformers.js ve Bergamot jsDelivr'den iner. İlk indirme toplam yaklaşık 120 MB'dir. Modeller tarayıcı önbelleğinde tutulur, yalnızca düğmeye basınca yüklenir.
 - Türkçe metni tarayıcının sesleri okur. Edge'in "Natural" sesleri çevrim içidir ve Türkçe metni Microsoft'a gönderir; Windows'taki ses (ör. Tolga) bilgisayarda çalışır.
-- Modeller yaklaşık 800 MB'dir ve çok bellek kullanır; C: diskinde en az 8 GB boş yer bırak. Yalnızca düğmeye basınca yüklenir.
-- Çeviri paketinin `tokenizer.json` dosyası hatalı sıralıdır; worker, yükleme sırasında `vocab.json` ile düzeltir. Model sürümünü değiştirirsen bunu yeniden kontrol et.
-- Bilgisayarda Edge ya da Chrome gerekir. WebGPU destekleyen bir ekran kartı önerilir; yoksa işlemci kullanılır ve dublaj geride kalabilir.
+- Bilgisayarda Edge ya da Chrome gerekir. Modeller bellek kullanır; RAM azsa Windows bunun için C: diskini kullanabilir.
 
 ## Testler
 

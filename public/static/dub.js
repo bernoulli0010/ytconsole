@@ -6,7 +6,7 @@
   const $ = (name) => root.querySelector(`[data-dub-${name}]`);
   const ui = {
     toggle: $('toggle'), status: $('status'), error: $('error'), progress: $('progress'), voice: $('voice'), noVoice: $('novoice'),
-    volume: $('volume'), original: $('original'), noMute: $('nomute'), slow: $('slow'), unsaved: $('unsaved'), tr: $('tr'), en: $('en'),
+    volume: $('volume'), original: $('original'), noMute: $('nomute'), unsaved: $('unsaved'), tr: $('tr'), en: $('en'),
   };
 
   const VOICE_KEY = 'dub-voice';
@@ -38,7 +38,7 @@
   }
   function addText(el, text) {
     const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    el.textContent = `${el.textContent} ${text}`.trim().slice(-TEXT_LIMIT);
+    el.textContent = [el.textContent, text].join('\n').trim().slice(-TEXT_LIMIT); // her cümle ayrı satırda
     if (atEnd) el.scrollTop = el.scrollHeight;
   }
   // Depolama kapalıysa hata verir
@@ -50,7 +50,7 @@
     showError('');
     setState('loading', 'Modeller yükleniyor…');
     ui.progress.removeAttribute('value');
-    worker = new Worker('/static/dub-worker.js?v=1', { type: 'module' });
+    worker = new Worker('/static/dub-worker.js?v=2', { type: 'module' });
     worker.onmessage = (e) => onWorker(e.data);
     // Kitaplık hiç yüklenemezse (bağlantı yok, engellenmiş) worker mesaj atamaz
     worker.onerror = (e) => { e.preventDefault(); workerFailed(e.message || 'Kitaplık yüklenemedi. İnternet bağlantını kontrol et.'); };
@@ -75,7 +75,6 @@
       ui.status.textContent = 'Modeller başlatılıyor…';
     } else if (msg.type === 'ready') {
       ui.unsaved.hidden = msg.saved;
-      ui.slow.hidden = msg.device === 'webgpu';
       setState('idle', 'Hazır');
     } else if (msg.type === 'error') {
       workerFailed(msg.message);
@@ -232,6 +231,6 @@
 
   listVoices();
   synth.addEventListener('voiceschanged', listVoices); // sesler sayfadan sonra yüklenebilir
-  // Modeller çok bellek kullanır; sayfa açılınca kendiliğinden değil, yalnızca istenince yüklenir
+  // Modeller bellek kullanır; sayfa açılınca kendiliğinden değil, yalnızca istenince yüklenir
   setState('empty', 'Önce modelleri yükle');
 })();

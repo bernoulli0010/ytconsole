@@ -6,7 +6,7 @@
   <p class="muted">İnternetteki İngilizce videoları ücretsiz Türkçe dublajla izle.</p>
 
   <ol class="dub-steps">
-    <li>Modelleri yükle. İlk seferde yaklaşık 800 MB indirilir. Öncesinde C: diskinde en az 8 GB boş yer olsun; Windows, modeller çalışırken bu alanı bellek için de kullanabilir.</li>
+    <li>Modelleri yükle. İlk seferde yaklaşık 120 MB indirilir. Modeller bellek kullanır; C: diskinde boş yer bırak.</li>
     <li>Videoyu Edge ya da Chrome'da başka bir sekmede aç.</li>
     <li>Dublajı başlat, videonun sekmesini seç ve <b>Sekme sesini de paylaş</b> seçeneğini aç.</li>
     <li>Videoyu oynat. Bu sayfayı kapatma.</li>
@@ -16,10 +16,9 @@
     <button class="btn" type="button" data-dub-toggle>Modelleri yükle</button>
     <span class="dub-status" role="status"><i class="dub-dot"></i><span data-dub-status></span></span>
   </div>
-  <progress class="dub-progress" max="800" aria-label="Model yükleme ilerlemesi" data-dub-progress hidden></progress>
+  <progress class="dub-progress" max="65" aria-label="Model yükleme ilerlemesi" data-dub-progress hidden></progress>
   <div class="alert" role="alert" data-dub-error hidden></div>
   <div class="alert wait dub-note" role="status" data-dub-unsaved hidden>Modeller tarayıcıya kaydedilemedi, bir dahaki sefere yeniden inecek. Diskinde yer olup olmadığını kontrol et.</div>
-  <p class="hint dub-note" data-dub-slow hidden>Tarayıcın ekran kartını kullanamıyor. Dublaj işlemciyle çalışacak ve geride kalabilir.</p>
 
   <div class="dub-controls">
     <label>Seslendiren <select data-dub-voice></select></label>
@@ -37,7 +36,7 @@
   </details>
 
   <p class="muted small">Dublaj videoyu geriden takip eder. Videonun sesi bilgisayarında işlenir, hiçbir yere gönderilmez. "İnternet gerekir" yazan bir ses seçersen Türkçe metin, o sesi sağlayan servise gönderilir. Kopya korumalı videolarda çalışmayabilir.</p>
-  <p class="muted small">Modeller: Silero VAD, OpenAI Whisper ve Helsinki-NLP <a href="https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-tr" target="_blank" rel="noopener">OPUS-MT</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; ONNX biçimine dönüştürülmüş ve küçültülmüş hâli).</p>
+  <p class="muted small">Kullanılanlar: Silero VAD (MIT), Moonshine (MIT), <a href="https://github.com/mozilla/translations" target="_blank" rel="noopener">Mozilla'nın İngilizce-Türkçe çeviri modeli</a> ve <a href="https://github.com/browsermt/bergamot-translator" target="_blank" rel="noopener">Bergamot</a> (<a href="https://www.mozilla.org/MPL/2.0/" target="_blank" rel="noopener">MPL 2.0</a>).</p>
 </section>
-<script src="/static/dub.js?v=1" defer></script>
+<script src="/static/dub.js?v=2" defer></script>
 <%- include('partials/footer') %>

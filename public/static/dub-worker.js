@@ -1,15 +1,10 @@
-// Canlı dublajın model işleri: konuşmayı bul (Silero) -> yazıya dök (Whisper) -> Türkçeye çevir (OPUS-MT).
-// Hepsi kullanıcının bilgisayarında çalışır; ses hiçbir yere gönderilmez.
+// Canlı dublajın model işleri: konuşmayı bul (Silero) -> yazıya dök (Moonshine) -> Türkçeye çevir (dub-translate-worker.js).
+// Hepsi kullanıcının işlemcisinde çalışır; ses hiçbir yere gönderilmez.
 // Kitaplık ve modeller ilk kullanımda indirilir, sonra tarayıcı önbelleğinden açılır. Sürümler sabittir.
-import { AutoModel, AutoModelForSeq2SeqLM, MarianTokenizer, Tensor, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+import { AutoModel, Tensor, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
 const VAD = ['onnx-community/silero-vad', 'e71cae966052b992a7eca6b17738916ce0eca4ec'];
-const ASR = ['onnx-community/whisper-base.en', '51eefc0af78b103839eda9e7e4f4186acc6517fe'];
-const MT = ['onnx-community/opus-mt-tc-big-en-tr', 'ce128ea834a090aca240e4e113e7756e06cc78e0'];
-const DTYPE = {
-  webgpu: { asr: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, mt: { encoder_model: 'q4', decoder_model_merged: 'q4' } },
-  wasm: { asr: { encoder_model: 'q8', decoder_model_merged: 'q8' }, mt: { encoder_model: 'q8', decoder_model_merged: 'q8' } },
-};
+const ASR = ['onnx-community/moonshine-base-ONNX', 'b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad'];
 
 // Süreler 32 ms'lik parça sayısıdır
 const SPEECH_ON = 0.5;
@@ -24,38 +19,38 @@ const MAX_WAITING = 30 * 16000; // 30 sn'den fazla ses birikirse en eskisi atlan
 const MAX_TAIL = 300;           // yarım cümle en fazla bu kadar bekletilir (karakter)
 
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
-let vad, asr, mt, mtTokenizer;
+let vad, asr;
 let loading = false;
 let running = false; // aynı anda tek model çalışabilir
 let s = null;        // etkin dublajın durumu
 
 const post = (type, data) => self.postMessage({ type, ...data });
 
-async function pickDevice() {
-  try {
-    return (await navigator.gpu.requestAdapter()) ? 'webgpu' : 'wasm';
-  } catch {
-    return 'wasm';
-  }
+// ---------- Çevirmen (ayrı worker) ----------
+const translator = new Worker('/static/dub-translate-worker.js?v=1');
+const calls = new Map();
+let callNo = 0;
+translator.onmessage = ({ data: { id, result, error } }) => {
+  const call = calls.get(id);
+  calls.delete(id);
+  if (error) call.reject(new Error(error));
+  else call.resolve(result);
+};
+// Worker çökerse yanıt gelmez; bekleyen işler sonsuza dek asılı kalmasın
+translator.onerror = (e) => {
+  e.preventDefault();
+  for (const call of calls.values()) call.reject(new Error(e.message || 'Çevirmen başlatılamadı'));
+  calls.clear();
+};
+function ask(type, text) {
+  return new Promise((resolve, reject) => {
+    calls.set(++callNo, { resolve, reject });
+    translator.postMessage({ id: callNo, type, text });
+  });
 }
 
-// Bu paketin tokenizer.json dosyasında kelime listesi alfabetik sıralanmış ve unk_id yanlış: numaralar modelinkiyle
-// uyuşmadığı için çeviri anlamsız çıkıyor. Doğru numaralar aynı paketteki vocab.json dosyasında.
-async function loadTokenizer([name, revision]) {
-  const [json, config, ids] = await Promise.all(['tokenizer.json', 'tokenizer_config.json', 'vocab.json'].map(async (file) => {
-    const res = await fetch(`https://huggingface.co/${name}/resolve/${revision}/${file}`, { cache: 'force-cache' });
-    if (!res.ok) throw new Error(`${file} indirilemedi (${res.status})`);
-    return res.json();
-  }));
-  json.model.vocab.sort((a, b) => ids[a[0]] - ids[b[0]]);
-  json.model.unk_id = ids['<unk>'];
-  return new MarianTokenizer(json, config);
-}
-
-async function toTurkish(en) {
-  const output = await mt.generate({ ...mtTokenizer(en), max_new_tokens: 200, num_beams: 1 });
-  return mtTokenizer.batch_decode(output, { skip_special_tokens: true })[0].trim();
-}
+// Kitaplık süreyi aşağı yuvarlayıp saniyede 6 parçaya izin verir: 1 sn'den kısa söz boş kalır, kısa cümleler kesilir
+const transcribe = (audio) => asr(audio, { max_new_tokens: Math.ceil((audio.length / 16000) * 6.5) + 4 });
 
 // Diskte yer yoksa kitaplık modeli kaydedemez ama hata da vermez; model her seferinde yeniden iner
 async function isSaved(files) {
@@ -71,7 +66,6 @@ async function load() {
   if (loading) return;
   loading = true;
   try {
-    const device = await pickDevice();
     const files = new Map();
     const weights = [];
     let lastPost = 0;
@@ -85,16 +79,15 @@ async function load() {
       for (const n of files.values()) loaded += n;
       post('progress', { loaded });
     };
-    const options = ([name, revision], dtype) => ({ revision, device, dtype, progress_callback: progress(name) });
-    vad = await AutoModel.from_pretrained(VAD[0], { revision: VAD[1], device: 'wasm', dtype: 'fp32', config: { model_type: 'custom' } });
-    asr = await pipeline('automatic-speech-recognition', ASR[0], options(ASR, DTYPE[device].asr));
-    mtTokenizer = await loadTokenizer(MT);
-    mt = await AutoModelForSeq2SeqLM.from_pretrained(MT[0], options(MT, DTYPE[device].mt));
+    const options = ([name, revision], dtype) => ({ revision, dtype, device: 'wasm', progress_callback: progress(name) });
+    const { saved } = await ask('load');
+    vad = await AutoModel.from_pretrained(VAD[0], { ...options(VAD, 'fp32'), config: { model_type: 'custom' } });
+    asr = await pipeline('automatic-speech-recognition', ASR[0], options(ASR, 'q8'));
     // İlk çalıştırma yavaştır; canlı sesten önce yapılır
     post('warmup');
-    await asr(new Float32Array(16000));
-    await toTurkish('Hello.');
-    post('ready', { device, saved: await isSaved(weights) });
+    await transcribe(new Float32Array(16000));
+    await ask('translate', 'Hello.');
+    post('ready', { saved: saved && await isSaved(weights) });
   } catch (e) {
     post('error', { message: e.message || String(e) });
   }
@@ -158,8 +151,8 @@ function cut(x, final) {
 async function translate(x, { audio, final }) {
   let text = '';
   if (audio) {
-    const out = await asr(audio);
-    // Whisper müzik ve efektleri "[Music]" ya da "(laughs)" diye yazar
+    const out = await transcribe(audio);
+    // Konuşma tanıma modelleri müzik ve efektleri "[Music]" ya da "(laughs)" diye yazabilir
     text = out.text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫]/g, ' ').replace(/\s+/g, ' ').trim();
   }
   const list = [...sentences.segment(`${x.tail} ${text}`.trim())].map((g) => g.segment.trim()).filter((t) => /[\p{L}\p{N}]/u.test(t));
@@ -171,7 +164,7 @@ async function translate(x, { audio, final }) {
   }
   for (const en of list) {
     if (x !== s) return;
-    const tr = await toTurkish(en);
+    const tr = (await ask('translate', en)).trim();
     if (tr && x === s) post('text', { id: x.id, en, tr });
   }
 }

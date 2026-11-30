@@ -642,7 +642,7 @@ a.st-tag:hover { color: var(--nc); background: color-mix(in srgb, var(--nc) 24%,
 .dub-controls label { display: grid; grid-template-rows: auto 46px; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
 .dub-controls input { width: 100%; padding: 0; border: 0; accent-color: var(--accent-h); }
 .dub-controls :disabled { opacity: .5; }
-.dub-text { height: 220px; overflow-y: auto; padding: 14px 16px; border-radius: 12px; background: var(--surface-2); font-size: 18px; line-height: 1.6; overflow-wrap: anywhere; }
+.dub-text { height: 220px; overflow-y: auto; padding: 14px 16px; border-radius: 12px; background: var(--surface-2); font-size: 18px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .dub-text.sm { height: 140px; margin-top: 10px; font-size: 15px; }
 .dub-text:empty::before { content: attr(data-empty); color: var(--muted); font-size: 15px; }
 .dub details { margin: 14px 0; }
