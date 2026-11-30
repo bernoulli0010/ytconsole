@@ -1,0 +1,43 @@
+<%- include('partials/header') %>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Canlı Dublaj</span></nav>
+
+<section class="card form-card wide dub" data-dub data-state="empty">
+  <h1>Canlı Dublaj</h1>
+  <p class="muted">İnternetteki İngilizce videoları ücretsiz Türkçe dublajla izle.</p>
+
+  <ol class="dub-steps">
+    <li>Modelleri yükle. İlk seferde yaklaşık 800 MB indirilir. Öncesinde C: diskinde en az 8 GB boş yer olsun; Windows, modeller çalışırken bu alanı bellek için de kullanabilir.</li>
+    <li>Videoyu Edge ya da Chrome'da başka bir sekmede aç.</li>
+    <li>Dublajı başlat, videonun sekmesini seç ve <b>Sekme sesini de paylaş</b> seçeneğini aç.</li>
+    <li>Videoyu oynat. Bu sayfayı kapatma.</li>
+  </ol>
+
+  <div class="dub-bar">
+    <button class="btn" type="button" data-dub-toggle>Modelleri yükle</button>
+    <span class="dub-status" role="status"><i class="dub-dot"></i><span data-dub-status></span></span>
+  </div>
+  <progress class="dub-progress" max="800" aria-label="Model yükleme ilerlemesi" data-dub-progress hidden></progress>
+  <div class="alert" role="alert" data-dub-error hidden></div>
+  <div class="alert wait dub-note" role="status" data-dub-unsaved hidden>Modeller tarayıcıya kaydedilemedi, bir dahaki sefere yeniden inecek. Diskinde yer olup olmadığını kontrol et.</div>
+  <p class="hint dub-note" data-dub-slow hidden>Tarayıcın ekran kartını kullanamıyor. Dublaj işlemciyle çalışacak ve geride kalabilir.</p>
+
+  <div class="dub-controls">
+    <label>Seslendiren <select data-dub-voice></select></label>
+    <label>Dublaj sesi <input type="range" min="0" max="100" value="100" data-dub-volume></label>
+    <label>Orijinal ses <input type="range" min="0" max="100" value="10" data-dub-original></label>
+  </div>
+  <p class="hint dub-note" data-dub-novoice hidden>Tarayıcıda Türkçe ses bulunamadı, yalnızca metin gösterilir. Sayfayı Edge'de aç ya da Windows ayarlarından Türkçe konuşma paketini kur.</p>
+  <p class="hint dub-note" data-dub-nomute hidden>Tarayıcın orijinal sesi buradan ayarlayamıyor. Sesi videonun kendi oynatıcısından kıs, ama tamamen kapatma.</p>
+
+  <h2>Türkçe metin</h2>
+  <div class="dub-text" tabindex="0" role="region" aria-label="Türkçe metin" data-dub-tr data-empty="Dublaj başlayınca metin burada görünür."></div>
+  <details>
+    <summary>İngilizce metni göster</summary>
+    <div class="dub-text sm" tabindex="0" role="region" aria-label="İngilizce metin" data-dub-en data-empty="Henüz metin yok."></div>
+  </details>
+
+  <p class="muted small">Dublaj videoyu geriden takip eder. Videonun sesi bilgisayarında işlenir, hiçbir yere gönderilmez. "İnternet gerekir" yazan bir ses seçersen Türkçe metin, o sesi sağlayan servise gönderilir. Kopya korumalı videolarda çalışmayabilir.</p>
+  <p class="muted small">Modeller: Silero VAD, OpenAI Whisper ve Helsinki-NLP <a href="https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-tr" target="_blank" rel="noopener">OPUS-MT</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; ONNX biçimine dönüştürülmüş ve küçültülmüş hâli).</p>
+</section>
+<script src="/static/dub.js?v=1" defer></script>
+<%- include('partials/footer') %>

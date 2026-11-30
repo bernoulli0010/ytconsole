@@ -49,6 +49,17 @@ Giriş sayfasındaki "Şifremi unuttum" bağlantısı, [Resend](https://resend.c
 
 Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üyeler **Profili düzenle > E-posta adresini yönet** bölümünden adres ekler. Sıfırlama yalnızca doğrulanmış adreslerde çalışır; adres eklemeden şifresini unutan üyeler kullanamaz. Sıfırlama bağlantısı 30 dakika geçerli ve tek kullanımlıktır; şifre yenilenince diğer oturumlar kapanır.
 
+## Canlı dublaj
+
+`/dublaj` sayfası, başka bir sekmede oynayan İngilizce videoyu Türkçe seslendirir. Giriş yapan üyelere açıktır. API anahtarı, ek hesap ya da sunucu ayarı gerekmez; kullanım ücreti yoktur.
+
+- Konuşma algılama (Silero VAD), yazıya dökme (Whisper) ve çeviri (OPUS-MT) üyenin tarayıcısında çalışır. Videonun sesi sunucuya ya da başka bir servise gönderilmez.
+- Kitaplık jsDelivr'den, modeller Hugging Face'ten ilk kullanımda indirilir ve tarayıcı önbelleğinde tutulur. Sürümler `public/static/dub-worker.js` dosyasında sabittir.
+- Türkçe metni tarayıcının sesleri okur. Edge'in "Natural" sesleri çevrim içidir ve Türkçe metni Microsoft'a gönderir; Windows'taki ses (ör. Tolga) bilgisayarda çalışır.
+- Modeller yaklaşık 800 MB'dir ve çok bellek kullanır; C: diskinde en az 8 GB boş yer bırak. Yalnızca düğmeye basınca yüklenir.
+- Çeviri paketinin `tokenizer.json` dosyası hatalı sıralıdır; worker, yükleme sırasında `vocab.json` ile düzeltir. Model sürümünü değiştirirsen bunu yeniden kontrol et.
+- Bilgisayarda Edge ya da Chrome gerekir. WebGPU destekleyen bir ekran kartı önerilir; yoksa işlemci kullanılır ve dublaj geride kalabilir.
+
 ## Testler
 
 ```
@@ -70,6 +81,7 @@ Giriş, kayıt, oturum, şifre sıfırlama ve Google akışını geçici veritab
 - **Konu onayı** (`/onay`): üyelerin açtığı konular yönetici onayından sonra yayınlanır; yönetici ve moderatörlerin konuları doğrudan yayınlanır
 - Yönetici/moderatör: konu sabitleme, kilitleme, silme
 - **İçerik stratejisi** (`/strateji`): 5 video türü ve büyüme planı. Yalnızca yöneticiler görür, metinler `strategy.js` dosyasında
+- **Canlı dublaj** (`/dublaj`): internetteki İngilizce videoları ücretsiz Türkçe dublajla izleme. Üyelere açık, ses bilgisayarda işlenir
 - Koyu / açık tema, mobil uyumlu
 
 ## Moderatör atama

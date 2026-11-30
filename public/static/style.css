@@ -604,7 +604,7 @@ a.st-tag:hover { color: var(--nc); background: color-mix(in srgb, var(--nc) 24%,
 .st-checks li { position: relative; padding-left: 28px; }
 .st-checks li::before { content: "✓"; position: absolute; left: 4px; color: var(--nc); font-weight: 800; }
 /* Dar ekranda üst menüye sığmaz; bağlantı kullanıcı menüsünde de var */
-@media (max-width: 1240px) { .mainnav .nav-admin { display: none; } }
+@media (max-width: 1240px) { .mainnav .nav-extra { display: none; } }
 .st-pager { display: flex; justify-content: space-between; gap: 12px; }
 @media (max-width: 960px) {
   .st-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -625,3 +625,27 @@ a.st-tag:hover { color: var(--nc); background: color-mix(in srgb, var(--nc) 24%,
   .st-flow li { display: grid; grid-template-columns: 34px 80px minmax(0, 1fr); text-align: left; gap: 8px; }
   .st-flow li + li::before { content: none; }
 }
+
+/* ---------- Canlı dublaj ---------- */
+.dub h2 { font-size: 16px; margin: 22px 0 10px; }
+.dub-steps { display: grid; gap: 8px; margin: 18px 0; padding-left: 22px; color: var(--text-2); }
+.dub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.dub-bar .btn:disabled { opacity: .5; cursor: not-allowed; }
+.dub-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
+.dub-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.dub[data-state="loading"] .dub-dot, .dub[data-state="wait"] .dub-dot { background: var(--wait); }
+.dub[data-state="live"] .dub-dot { background: var(--green); }
+.dub-progress { display: block; width: 100%; height: 8px; margin-top: 16px; accent-color: var(--accent-h); }
+.dub-progress[hidden] { display: none; }
+.dub .dub-note { margin: 12px 0 0; }
+.dub-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 22px 0 14px; }
+.dub-controls label { display: grid; grid-template-rows: auto 46px; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+.dub-controls input { width: 100%; padding: 0; border: 0; accent-color: var(--accent-h); }
+.dub-controls :disabled { opacity: .5; }
+.dub-text { height: 220px; overflow-y: auto; padding: 14px 16px; border-radius: 12px; background: var(--surface-2); font-size: 18px; line-height: 1.6; overflow-wrap: anywhere; }
+.dub-text.sm { height: 140px; margin-top: 10px; font-size: 15px; }
+.dub-text:empty::before { content: attr(data-empty); color: var(--muted); font-size: 15px; }
+.dub details { margin: 14px 0; }
+.dub summary { cursor: pointer; font-weight: 600; color: var(--text-2); }
+.dub .small a { text-decoration: underline; }
+@media (max-width: 720px) { .dub-controls { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
