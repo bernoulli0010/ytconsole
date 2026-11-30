@@ -541,10 +541,12 @@ app.get(['/strateji', '/strateji/:slug'], requireAdmin, async (req, res) => {
   await page(req, res, 'strategy', { title: node ? `${node.name} · İçerik Stratejisi` : 'İçerik Stratejisi', s: strategy, node }, null);
 });
 
-// ---------- Canlı dublaj (üyelere açık) ----------
-// Her şey üyenin tarayıcısında çalışır; sunucu yalnızca sayfayı verir.
-app.get('/dublaj', requireUser, async (req, res) => {
-  await page(req, res, 'dub', { title: 'Canlı Dublaj' }, 'Canlı dublaj');
+// ---------- Canlı dublaj (deneme aşamasında: yalnızca yönetici) ----------
+// Her şey kullanıcının tarayıcısında çalışır; sunucu yalnızca sayfayı verir.
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+app.get('/dublaj', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'dub', { title: 'Canlı Dublaj' }, null);
 });
 
 // ---------- Çevrimiçi / üyeler / arama ----------

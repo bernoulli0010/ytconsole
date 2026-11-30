@@ -38,7 +38,7 @@
       <a href="/" class="<%= path === '/' ? 'on' : '' %>">Forum</a>
       <a href="/yeni-mesajlar" class="<%= path === '/yeni-mesajlar' ? 'on' : '' %>">Yeni Mesajlar</a>
       <a href="/uyeler" class="<%= path === '/uyeler' ? 'on' : '' %>">Üyeler</a>
-      <% if (user) { %><a href="/dublaj" class="nav-extra <%= path === '/dublaj' ? 'on' : '' %>">Dublaj</a><% } %>
+      <% if (user && user.role === 'admin') { %><a href="/dublaj" class="nav-extra <%= path === '/dublaj' ? 'on' : '' %>">Dublaj</a><% } %>
       <% if (user && user.role === 'admin') { %><a href="/strateji" class="nav-extra <%= path.startsWith('/strateji') ? 'on' : '' %>">Strateji</a><% } %>
     </nav>
     <form class="search" action="/ara" role="search">
@@ -60,7 +60,7 @@
             <a href="<%= h.userUrl(user.username) %>">Profilim</a>
             <a href="/profil/duzenle">Profili düzenle</a>
             <a href="/yeni-konu">Yeni konu aç</a>
-            <a href="/dublaj">Canlı dublaj</a>
+            <% if (user.role === 'admin') { %><a href="/dublaj">Canlı dublaj</a><% } %>
             <% if (user.role === 'admin') { %><a href="/onay">Onay bekleyenler<% if (pendingCount) { %> <span class="count-badge"><%= pendingCount %></span><% } %></a><% } %>
             <% if (user.role === 'admin') { %><a href="/strateji">İçerik stratejisi</a><% } %>
             <form method="post" action="/cikis"><button type="submit">Çıkış yap</button></form>

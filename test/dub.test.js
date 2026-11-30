@@ -10,13 +10,21 @@ for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ytconsole-test-'));
 process.env.DATA_DIR = path.join(tmp, 'pg');
 const app = require('../server');
-let server, base;
+let server, base, admin, member;
 
 const get = (url, cookie = '') => fetch(base + url, { redirect: 'manual', headers: { Cookie: cookie } });
+async function register(username) {
+  const res = await fetch(base + '/kayit', {
+    method: 'POST', redirect: 'manual', body: new URLSearchParams({ username, password: 'dogru-sifre', password2: 'dogru-sifre' }),
+  });
+  return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+}
 
 before(async () => {
   await new Promise((ok) => { server = app.listen(0, '127.0.0.1', ok); });
   base = `http://127.0.0.1:${server.address().port}`;
+  admin = await register('yonetici'); // ilk üye yönetici olur
+  member = await register('siradan');
 });
 after(() => {
   server.closeAllConnections();
@@ -24,23 +32,17 @@ after(() => {
   process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* yoksay */ } });
 });
 
-test('dublaj: ziyaretçi giriş sayfasına yönlendirilir, menüde bağlantıyı görmez', async () => {
-  const res = await get('/dublaj');
-  assert.equal(res.status, 302);
-  assert.equal(res.headers.get('location'), '/giris?r=%2Fdublaj');
-  assert.doesNotMatch(await (await get('/')).text(), /href="\/dublaj"/);
+test('dublaj: ziyaretçi ve üye sayfayı da menüdeki bağlantıyı da görmez', async () => {
+  for (const cookie of ['', member]) {
+    assert.equal((await get('/dublaj', cookie)).status, 404);
+    assert.doesNotMatch(await (await get('/', cookie)).text(), /href="\/dublaj"/);
+  }
 });
 
-test('dublaj: üye sayfayı açar, sayfanın dosyaları sunulur', async () => {
-  let cookie;
-  for (const username of ['yonetici', 'siradan']) { // ilk üye yönetici olur, ikincisi sıradan üyedir
-    const res = await fetch(base + '/kayit', {
-      method: 'POST', redirect: 'manual', body: new URLSearchParams({ username, password: 'dogru-sifre', password2: 'dogru-sifre' }),
-    });
-    cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-  }
-  const res = await get('/dublaj', cookie);
+test('dublaj: yönetici sayfayı açar, sayfanın dosyaları sunulur', async () => {
+  const res = await get('/dublaj', admin);
   assert.equal(res.status, 200);
+  assert.match(res.headers.get('cache-control'), /no-store/);
   const html = await res.text();
   assert.match(html, /href="\/dublaj"/);
   assert.match(html, /src="\/static\/dub\.js/);

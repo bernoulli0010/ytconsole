@@ -51,9 +51,9 @@ Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üy
 
 ## Canlı dublaj
 
-`/dublaj` sayfası, başka bir sekmede oynayan İngilizce videoyu Türkçe seslendirir. Giriş yapan üyelere açıktır. API anahtarı, ek hesap ya da sunucu ayarı gerekmez; kullanım ücreti yoktur.
+`/dublaj` sayfası, başka bir sekmede oynayan İngilizce videoyu Türkçe seslendirir. Deneme aşamasındadır, yalnızca yöneticiler görür. API anahtarı, ek hesap ya da sunucu ayarı gerekmez; kullanım ücreti yoktur.
 
-- Konuşma algılama (Silero VAD), yazıya dökme (Whisper) ve çeviri (OPUS-MT) üyenin tarayıcısında çalışır. Videonun sesi sunucuya ya da başka bir servise gönderilmez.
+- Konuşma algılama (Silero VAD), yazıya dökme (Whisper) ve çeviri (OPUS-MT) kullanıcının tarayıcısında çalışır. Videonun sesi sunucuya ya da başka bir servise gönderilmez.
 - Kitaplık jsDelivr'den, modeller Hugging Face'ten ilk kullanımda indirilir ve tarayıcı önbelleğinde tutulur. Sürümler `public/static/dub-worker.js` dosyasında sabittir.
 - Türkçe metni tarayıcının sesleri okur. Edge'in "Natural" sesleri çevrim içidir ve Türkçe metni Microsoft'a gönderir; Windows'taki ses (ör. Tolga) bilgisayarda çalışır.
 - Modeller yaklaşık 800 MB'dir ve çok bellek kullanır; C: diskinde en az 8 GB boş yer bırak. Yalnızca düğmeye basınca yüklenir.
@@ -81,7 +81,7 @@ Giriş, kayıt, oturum, şifre sıfırlama ve Google akışını geçici veritab
 - **Konu onayı** (`/onay`): üyelerin açtığı konular yönetici onayından sonra yayınlanır; yönetici ve moderatörlerin konuları doğrudan yayınlanır
 - Yönetici/moderatör: konu sabitleme, kilitleme, silme
 - **İçerik stratejisi** (`/strateji`): 5 video türü ve büyüme planı. Yalnızca yöneticiler görür, metinler `strategy.js` dosyasında
-- **Canlı dublaj** (`/dublaj`): internetteki İngilizce videoları ücretsiz Türkçe dublajla izleme. Üyelere açık, ses bilgisayarda işlenir
+- **Canlı dublaj** (`/dublaj`): internetteki İngilizce videoları ücretsiz Türkçe dublajla izleme. Yalnızca yöneticiler görür, ses bilgisayarda işlenir
 - Koyu / açık tema, mobil uyumlu
 
 ## Moderatör atama
