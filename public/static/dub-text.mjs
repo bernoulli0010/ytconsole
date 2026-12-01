@@ -6,6 +6,8 @@ const MAX_TAIL = 300; // yarım cümle en fazla bu kadar bekletilir (karakter)
 
 // Cümle bu kelimelerden biriyle bitiyorsa devamı gelecektir
 const DANGLING = /(?:,|\b(?:a|an|the|and|or|but|because|if|than|of|to|from|with|for|at|by|into|just|very|really|my|your|our|their|is|are|was|were|it's|that's|i'm|you're|we're|they're))$/i;
+// Konuşma tanıma sonuna nokta koysa bile bu kelimelerle cümle bitmez ("That's what it is." gibi bitebilenler burada yok)
+const DANGLING_DOT = /\b(?:a|an|the|and|or|but|than|just|my|your|our|their|it's|i'm|you're|we're|they're)\.$/i;
 const DONE = /[.!?]["”']?$/;
 const ENDS_WITH_NUMBER = /\d\.$/;
 // Konuşma tanıma "30 thousand" sözünü "30." ve "Thousand" diye ayırabiliyor
@@ -20,10 +22,10 @@ export function splitSentences(tail, text, mode) {
   const ready = [...sentences.segment(all)].map((g) => g.segment.trim()).filter((t) => /[\p{L}\p{N}]/u.test(t));
   const last = ready.at(-1);
   if (!last || mode === 'flush' || last.length >= MAX_TAIL) return { ready, tail: '' };
-  const open = /(?:\.\.\.|…)$/.test(last) || ENDS_WITH_NUMBER.test(last) || (mode === 'cut' ? !DONE.test(last) : DANGLING.test(last));
+  const open = /(?:\.\.\.|…)$/.test(last) || ENDS_WITH_NUMBER.test(last) || DANGLING_DOT.test(last) || (mode === 'cut' ? !DONE.test(last) : DANGLING.test(last));
   if (!open) return { ready, tail: '' };
   ready.pop();
-  return { ready, tail: last.replace(/(?:\.\.\.|…)$/, '') };
+  return { ready, tail: DANGLING_DOT.test(last) ? last.slice(0, -1) : last.replace(/(?:\.\.\.|…)$/, '') };
 }
 
 // Çeviri modelinin yanlış anladığı sözler -> doğru çevirdiği karşılıkları.
@@ -38,6 +40,7 @@ const FIXES = [
   [/\bremotely worth\b/gi, 'even slightly worth'],
   [/^it doesn['’]t take a genius to see that\b/i, 'It is easy to see that'],
   [/\bthumbnail(s?)\b/gi, 'video cover$1'],
+  [/\bAVD\b/g, 'average view duration'],
 ];
 
 // Yalnızca çeviriye giden metin değişir; ekranda konuşmacının sözü aynen görünür
@@ -45,6 +48,15 @@ export function prepareForTranslation(sentence) {
   let s = sentence;
   for (const [from, to] of FIXES) s = s.replace(from, to);
   return /[\p{L}\p{N}]$/u.test(s) ? s + '.' : s; // model, noktasız kısa sözleri daha kötü çeviriyor
+}
+
+// "İkizler" sözcüğünün ekleri -> "Gemini" için doğru biçimleri
+const SUFFIX = { e: 'ye', i: 'yi', in: 'nin', de: 'de', den: 'den', le: 'yle' };
+
+// İki çeviri modeli de Google Gemini'yi bazen burç sanıyor
+export function fixTranslation(en, tr) {
+  if (!/\bGemini\b/.test(en) || /zodiac|horoscope|astrolog|star sign/i.test(en)) return tr;
+  return tr.replace(/(?<!\p{L})İkizler(?: burcu)?(?:['’]?(den|de|in|le|e|i))?(?!\p{L})/gu, (_, s) => 'Gemini' + (s ? "'" + SUFFIX[s] : ''));
 }
 
 /** Son `range` parçanın en sessiz yerini bulur: uzun konuşma kelimenin ortasından bölünmesin */

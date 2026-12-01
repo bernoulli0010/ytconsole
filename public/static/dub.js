@@ -56,7 +56,7 @@
     setState('loading', 'Modeller yükleniyor…');
     ui.progress.max = LOAD_MB[ui.quality.value];
     ui.progress.removeAttribute('value');
-    worker = new Worker('/static/dub-worker.js?v=4', { type: 'module' });
+    worker = new Worker('/static/dub-worker.js?v=5', { type: 'module' });
     worker.onmessage = (e) => onWorker(e.data);
     // Kitaplık hiç yüklenemezse (bağlantı yok, engellenmiş) worker mesaj atamaz
     worker.onerror = (e) => { e.preventDefault(); workerFailed(e.message || 'Kitaplık yüklenemedi. İnternet bağlantını kontrol et.'); };

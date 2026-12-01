@@ -3,7 +3,8 @@
 // Hepsi kullanıcının bilgisayarında çalışır; ses hiçbir yere gönderilmez.
 // Kitaplık ve modeller ilk kullanımda indirilir, sonra tarayıcı önbelleğinden açılır. Sürümler sabittir.
 import { AutoModel, Tensor, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
-import { prepareForTranslation, quietestSplit, splitSentences } from './dub-text.mjs?v=1';
+import { resetEmptySharedCache } from './dub-store.mjs?v=1';
+import { fixTranslation, prepareForTranslation, quietestSplit, splitSentences } from './dub-text.mjs?v=2';
 
 const VAD = ['onnx-community/silero-vad', 'e71cae966052b992a7eca6b17738916ce0eca4ec'];
 const ASR = ['onnx-community/moonshine-base-ONNX', 'b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad'];
@@ -64,13 +65,13 @@ async function toTurkish(en) {
   if (opus) {
     try {
       const tr = await opus.translate(text);
-      if (tr) return tr;
+      if (tr) return fixTranslation(en, tr);
     } catch (e) {
       await dropOpus();
       post('fallback', { message: e.message || String(e) });
     }
   }
-  return (await ask('translate', text)).trim();
+  return fixTranslation(en, (await ask('translate', text)).trim());
 }
 
 // Kitaplık süreyi aşağı yuvarlayıp saniyede 6 parçaya izin verir: 1 sn'den kısa söz boş kalır, kısa cümleler kesilir
@@ -104,27 +105,30 @@ async function load(best) {
       post('progress', { loaded });
     };
     const options = ([name, revision], dtype) => ({ revision, dtype, device: 'wasm', progress_callback: progress(name) });
-    const { saved } = await ask('load');
+    await resetEmptySharedCache();
+    let { saved } = await ask('load');
     vad = await AutoModel.from_pretrained(VAD[0], { ...options(VAD, 'fp32'), config: { model_type: 'custom' } });
     asr = await pipeline('automatic-speech-recognition', ASR[0], options(ASR, 'q8'));
     // İlk çalıştırma yavaştır; canlı sesten önce yapılır
     post('warmup');
     await transcribe(new Float32Array(16000));
     await ask('translate', 'Hello.');
+    saved = saved && await isSaved(weights);
     // Hızlı çevirmen hazır olduktan sonra yüklenir: Kaliteli yüklenemezse dublaj yine çalışır
     let fallback = '';
     if (best) {
       try {
-        const { NAME, loadOpus } = await import('./dub-opus.mjs?v=1');
+        const { NAME, loadOpus } = await import('./dub-opus.mjs?v=2');
         opus = await loadOpus(progress(NAME));
         post('warmup');
         await opus.translate('Hello.');
+        saved = saved && opus.saved; // OPUS-MT ortak önbellekte değil, ayrı alanda saklanır
       } catch (e) {
         await dropOpus();
         fallback = e.message || String(e);
       }
     }
-    post('ready', { saved: saved && await isSaved(weights), fallback });
+    post('ready', { saved, fallback });
   } catch (e) {
     post('error', { message: e.message || String(e) });
   }

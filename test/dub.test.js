@@ -50,7 +50,7 @@ test('dublaj: yönetici sayfayı açar, sayfanın dosyaları sunulur', async () 
   assert.match(html, /src="\/static\/dub\.js/);
   // Ağır model kendiliğinden seçili gelmemeli: ilk seçenek Hızlı, hiçbir seçenek önceden işaretli değil
   assert.match(html, /data-dub-quality[^>]*>\s*<option value="fast">[^<]+<\/option>\s*<option value="best">/);
-  for (const f of ['dub.js', 'dub-worker.js', 'dub-translate-worker.js', 'dub-text.mjs', 'dub-opus.mjs', 'pcm-worklet.js']) {
+  for (const f of ['dub.js', 'dub-worker.js', 'dub-translate-worker.js', 'dub-text.mjs', 'dub-opus.mjs', 'dub-store.mjs', 'pcm-worklet.js']) {
     const file = await get('/static/' + f);
     assert.equal(file.status, 200, f);
     assert.match(file.headers.get('content-type'), /javascript/, f); // yanlış türde gelirse worker açılmaz
@@ -88,6 +88,11 @@ test('dublaj: yarım cümle devamıyla birleşir, tam cümle bekletilmez', async
   assert.deepEqual(run(["It's just", 'pause'], ['everything is boring.', 'pause']), ["It's just everything is boring."]);
   assert.deepEqual(run(['I want to', 'cut'], ['show you this.', 'pause']), ['I want to show you this.']);
   assert.deepEqual(run(['I think...', 'pause'], ['you are right.', 'pause']), ['I think you are right.']);
+  assert.deepEqual(run(['This makes it the meta and just.', 'pause'], ['You know, ten times more powerful.', 'pause']), ['This makes it the meta and just You know, ten times more powerful.']);
+  // Bu kelimelerle cümle bitebilir: bekletilmez, sonrakiyle birleşmez
+  for (const done of ["That's what it is.", 'Where are you from.', 'Just because.', "That's it."]) {
+    assert.deepEqual(splitSentences('', done, 'pause'), { ready: [done], tail: '' });
+  }
   assert.deepEqual(run(["It's just", 'pause']), ["It's just"]); // devamı gelmezse kaybolmaz
 
   // Noktasız ama bitmiş cümle duraklamada hemen çevrilir, sonrakiyle birleşmez
@@ -105,6 +110,7 @@ test('dublaj: çeviriye giden metinde yalnızca bilinen sözler düzeltilir', as
     ['Never fucking mind.', 'Never mind.'],
     ['Wait hold on', 'Wait a minute.'],
     ['The thumbnails matter', 'The video covers matter.'],
+    ['You need a high AVD.', 'You need a high average view duration.'],
     // Benzeyen ama farklı anlamlı sözler değişmez
     ['It took two hundred days.', 'It took two hundred days.'],
     ['Hold on to the rope.', 'Hold on to the rope.'],
@@ -122,4 +128,19 @@ test('dublaj: uzun konuşma son bölümdeki en sessiz yerden bölünür', async 
   assert.equal(quietestSplit(probs, 62), 281);
   const flat = quietestSplit(Array(312).fill(0.9), 62);
   assert.ok(flat > 250 && flat <= 312);
+});
+
+test('dublaj: Gemini burç adına çevrilirse ekleriyle birlikte düzeltilir', async () => {
+  const { fixTranslation: fix } = await import('../public/static/dub-text.mjs');
+  const cases = [
+    ['Gemini reads it.', 'İkizler açıklamayı okur.', 'Gemini açıklamayı okur.'],
+    ['It gave Gemini the ability.', "İkizler'e yetenek verdi.", "Gemini'ye yetenek verdi."],
+    ['It is in Gemini.', 'İkizlerde var.', "Gemini'de var."],
+    ["Gemini's update.", 'İkizler burcu burada.', 'Gemini burada.'],
+    // İngilizcede Gemini yoksa ya da konu astrolojiyse dokunulmaz
+    ['The twins are here.', 'İkizler burada.', 'İkizler burada.'],
+    ['My zodiac sign is Gemini.', 'Burcum İkizler.', 'Burcum İkizler.'],
+    ['Gemini likes twins.', 'Gemini ikizleri sever.', 'Gemini ikizleri sever.'],
+  ];
+  for (const [en, from, to] of cases) assert.equal(fix(en, from), to);
 });
