@@ -21,10 +21,18 @@
   <div class="alert wait dub-note" role="status" data-dub-unsaved hidden>Modeller tarayıcıya kaydedilemedi, bir dahaki sefere yeniden inecek. Diskinde yer olup olmadığını kontrol et.</div>
 
   <div class="dub-controls">
+    <label>Çeviri
+      <select data-dub-quality autocomplete="off">
+        <option value="fast">Hızlı</option>
+        <option value="best">Kaliteli (deneme)</option>
+      </select>
+    </label>
     <label>Seslendiren <select data-dub-voice></select></label>
     <label>Dublaj sesi <input type="range" min="0" max="100" value="100" data-dub-volume></label>
     <label>Orijinal ses <input type="range" min="0" max="100" value="10" data-dub-original></label>
   </div>
+  <p class="hint dub-note" data-dub-bestnote hidden>Kaliteli çeviri için yaklaşık 590 MB daha indirilir ve WebGPU destekleyen bir ekran kartı gerekir. Çok bellek kullanır: gereksiz sekmeleri kapat, C: diskinde en az 8 GB boş yer bırak. Bilgisayarın yavaşlarsa Hızlı'yı seç.</p>
+  <div class="alert wait dub-note" role="status" data-dub-fallback hidden></div>
   <p class="hint dub-note" data-dub-novoice hidden>Tarayıcıda Türkçe ses bulunamadı, yalnızca metin gösterilir. Sayfayı Edge'de aç ya da Windows ayarlarından Türkçe konuşma paketini kur.</p>
   <p class="hint dub-note" data-dub-nomute hidden>Tarayıcın orijinal sesi buradan ayarlayamıyor. Sesi videonun kendi oynatıcısından kıs, ama tamamen kapatma.</p>
 
@@ -36,7 +44,7 @@
   </details>
 
   <p class="muted small">Dublaj videoyu geriden takip eder. Videonun sesi bilgisayarında işlenir, hiçbir yere gönderilmez. "İnternet gerekir" yazan bir ses seçersen Türkçe metin, o sesi sağlayan servise gönderilir. Kopya korumalı videolarda çalışmayabilir.</p>
-  <p class="muted small">Kullanılanlar: Silero VAD (MIT), Moonshine (MIT), <a href="https://github.com/mozilla/translations" target="_blank" rel="noopener">Mozilla'nın İngilizce-Türkçe çeviri modeli</a> ve <a href="https://github.com/browsermt/bergamot-translator" target="_blank" rel="noopener">Bergamot</a> (<a href="https://www.mozilla.org/MPL/2.0/" target="_blank" rel="noopener">MPL 2.0</a>).</p>
+  <p class="muted small">Kullanılanlar: Silero VAD (MIT), Moonshine (MIT), <a href="https://github.com/mozilla/translations" target="_blank" rel="noopener">Mozilla'nın İngilizce-Türkçe çeviri modeli</a> ve <a href="https://github.com/browsermt/bergamot-translator" target="_blank" rel="noopener">Bergamot</a> (<a href="https://www.mozilla.org/MPL/2.0/" target="_blank" rel="noopener">MPL 2.0</a>). Kaliteli çeviri: Helsinki-NLP <a href="https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-tr" target="_blank" rel="noopener">OPUS-MT</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; ONNX biçimine dönüştürülmüş ve küçültülmüş hâli).</p>
 </section>
-<script src="/static/dub.js?v=3" defer></script>
+<script src="/static/dub.js?v=4" defer></script>
 <%- include('partials/footer') %>

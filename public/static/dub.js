@@ -6,10 +6,13 @@
   const $ = (name) => root.querySelector(`[data-dub-${name}]`);
   const ui = {
     toggle: $('toggle'), status: $('status'), error: $('error'), progress: $('progress'), voice: $('voice'), noVoice: $('novoice'),
-    volume: $('volume'), original: $('original'), noMute: $('nomute'), unsaved: $('unsaved'), tr: $('tr'), en: $('en'),
+    volume: $('volume'), original: $('original'), noMute: $('nomute'), unsaved: $('unsaved'),
+    quality: $('quality'), bestNote: $('bestnote'), fallback: $('fallback'), tr: $('tr'), en: $('en'),
   };
 
   const VOICE_KEY = 'dub-voice';
+  const QUALITY_KEY = 'dub-quality';
+  const LOAD_MB = { fast: 65, best: 655 }; // ilerleme çubuğunun sonu
   const CHARS_PER_SEC = 14; // Türkçe sesin yaklaşık okuma hızı
   const MAX_LAG = 25;       // sn; dublaj bundan fazla geride kalırsa en eski cümleler okunmaz
   const TEXT_LIMIT = 6000;
@@ -28,6 +31,7 @@
     ui.status.textContent = text;
     ui.toggle.textContent = LABELS[next];
     ui.toggle.disabled = next === 'loading';
+    ui.quality.disabled = next !== 'empty' && next !== 'idle';
     ui.toggle.classList.toggle('danger', next === 'wait' || next === 'live');
     ui.progress.hidden = next !== 'loading';
     document.title = (next === 'live' ? '● ' : '') + pageTitle;
@@ -48,13 +52,31 @@
   // ---------- Modeller ----------
   function prepare() {
     showError('');
+    showFallback('');
     setState('loading', 'Modeller yükleniyor…');
+    ui.progress.max = LOAD_MB[ui.quality.value];
     ui.progress.removeAttribute('value');
-    worker = new Worker('/static/dub-worker.js?v=3', { type: 'module' });
+    worker = new Worker('/static/dub-worker.js?v=4', { type: 'module' });
     worker.onmessage = (e) => onWorker(e.data);
     // Kitaplık hiç yüklenemezse (bağlantı yok, engellenmiş) worker mesaj atamaz
     worker.onerror = (e) => { e.preventDefault(); workerFailed(e.message || 'Kitaplık yüklenemedi. İnternet bağlantını kontrol et.'); };
-    worker.postMessage({ type: 'load' });
+    worker.postMessage({ type: 'load', best: ui.quality.value === 'best' });
+  }
+
+  function showFallback(reason) {
+    ui.fallback.textContent = reason && `Kaliteli çeviri kullanılamadı, Hızlı çeviriyle devam ediliyor. Ayrıntı: ${reason}`;
+    ui.fallback.hidden = !reason;
+  }
+
+  // Seçim değişince eski modellerin belleği boşaltılır; yenisi yalnızca düğmeye basınca yüklenir
+  function changeQuality() {
+    save(QUALITY_KEY, ui.quality.value);
+    ui.bestNote.hidden = ui.quality.value !== 'best';
+    if (!worker) return;
+    worker.terminate();
+    worker = null;
+    showFallback('');
+    setState('empty', 'Seçimi kullanmak için modelleri yeniden yükle');
   }
 
   function workerFailed(message) {
@@ -75,7 +97,10 @@
       ui.status.textContent = 'Modeller başlatılıyor…';
     } else if (msg.type === 'ready') {
       ui.unsaved.hidden = msg.saved;
+      showFallback(msg.fallback);
       setState('idle', 'Hazır');
+    } else if (msg.type === 'fallback') {
+      showFallback(msg.message);
     } else if (msg.type === 'error') {
       workerFailed(msg.message);
     } else if (current && msg.id === current.id) {
@@ -226,9 +251,12 @@
       if (current) stop(current, text); else showError(text);
     });
   });
+  ui.quality.addEventListener('change', changeQuality);
   ui.voice.addEventListener('change', () => save(VOICE_KEY, ui.voice.value));
   ui.original.addEventListener('input', () => { if (current && current.monitor) current.monitor.volume = ui.original.value / 100; });
 
+  if (load(QUALITY_KEY) === 'best') ui.quality.value = 'best';
+  ui.bestNote.hidden = ui.quality.value !== 'best';
   listVoices();
   synth.addEventListener('voiceschanged', listVoices); // sesler sayfadan sonra yüklenebilir
   // Modeller bellek kullanır; sayfa açılınca kendiliğinden değil, yalnızca istenince yüklenir

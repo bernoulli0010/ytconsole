@@ -58,6 +58,7 @@ Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üy
 - Yarım cümleleri birleştiren kurallar ve çeviride düzeltilen sözler (ör. Minecraft, thumbnail, "hold on") `public/static/dub-text.mjs` dosyasındadır.
 - Silero ve Moonshine Hugging Face'ten, Transformers.js ve Bergamot jsDelivr'den iner. İlk indirme toplam yaklaşık 120 MB'dir. Modeller tarayıcı önbelleğinde tutulur, yalnızca düğmeye basınca yüklenir.
 - Türkçe metni tarayıcının sesleri okur. Edge'in "Natural" sesleri çevrim içidir ve Türkçe metni Microsoft'a gönderir; Windows'taki ses (ör. Tolga) bilgisayarda çalışır.
+- **Kaliteli çeviri (deneme, isteğe bağlı):** `public/static/dub-opus.mjs`, Helsinki-NLP OPUS-MT modelini (CC BY 4.0, yaklaşık 590 MB daha) ekran kartında çalıştırır. Yalnızca seçilip düğmeye basılınca Hugging Face'ten iner. Yüklenemezse ya da hata verirse Hızlı çeviriye dönülür. Paketteki `tokenizer.json` hatalı sıralıdır, yüklenirken `vocab.json` ile düzeltilir; model sürümünü değiştirirsen bunu yeniden kontrol et.
 - Bilgisayarda Edge ya da Chrome gerekir. Modeller bellek kullanır; RAM azsa Windows bunun için C: diskini kullanabilir.
 
 ## Testler

@@ -1,5 +1,6 @@
 // Canlı dublajın model işleri: konuşmayı bul (Silero) -> yazıya dök (Moonshine) -> Türkçeye çevir (dub-translate-worker.js).
-// Hepsi kullanıcının işlemcisinde çalışır; ses hiçbir yere gönderilmez.
+// "Kaliteli" seçilirse çeviriyi ekran kartında dub-opus.mjs yapar; sorun çıkarsa Hızlı çevirmene dönülür.
+// Hepsi kullanıcının bilgisayarında çalışır; ses hiçbir yere gönderilmez.
 // Kitaplık ve modeller ilk kullanımda indirilir, sonra tarayıcı önbelleğinden açılır. Sürümler sabittir.
 import { AutoModel, Tensor, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 import { prepareForTranslation, quietestSplit, splitSentences } from './dub-text.mjs?v=1';
@@ -21,6 +22,7 @@ const MIN_VOICED = 6;           // daha kısa sesler gürültü sayılır
 const MAX_WAITING = 30 * 16000; // 30 sn'den fazla ses birikirse en eskisi atlanır
 
 let vad, asr;
+let opus = null;     // Kaliteli çevirmen; seçilmediyse ya da hata verdiyse null
 let loading = false;
 let running = false; // aynı anda tek model çalışabilir
 let s = null;        // etkin dublajın durumu
@@ -50,6 +52,27 @@ function ask(type, text) {
   });
 }
 
+// ---------- Kaliteli çevirmen (isteğe bağlı) ----------
+async function dropOpus() {
+  const old = opus;
+  opus = null;
+  try { if (old) await old.dispose(); } catch { /* ekran kartı bağlantısı kopmuş olabilir */ }
+}
+
+async function toTurkish(en) {
+  const text = prepareForTranslation(en);
+  if (opus) {
+    try {
+      const tr = await opus.translate(text);
+      if (tr) return tr;
+    } catch (e) {
+      await dropOpus();
+      post('fallback', { message: e.message || String(e) });
+    }
+  }
+  return (await ask('translate', text)).trim();
+}
+
 // Kitaplık süreyi aşağı yuvarlayıp saniyede 6 parçaya izin verir: 1 sn'den kısa söz boş kalır, kısa cümleler kesilir
 const transcribe = (audio) => asr(audio, { max_new_tokens: Math.ceil((audio.length / 16000) * 6.5) + 4 });
 
@@ -63,7 +86,7 @@ async function isSaved(files) {
   }
 }
 
-async function load() {
+async function load(best) {
   if (loading) return;
   loading = true;
   try {
@@ -88,7 +111,20 @@ async function load() {
     post('warmup');
     await transcribe(new Float32Array(16000));
     await ask('translate', 'Hello.');
-    post('ready', { saved: saved && await isSaved(weights) });
+    // Hızlı çevirmen hazır olduktan sonra yüklenir: Kaliteli yüklenemezse dublaj yine çalışır
+    let fallback = '';
+    if (best) {
+      try {
+        const { NAME, loadOpus } = await import('./dub-opus.mjs?v=1');
+        opus = await loadOpus(progress(NAME));
+        post('warmup');
+        await opus.translate('Hello.');
+      } catch (e) {
+        await dropOpus();
+        fallback = e.message || String(e);
+      }
+    }
+    post('ready', { saved: saved && await isSaved(weights), fallback });
   } catch (e) {
     post('error', { message: e.message || String(e) });
   }
@@ -168,7 +204,7 @@ async function translate(x, { audio, mode }) {
   x.tail = tail;
   for (const en of ready) {
     if (x !== s) return;
-    const tr = (await ask('translate', prepareForTranslation(en))).trim();
+    const tr = await toTurkish(en);
     if (tr && x === s) post('text', { id: x.id, en, tr });
   }
 }
@@ -191,7 +227,7 @@ async function work() {
 }
 
 self.onmessage = ({ data }) => {
-  if (data.type === 'load') load();
+  if (data.type === 'load') load(data.best);
   else if (data.type === 'start') reset(data.id);
   else if (data.type === 'stop') s = null;
   else if (data.type === 'audio' && s && s.id === data.id) {

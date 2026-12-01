@@ -48,7 +48,9 @@ test('dublaj: yönetici sayfayı açar, sayfanın dosyaları sunulur', async () 
   const html = await res.text();
   assert.match(html, /href="\/dublaj"/);
   assert.match(html, /src="\/static\/dub\.js/);
-  for (const f of ['dub.js', 'dub-worker.js', 'dub-translate-worker.js', 'dub-text.mjs', 'pcm-worklet.js']) {
+  // Ağır model kendiliğinden seçili gelmemeli: ilk seçenek Hızlı, hiçbir seçenek önceden işaretli değil
+  assert.match(html, /data-dub-quality[^>]*>\s*<option value="fast">[^<]+<\/option>\s*<option value="best">/);
+  for (const f of ['dub.js', 'dub-worker.js', 'dub-translate-worker.js', 'dub-text.mjs', 'dub-opus.mjs', 'pcm-worklet.js']) {
     const file = await get('/static/' + f);
     assert.equal(file.status, 200, f);
     assert.match(file.headers.get('content-type'), /javascript/, f); // yanlış türde gelirse worker açılmaz
