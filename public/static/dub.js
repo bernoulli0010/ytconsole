@@ -50,7 +50,7 @@
     showError('');
     setState('loading', 'Modeller yükleniyor…');
     ui.progress.removeAttribute('value');
-    worker = new Worker('/static/dub-worker.js?v=2', { type: 'module' });
+    worker = new Worker('/static/dub-worker.js?v=3', { type: 'module' });
     worker.onmessage = (e) => onWorker(e.data);
     // Kitaplık hiç yüklenemezse (bağlantı yok, engellenmiş) worker mesaj atamaz
     worker.onerror = (e) => { e.preventDefault(); workerFailed(e.message || 'Kitaplık yüklenemedi. İnternet bağlantını kontrol et.'); };
@@ -196,7 +196,7 @@
     u.lang = voice.lang;
     u.volume = ui.volume.value / 100;
     // Türkçe çoğu zaman İngilizceden uzun sürer; dublaj geride kaldıkça konuşma hızlanır
-    u.rate = waiting > 15 ? 1.6 : waiting > 10 ? 1.4 : waiting > 6 ? 1.2 : 1.05;
+    u.rate = waiting > 15 ? 1.7 : waiting > 10 ? 1.5 : waiting > 6 ? 1.35 : 1.2;
     run.speaking = u; // başvuru tutulmazsa Chrome nesneyi silebilir ve "end" hiç gelmez
     const next = () => {
       if (run.speaking !== u) return;

@@ -2,6 +2,7 @@
 // Hepsi kullanıcının işlemcisinde çalışır; ses hiçbir yere gönderilmez.
 // Kitaplık ve modeller ilk kullanımda indirilir, sonra tarayıcı önbelleğinden açılır. Sürümler sabittir.
 import { AutoModel, Tensor, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+import { prepareForTranslation, quietestSplit, splitSentences } from './dub-text.mjs?v=1';
 
 const VAD = ['onnx-community/silero-vad', 'e71cae966052b992a7eca6b17738916ce0eca4ec'];
 const ASR = ['onnx-community/moonshine-base-ONNX', 'b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad'];
@@ -11,14 +12,14 @@ const SPEECH_ON = 0.5;
 const SPEECH_OFF = 0.35;
 const PRE_ROLL = 8;             // konuşmanın ilk hecesi kesilmesin
 const PAUSE = 14;               // 0,45 sn: cümle arası
-const SHORT_PAUSE = 4;          // uzun konuşmada kısa nefes de yeter
+const SHORT_PAUSE = 6;          // 0,2 sn: uzun konuşmada kısa nefes de yeter
 const LONG = 188;               // 6 sn
-const MAX = 312;                // 10 sn: hiç durmayan konuşma burada bölünür
+const MAX = 312;                // 10 sn: hiç durmayan konuşma en geç burada bölünür
+const SPLIT_RANGE = 62;         // 2 sn: bölünecek en sessiz yer bu aralıkta aranır
+const FLUSH = 25;               // 0,8 sn daha sessizlik: yarım cümlenin devamı beklenmez
 const MIN_VOICED = 6;           // daha kısa sesler gürültü sayılır
 const MAX_WAITING = 30 * 16000; // 30 sn'den fazla ses birikirse en eskisi atlanır
-const MAX_TAIL = 300;           // yarım cümle en fazla bu kadar bekletilir (karakter)
 
-const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 let vad, asr;
 let loading = false;
 let running = false; // aynı anda tek model çalışabilir
@@ -96,7 +97,7 @@ async function load() {
 function reset(id) {
   s = {
     id, frames: [], segments: [], state: new Tensor('float32', new Float32Array(256), [2, 1, 128]),
-    pre: [], seg: null, voiced: 0, quiet: 0, tail: '', openTail: false,
+    pre: [], seg: null, probs: [], quiet: 0, idle: 0, tail: '', openTail: false,
   };
 }
 
@@ -110,33 +111,40 @@ async function detect(x, frame) {
   if (!x.seg) {
     x.pre.push(frame);
     if (x.pre.length > PRE_ROLL) x.pre.shift();
-    if (p <= SPEECH_ON) return;
+    if (p <= SPEECH_ON) {
+      if (x.openTail && ++x.idle >= FLUSH) {
+        x.segments.push({ audio: null, mode: 'flush' });
+        x.openTail = false;
+      }
+      return;
+    }
     x.seg = x.pre;
+    x.probs = x.seg.map(() => 0);
+    x.probs[x.probs.length - 1] = p;
     x.pre = [];
-    x.voiced = 1;
     x.quiet = 0;
     return;
   }
   x.seg.push(frame);
-  if (p < SPEECH_OFF) x.quiet++;
-  else { x.quiet = 0; x.voiced++; }
-  if (x.quiet >= PAUSE) cut(x, true);
-  else if (x.seg.length >= MAX || (x.seg.length >= LONG && x.quiet >= SHORT_PAUSE)) cut(x, false);
+  x.probs.push(p);
+  x.quiet = p < SPEECH_OFF ? x.quiet + 1 : 0;
+  if (x.quiet >= PAUSE) cut(x, 'pause', x.seg.length);
+  else if (x.seg.length >= LONG && x.quiet >= SHORT_PAUSE) cut(x, 'cut', x.seg.length);
+  else if (x.seg.length >= MAX) cut(x, 'cut', quietestSplit(x.probs, SPLIT_RANGE));
 }
 
-// final: konuşmacı durdu. Değilse cümle sonraki parçada sürebilir; konuşma sürüyor sayılır.
-function cut(x, final) {
-  if (x.voiced >= MIN_VOICED) {
-    const audio = new Float32Array(x.seg.length * 512);
-    x.seg.forEach((f, i) => audio.set(f, i * 512));
-    x.segments.push({ audio, final });
-    x.openTail = !final;
-  } else if (final && x.openTail) {
-    x.segments.push({ audio: null, final });
-    x.openTail = false;
+// mode 'pause': konuşmacı durdu. 'cut': konuşma sürüyor, at'ten sonrası yeni parçanın başı olur.
+function cut(x, mode, at) {
+  const frames = x.seg.slice(0, at);
+  if (x.probs.slice(0, at).filter((p) => p >= SPEECH_OFF).length >= MIN_VOICED) {
+    const audio = new Float32Array(frames.length * 512);
+    frames.forEach((f, i) => audio.set(f, i * 512));
+    x.segments.push({ audio, mode });
+    x.openTail = true;
   }
-  x.seg = final ? null : [];
-  x.voiced = 0;
+  x.seg = mode === 'pause' ? null : x.seg.slice(at);
+  x.probs = x.probs.slice(at);
+  x.idle = 0;
 
   let waiting = x.segments.reduce((n, g) => n + (g.audio ? g.audio.length : 0), 0);
   while (waiting > MAX_WAITING && x.segments.length > 1) {
@@ -148,23 +156,19 @@ function cut(x, final) {
 }
 
 // ---------- Yazıya dökme ve çeviri ----------
-async function translate(x, { audio, final }) {
+async function translate(x, { audio, mode }) {
   let text = '';
   if (audio) {
     const out = await transcribe(audio);
     // Konuşma tanıma modelleri müzik ve efektleri "[Music]" ya da "(laughs)" diye yazabilir
     text = out.text.replace(/\[[^\]]*\]|\([^)]*\)|[♪♫]/g, ' ').replace(/\s+/g, ' ').trim();
   }
-  const list = [...sentences.segment(`${x.tail} ${text}`.trim())].map((g) => g.segment.trim()).filter((t) => /[\p{L}\p{N}]/u.test(t));
-  x.tail = '';
   // Yarım kalan cümle bekletilip devamıyla birlikte çevrilir: anlam bozulmasın
-  const last = list.at(-1);
-  if (!final && last && last.length < MAX_TAIL && (/(\.\.\.|…)$/.test(last) || !/[.!?]["”']?$/.test(last))) {
-    x.tail = list.pop().replace(/(\.\.\.|…)$/, '');
-  }
-  for (const en of list) {
+  const { ready, tail } = splitSentences(x.tail, text, mode);
+  x.tail = tail;
+  for (const en of ready) {
     if (x !== s) return;
-    const tr = (await ask('translate', en)).trim();
+    const tr = (await ask('translate', prepareForTranslation(en))).trim();
     if (tr && x === s) post('text', { id: x.id, en, tr });
   }
 }

@@ -55,6 +55,7 @@ Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üy
 
 - Konuşma algılama (Silero VAD), yazıya dökme (Moonshine base) ve çeviri (Mozilla'nın Firefox modeli, Bergamot motoruyla) kullanıcının işlemcisinde çalışır. Videonun sesi sunucuya ya da başka bir servise gönderilmez.
 - Çeviri modeli `public/static/models/entr` klasöründedir (15 MB, MPL 2.0; kaynak bilgisi klasördeki README'de). Dosyalar açıldıktan sonra SHA-256 özetiyle doğrulanır. Modeli değiştirirsen `public/static/dub-translate-worker.js` dosyasındaki özetleri de güncelle.
+- Yarım cümleleri birleştiren kurallar ve çeviride düzeltilen sözler (ör. Minecraft, thumbnail, "hold on") `public/static/dub-text.mjs` dosyasındadır.
 - Silero ve Moonshine Hugging Face'ten, Transformers.js ve Bergamot jsDelivr'den iner. İlk indirme toplam yaklaşık 120 MB'dir. Modeller tarayıcı önbelleğinde tutulur, yalnızca düğmeye basınca yüklenir.
 - Türkçe metni tarayıcının sesleri okur. Edge'in "Natural" sesleri çevrim içidir ve Türkçe metni Microsoft'a gönderir; Windows'taki ses (ör. Tolga) bilgisayarda çalışır.
 - Bilgisayarda Edge ya da Chrome gerekir. Modeller bellek kullanır; RAM azsa Windows bunun için C: diskini kullanabilir.

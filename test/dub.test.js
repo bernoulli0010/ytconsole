@@ -48,7 +48,7 @@ test('dublaj: yönetici sayfayı açar, sayfanın dosyaları sunulur', async () 
   const html = await res.text();
   assert.match(html, /href="\/dublaj"/);
   assert.match(html, /src="\/static\/dub\.js/);
-  for (const f of ['dub.js', 'dub-worker.js', 'dub-translate-worker.js', 'pcm-worklet.js']) {
+  for (const f of ['dub.js', 'dub-worker.js', 'dub-translate-worker.js', 'dub-text.mjs', 'pcm-worklet.js']) {
     const file = await get('/static/' + f);
     assert.equal(file.status, 200, f);
     assert.match(file.headers.get('content-type'), /javascript/, f); // yanlış türde gelirse worker açılmaz
@@ -65,4 +65,59 @@ test('dublaj: sunulan çeviri modeli, çevirmenin beklediği özetlerle aynı', 
     const data = zlib.gunzipSync(Buffer.from(await res.arrayBuffer()));
     assert.equal(crypto.createHash('sha256').update(data).digest('hex'), hash, name);
   }
+});
+
+test('dublaj: yarım cümle devamıyla birleşir, tam cümle bekletilmez', async () => {
+  const { splitSentences } = await import('../public/static/dub-text.mjs');
+  // Metin parçalarını sırayla verir, çeviriye giden cümleleri toplar
+  const run = (...parts) => {
+    const out = [];
+    let tail = '';
+    for (const [text, mode] of [...parts, ['', 'flush']]) {
+      const r = splitSentences(tail, text, mode);
+      out.push(...r.ready);
+      tail = r.tail;
+    }
+    assert.equal(tail, '');
+    return out;
+  };
+  assert.deepEqual(run(["That's 30.", 'pause'], ['Thousand hours of content.', 'pause']), ["That's 30 thousand hours of content."]);
+  assert.deepEqual(run(["That's 30.", 'pause'], ['Now look at this.', 'pause']), ["That's 30.", 'Now look at this.']);
+  assert.deepEqual(run(["It's just", 'pause'], ['everything is boring.', 'pause']), ["It's just everything is boring."]);
+  assert.deepEqual(run(['I want to', 'cut'], ['show you this.', 'pause']), ['I want to show you this.']);
+  assert.deepEqual(run(['I think...', 'pause'], ['you are right.', 'pause']), ['I think you are right.']);
+  assert.deepEqual(run(["It's just", 'pause']), ["It's just"]); // devamı gelmezse kaybolmaz
+
+  // Noktasız ama bitmiş cümle duraklamada hemen çevrilir, sonrakiyle birleşmez
+  const r = splitSentences('', 'Welcome back to the channel', 'pause');
+  assert.deepEqual(r, { ready: ['Welcome back to the channel'], tail: '' });
+  // Devamı hiç gelmeyen uzun metin sonsuza dek beklemez
+  assert.equal(splitSentences('', 'word '.repeat(80) + 'and', 'cut').tail, '');
+  assert.deepEqual(splitSentences('', '  ', 'pause'), { ready: [], tail: '' });
+});
+
+test('dublaj: çeviriye giden metinde yalnızca bilinen sözler düzeltilir', async () => {
+  const { prepareForTranslation: fix } = await import('../public/static/dub-text.mjs');
+  const cases = [
+    ['I survived Hundred Days in minecraft bedrock.', 'I survived 100 days in Minecraft Bedrock.'],
+    ['Never fucking mind.', 'Never mind.'],
+    ['Wait hold on', 'Wait a minute.'],
+    ['The thumbnails matter', 'The video covers matter.'],
+    // Benzeyen ama farklı anlamlı sözler değişmez
+    ['It took two hundred days.', 'It took two hundred days.'],
+    ['Hold on to the rope.', 'Hold on to the rope.'],
+    ['I work remotely.', 'I work remotely.'],
+    ['Really?', 'Really?'],
+  ];
+  for (const [from, to] of cases) assert.equal(fix(from), to);
+});
+
+test('dublaj: uzun konuşma son bölümdeki en sessiz yerden bölünür', async () => {
+  const { quietestSplit } = await import('../public/static/dub-text.mjs');
+  const probs = Array(312).fill(0.9);
+  probs[20] = 0;                               // aralığın dışında kalan sessizlik seçilmez
+  probs[280] = probs[281] = probs[282] = 0.1;
+  assert.equal(quietestSplit(probs, 62), 281);
+  const flat = quietestSplit(Array(312).fill(0.9), 62);
+  assert.ok(flat > 250 && flat <= 312);
 });
