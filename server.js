@@ -7,6 +7,7 @@ const h = require('./helpers');
 const strategy = require('./strategy');
 const google = require('./google');
 const mail = require('./mail');
+const thumb = require('./thumb');
 const postgen = require('./postgen');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -540,6 +541,65 @@ app.get(['/strateji', '/strateji/:slug'], requireAdmin, async (req, res) => {
   if (slug && !node) return notFound(req, res);
   res.set('Cache-Control', 'private, no-store');
   await page(req, res, 'strategy', { title: node ? `${node.name} · İçerik Stratejisi` : 'İçerik Stratejisi', s: strategy, node }, null);
+});
+
+// ---------- Thumbnail analizi (yalnızca yönetici) ----------
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+app.get('/thumbnail-analiz', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'thumb', { title: 'Thumbnail Analizi', aiOn: thumb.enabled(), ytOn: thumb.youtubeOn() }, null);
+});
+
+// Yönetici olmayanlar için API de 404 döner
+function thumbApi(req, res, next) {
+  if (isAdmin(req.user)) { res.set('Cache-Control', 'private, no-store'); return next(); }
+  return res.status(404).json({ error: 'Bulunamadı' });
+}
+const thumbFail = (res, err) => {
+  console.error('thumb:', err && err.message);
+  if (err instanceof thumb.ThumbError) return res.status(422).json({ error: err.message });
+  const status = err && err.status;
+  if (status === 429) return res.status(429).json({ error: 'Servis şu an yoğun. Biraz bekleyip tekrar dene.' });
+  if (status === 401 || status === 403) return res.status(502).json({ error: 'API anahtarı geçersiz ya da yetkisiz. Ortam değişkenlerini kontrol et.' });
+  if (status === 400) return res.status(422).json({ error: 'Görsel okunamadı. JPG ya da PNG bir görselle tekrar dene.' });
+  return res.status(502).json({ error: 'Servise ulaşılamadı. Biraz sonra tekrar dene.' });
+};
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+app.post('/api/thumbnail/video', thumbApi, express.json({ limit: '10kb' }), async (req, res) => {
+  const url = str(req.body && req.body.url).slice(0, 300);
+  if (!thumb.videoId(url)) return res.status(400).json({ error: 'Geçerli bir YouTube video adresi gir.' });
+  if (tooMany('thv' + req.user.id, 40, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla deneme yaptın. Biraz bekle.' });
+  try {
+    const video = await thumb.videoInfo(url);
+    if (!video) return res.status(404).json({ error: 'Video bulunamadı ya da gizli.' });
+    res.json({ video });
+  } catch (err) { thumbFail(res, err); }
+});
+
+app.get('/api/thumbnail/ara', thumbApi, async (req, res) => {
+  const qs = str(req.query.q).trim().slice(0, 100);
+  if (!thumb.youtubeOn()) return res.status(503).json({ error: 'Arama için YOUTUBE_API_KEY tanımlı değil.' });
+  if (qs.length < 2) return res.json({ videos: [] });
+  if (tooMany('ths' + req.user.id, 30, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla arama yaptın. Biraz bekle.' });
+  try { res.json({ videos: await thumb.search(qs) }); } catch (err) { thumbFail(res, err); }
+});
+
+app.post('/api/thumbnail/analiz', thumbApi, express.json({ limit: '4mb' }), async (req, res) => {
+  if (!thumb.enabled()) return res.status(503).json({ error: 'Analiz için ANTHROPIC_API_KEY tanımlı değil.' });
+  const b = req.body || {};
+  const o = { title: str(b.title).trim().slice(0, 200), description: str(b.description).trim().slice(0, 2000) };
+  const vid = thumb.videoId(str(b.videoId));
+  if (vid) {
+    o.image = { url: str(b.thumb).startsWith(`https://i.ytimg.com/vi/${vid}/`) ? str(b.thumb) : `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` };
+  } else {
+    const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(str(b.image));
+    if (!m || !IMAGE_TYPES.includes(m[1])) return res.status(400).json({ error: 'Önce bir thumbnail görseli yükle.' });
+    if (m[2].length > 4 * 1024 * 1024) return res.status(413).json({ error: 'Görsel çok büyük. Daha küçük bir görsel dene.' });
+    o.image = { mediaType: m[1], data: m[2] };
+  }
+  if (tooMany('tha' + req.user.id, 15, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla analiz yaptın. Biraz bekle.' });
+  try { res.json({ result: await thumb.analyze(o) }); } catch (err) { thumbFail(res, err); }
 });
 
 // ---------- Canlı dublaj (deneme aşamasında: yalnızca yönetici) ----------

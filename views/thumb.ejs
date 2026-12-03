@@ -1,0 +1,92 @@
+<%- include('partials/header') %>
+<%
+  const ic = {
+    plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  };
+  const svg = (k, s) => `<svg viewBox="0 0 24 24" width="${s || 16}" height="${s || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
+%>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Thumbnail Analizi</span></nav>
+
+<div class="th" data-th data-yt="<%= ytOn ? '1' : '' %>">
+  <div class="th-bar">
+    <button class="th-chip" type="button" data-th-new><%- svg('plus', 14) %> Yeni analiz</button>
+    <button class="th-chip" type="button" data-th-history><%- svg('history', 14) %> Geçmiş analizler</button>
+    <button class="th-chip" type="button" data-th-view disabled><%- svg('image', 14) %> Küçük resmi gör</button>
+  </div>
+
+  <% if (!aiOn) { %>
+    <div class="alert wait" role="status">Analiz kapalı: sunucuda <code>ANTHROPIC_API_KEY</code> tanımlı değil.</div>
+  <% } %>
+  <div class="alert ok th-note" role="status" data-th-ok hidden></div>
+
+  <div class="th-grid">
+    <aside class="card th-side">
+      <h2 class="th-label">Küçük Resim Görseli</h2>
+      <label class="th-drop" data-th-drop tabindex="0">
+        <input type="file" accept="image/jpeg,image/png,image/webp" data-th-file hidden>
+        <img alt="Seçilen thumbnail" data-th-preview hidden>
+        <span class="th-drop-e" data-th-dropempty>
+          <%- svg('upload', 24) %>
+          <b>Görsel yükle</b>
+          <small>Tıkla, sürükle bırak ya da yapıştır (Ctrl+V)</small>
+        </span>
+      </label>
+
+      <div class="th-url">
+        <span class="th-url-i"><%- svg('link', 15) %></span>
+        <input type="url" maxlength="300" autocomplete="off" placeholder="ya da YouTube video linki" aria-label="YouTube video linki" data-th-url>
+        <button class="btn sm ghost" type="button" data-th-fetch>Getir</button>
+      </div>
+
+      <label class="th-label" for="th-title">Video başlığı <span class="muted">(isteğe bağlı)</span></label>
+      <input id="th-title" maxlength="200" autocomplete="off" placeholder="Ör. 50 Yaşından Sonra Hareketsiz Kalmayın" data-th-title>
+
+      <label class="th-label" for="th-desc">Açıklama <span class="muted">(isteğe bağlı)</span></label>
+      <textarea id="th-desc" maxlength="2000" placeholder="Video hakkında kısa bilgi..." data-th-desc></textarea>
+
+      <button class="btn block th-go" type="button" data-th-go <%= aiOn ? '' : 'disabled' %>><%- svg('sparkle', 15) %> <span data-th-golabel>Thumbnail analiz et</span></button>
+      <div class="alert" role="alert" data-th-error hidden></div>
+
+      <% if (ytOn) { %>
+        <div class="th-search-wrap">
+          <h2 class="th-label th-label-i"><%- svg('search', 15) %> Thumbnail Arama</h2>
+          <form class="th-search" data-th-search>
+            <input type="search" maxlength="100" autocomplete="off" placeholder="Konu ya da başlık ara..." aria-label="Thumbnail ara" data-th-q>
+            <button class="btn sm ghost" type="submit">Ara</button>
+          </form>
+          <ul class="th-results" data-th-results></ul>
+        </div>
+      <% } %>
+    </aside>
+
+    <section class="th-main" data-th-out aria-live="polite">
+      <div class="card th-empty">
+        <%- svg('image', 30) %>
+        <b>Henüz analiz yok</b>
+        <span>Soldan bir thumbnail yükle ya da YouTube linki gir, sonra "Thumbnail analiz et" butonuna bas.</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog class="th-dlg" data-th-imgdlg>
+  <button class="th-x" type="button" aria-label="Kapat" data-th-close><%- svg('close', 18) %></button>
+  <img alt="Thumbnail büyük görünüm" data-th-big>
+</dialog>
+
+<dialog class="th-dlg th-hist" data-th-histdlg>
+  <div class="th-hist-h"><b>Geçmiş analizler</b><button class="th-x" type="button" aria-label="Kapat" data-th-close><%- svg('close', 18) %></button></div>
+  <p class="muted th-hist-n">Analizler yalnızca bu tarayıcıda saklanır.</p>
+  <ul class="th-hist-l" data-th-histlist></ul>
+</dialog>
+
+<link rel="stylesheet" href="/static/thumb.css?v=1">
+<script src="/static/thumb.js?v=1" defer></script>
+<%- include('partials/footer') %>

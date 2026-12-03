@@ -41,6 +41,7 @@
       <% if (user && user.role === 'admin') { %><a href="/dublaj" class="nav-extra <%= path === '/dublaj' ? 'on' : '' %>">Dublaj</a><% } %>
       <% if (user && user.role === 'admin') { %><a href="/gonderi-olustur" class="nav-extra <%= path === '/gonderi-olustur' ? 'on' : '' %>">Gönderi</a><% } %>
       <% if (user && user.role === 'admin') { %><a href="/strateji" class="nav-extra <%= path.startsWith('/strateji') ? 'on' : '' %>">Strateji</a><% } %>
+      <% if (user && user.role === 'admin') { %><a href="/thumbnail-analiz" class="nav-extra <%= path === '/thumbnail-analiz' ? 'on' : '' %>">Thumbnail</a><% } %>
     </nav>
     <form class="search" action="/ara" role="search">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -64,6 +65,7 @@
             <% if (user.role === 'admin') { %><a href="/dublaj">Canlı dublaj</a><% } %>
             <% if (user.role === 'admin') { %><a href="/onay">Onay bekleyenler<% if (pendingCount) { %> <span class="count-badge"><%= pendingCount %></span><% } %></a><% } %>
             <% if (user.role === 'admin') { %><a href="/strateji">İçerik stratejisi</a><% } %>
+            <% if (user.role === 'admin') { %><a href="/thumbnail-analiz">Thumbnail analizi</a><% } %>
             <% if (user.role === 'admin') { %><a href="/gonderi-olustur">Gönderi oluştur</a><% } %>
             <form method="post" action="/cikis"><button type="submit">Çıkış yap</button></form>
           </div>
