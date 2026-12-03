@@ -602,6 +602,27 @@ app.post('/api/thumbnail/analiz', thumbApi, express.json({ limit: '4mb' }), asyn
   try { res.json({ result: await thumb.analyze(o) }); } catch (err) { thumbFail(res, err); }
 });
 
+// Anahtarsız yol: claude.ai'ye yapıştırılacak komutu hazırlar, gelen cevabı sonuca çevirir
+app.post('/api/thumbnail/komut', thumbApi, express.json({ limit: '10kb' }), (req, res) => {
+  const b = req.body || {};
+  res.json({ prompt: thumb.chatPrompt({ title: str(b.title).trim().slice(0, 200), description: str(b.description).trim().slice(0, 2000) }) });
+});
+app.post('/api/thumbnail/cevap', thumbApi, express.json({ limit: '100kb' }), (req, res) => {
+  try { res.json({ result: thumb.parseChat(str(req.body && req.body.text).slice(0, 60000)) }); } catch (err) { thumbFail(res, err); }
+});
+// YouTube görselini panoya kopyalayabilmek için aynı adresten verir (tarayıcı başka siteden kopyalamaya izin vermez)
+app.get('/api/thumbnail/gorsel', thumbApi, async (req, res) => {
+  const id = thumb.videoId(str(req.query.id));
+  const size = req.query.s === 'maxresdefault' ? 'maxresdefault' : 'hqdefault';
+  if (!id) return res.status(400).json({ error: 'Geçersiz video.' });
+  try {
+    const r = await fetch(`https://i.ytimg.com/vi/${id}/${size}.jpg`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return res.status(404).json({ error: 'Görsel bulunamadı.' });
+    res.set('Content-Type', 'image/jpeg');
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch (err) { thumbFail(res, err); }
+});
+
 // ---------- Canlı dublaj (deneme aşamasında: yalnızca yönetici) ----------
 // Her şey kullanıcının tarayıcısında çalışır; sunucu yalnızca sayfayı verir.
 // Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.

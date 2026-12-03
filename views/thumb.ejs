@@ -54,6 +54,20 @@
       <button class="btn block th-go" type="button" data-th-go <%= aiOn ? '' : 'disabled' %>><%- svg('sparkle', 15) %> <span data-th-golabel>Thumbnail analiz et</span></button>
       <div class="alert" role="alert" data-th-error hidden></div>
 
+      <details class="th-manual" <%= aiOn ? '' : 'open' %>>
+        <summary><%- svg('sparkle', 15) %> Anahtarsız: Claude sohbetinde analiz et</summary>
+        <p class="th-manual-n">Claude hesabınla, ek ücret olmadan. Görseli ve başlığı yukarıda seçtikten sonra sırayla:</p>
+        <ol class="th-steps">
+          <li><button class="btn sm ghost" type="button" data-th-copyimg>Görseli kopyala</button></li>
+          <li><button class="btn sm ghost" type="button" data-th-copyprompt>Komutu kopyala</button>
+            <textarea class="th-promptbox" readonly aria-label="Claude komutu" data-th-promptbox hidden></textarea></li>
+          <li><a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">claude.ai'yi aç</a>. Yeni sohbete önce görseli, sonra komutu yapıştır (Ctrl+V) ve gönder.</li>
+          <li>Claude'un cevabını kopyala ve buraya yapıştır:</li>
+        </ol>
+        <textarea maxlength="60000" placeholder="Claude'un cevabı..." aria-label="Claude'un cevabı" data-th-answer></textarea>
+        <button class="btn block" type="button" data-th-show>Sonucu göster</button>
+      </details>
+
       <% if (ytOn) { %>
         <div class="th-search-wrap">
           <h2 class="th-label th-label-i"><%- svg('search', 15) %> Thumbnail Arama</h2>
@@ -87,6 +101,6 @@
   <ul class="th-hist-l" data-th-histlist></ul>
 </dialog>
 
-<link rel="stylesheet" href="/static/thumb.css?v=1">
-<script src="/static/thumb.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/thumb.css?v=3">
+<script src="/static/thumb.js?v=3" defer></script>
 <%- include('partials/footer') %>

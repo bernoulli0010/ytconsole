@@ -202,10 +202,95 @@
   el.newBtn.addEventListener('click', () => {
     if (busy) return;
     setImage(null);
-    el.url.value = ''; el.title.value = ''; el.desc.value = '';
+    el.url.value = ''; el.title.value = ''; el.desc.value = ''; $('[data-th-answer]').value = '';
     el.out.innerHTML = emptyHtml;
     setError(''); setOk('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  function finish(result) {
+    render(result);
+    setOk('Analiz başarıyla tamamlandı.');
+    saveHistory({
+      at: Date.now(), title: el.title.value.trim(), desc: el.desc.value.trim(), small: image ? image.small : '',
+      video: image && image.kind === 'video' ? image.id : '', thumb: image && image.kind === 'video' ? image.thumb : '', result,
+    });
+    if (window.innerWidth < 900) el.out.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // ---------- Anahtarsız yol: claude.ai sohbetine kopyala-yapıştır ----------
+  const mark = (btn, text) => {
+    const old = btn.dataset.label || (btn.dataset.label = btn.textContent);
+    btn.textContent = text;
+    btn.classList.add('done');
+    setTimeout(() => { btn.textContent = old; btn.classList.remove('done'); }, 2500);
+  };
+  // Panoya yalnızca PNG yazılabildiği için görsel tuvalde PNG'ye çevrilir
+  function pngBlob(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        c.getContext('2d').drawImage(img, 0, 0);
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error('png'))), 'image/png');
+      };
+      img.onerror = () => reject(new Error('img'));
+      img.src = src;
+    });
+  }
+  const copyImg = $('[data-th-copyimg]');
+  copyImg.addEventListener('click', async () => {
+    if (!image) return setError('Önce bir thumbnail yükle ya da YouTube linki gir.');
+    setError('');
+    const src = image.kind === 'file' ? image.data
+      : `/api/thumbnail/gorsel?${new URLSearchParams({ id: image.id, s: /maxresdefault/.test(image.thumb) ? 'maxresdefault' : 'hqdefault' })}`;
+    try {
+      if (!navigator.clipboard || !window.ClipboardItem) throw new Error('yok');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(src) })]);
+      mark(copyImg, 'Görsel kopyalandı ✓');
+    } catch {
+      setError('Görsel panoya kopyalanamadı. "Küçük resmi gör" ile aç, görsele sağ tıklayıp "Resmi kopyala" de.');
+    }
+  });
+
+  const copyPrompt = $('[data-th-copyprompt]');
+  copyPrompt.addEventListener('click', async () => {
+    setError('');
+    show(promptBox, false);
+    const req = api('/api/thumbnail/komut', { method: 'POST', body: JSON.stringify({ title: el.title.value.trim(), description: el.desc.value.trim() }) })
+      .then((d) => d.prompt);
+    req.catch(() => {});
+    try {
+      // Komut sunucudan gelirken tıklama izni kaybolmasın diye panoya söz (promise) olarak yazılır
+      if (!navigator.clipboard || !window.ClipboardItem) throw new Error('yok');
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': req.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+      mark(copyPrompt, 'Komut kopyalandı ✓');
+    } catch {
+      // Tarayıcı izin vermezse komutu seçili hâlde göster, kullanıcı Ctrl+C ile kopyalasın
+      try {
+        promptBox.value = await req;
+        show(promptBox, true);
+        promptBox.focus();
+        promptBox.select();
+        setError('Komut otomatik kopyalanamadı. Aşağıda seçili duruyor: Ctrl+C ile kopyala.');
+      } catch (e) { setError(e.message); }
+    }
+  });
+  const promptBox = $('[data-th-promptbox]');
+
+  const answer = $('[data-th-answer]');
+  const showBtn = $('[data-th-show]');
+  showBtn.addEventListener('click', async () => {
+    const text = answer.value.trim();
+    if (!text) return setError('Önce Claude\'un cevabını yapıştır.');
+    setError(''); setOk('');
+    showBtn.disabled = true;
+    try {
+      const d = await api('/api/thumbnail/cevap', { method: 'POST', body: JSON.stringify({ text }) });
+      finish(d.result);
+      answer.value = '';
+    } catch (e) { setError(e.message); } finally { showBtn.disabled = false; }
   });
 
   // ---------- Analiz ----------
@@ -221,10 +306,7 @@
     if (image.kind === 'video') { body.videoId = image.id; body.thumb = image.thumb; } else body.image = image.data;
     try {
       const d = await api('/api/thumbnail/analiz', { method: 'POST', body: JSON.stringify(body) });
-      render(d.result);
-      setOk('Analiz başarıyla tamamlandı.');
-      saveHistory({ at: Date.now(), title: body.title, desc: body.description, small: image.small, video: image.kind === 'video' ? image.id : '', thumb: image.kind === 'video' ? image.thumb : '', result: d.result });
-      if (window.innerWidth < 900) el.out.scrollIntoView({ behavior: 'smooth' });
+      finish(d.result);
     } catch (e) {
       setError(e.message);
     } finally {

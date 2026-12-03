@@ -187,4 +187,37 @@ async function analyze(o) {
   return shape(data);
 }
 
-module.exports = { enabled, youtubeOn, videoId, videoInfo, search, analyze, buildPrompt, shape, ThumbError, GROUPS };
+// ---------- Anahtarsız yol: claude.ai sohbetine kopyala-yapıştır ----------
+function chatPrompt(o) {
+  const skeleton = {
+    main_advice: '...', strengths: ['...'], improvements: ['...'],
+    ...Object.fromEntries(ALL.map((it) => [it.key, { score: 3, reason: '...' }])),
+  };
+  return [
+    SYSTEM, '',
+    'Bu mesaja eklediğim görsel, değerlendirmeni istediğim thumbnail.',
+    buildPrompt(o), '',
+    'Cevabını yalnızca aşağıdaki yapıda tek bir JSON kod bloğu olarak ver; önüne ya da arkasına başka metin yazma.',
+    'score alanları 1 ile 5 arasında tam sayı olsun.',
+    '```json', JSON.stringify(skeleton, null, 2), '```',
+  ].join('\n');
+}
+
+// Sohbetten yapıştırılan cevaptaki JSON'u bulup sonuca çevirir
+function parseChat(text) {
+  const s = String(text || '');
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
+  let body = fence ? fence[1] : s;
+  const a = body.indexOf('{');
+  const b = body.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new ThumbError('Cevapta analiz bulunamadı. Claude\'un verdiği cevabın tamamını kopyalayıp yapıştır.');
+  body = body.slice(a, b + 1);
+  let data;
+  try { data = JSON.parse(body); } catch { throw new ThumbError('Cevap okunamadı. Claude\'un verdiği JSON bloğunu eksiksiz yapıştır.'); }
+  if (!data || typeof data !== 'object' || !ALL.some((it) => data[it.key] && Number.isInteger(data[it.key].score))) {
+    throw new ThumbError('Cevapta puanlar yok. Komutu yeniden kopyalayıp Claude\'a tekrar sor.');
+  }
+  return shape(data);
+}
+
+module.exports = { enabled, youtubeOn, videoId, videoInfo, search, analyze, buildPrompt, chatPrompt, parseChat, shape, ThumbError, GROUPS };

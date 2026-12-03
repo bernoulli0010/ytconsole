@@ -108,3 +108,16 @@
   .th-cards, .th-lists { grid-template-columns: 1fr; }
   .th-hero { flex-wrap: wrap; }
 }
+
+.th-manual { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.th-manual summary { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; cursor: pointer; list-style: none; }
+.th-manual summary::-webkit-details-marker { display: none; }
+.th-manual summary::after { content: "▾"; margin-left: auto; color: var(--muted); }
+.th-manual[open] summary::after { content: "▴"; }
+.th-manual-n { margin: 10px 0 8px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.th-steps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 8px; font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.th-steps a { color: var(--accent-text); font-weight: 700; }
+.th-steps .btn.done { border-color: var(--green); color: var(--green); }
+.th-manual textarea { min-height: 90px; font-size: 12px; }
+.th-manual .btn.block { margin-top: 10px; }
+.th-promptbox:not([hidden]) { display: block; width: 100%; margin-top: 8px; min-height: 120px; font-size: 11px; }
