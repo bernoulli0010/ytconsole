@@ -1,0 +1,135 @@
+<%- include('partials/header') %>
+<%
+  const ic = {
+    chat: '<path d="M4 5h16v11H8l-4 4z"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+    channel: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z"/>',
+    doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h4"/>',
+    poll: '<path d="M6 20V11M12 20V5M18 20v-6"/>',
+    quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    imgpoll: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 16v-3M12 16V9M16 16v-5"/>',
+    heart: '<path d="M12 20s-7-4.4-9-9C1.6 7.6 3.6 4.5 7 4.5c2 0 3.5 1.2 5 3 1.5-1.8 3-3 5-3 3.4 0 5.4 3.1 4 6.5-2 4.6-9 9-9 9z"/>',
+    brief: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 12h18"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    book: '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/>',
+    thumb: '<path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.5 10H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"/>',
+    mega: '<path d="M3 10v4h3l6 4V6L6 10zM16 8.5a5 5 0 0 1 0 7"/>',
+    talk: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    feedback: '<path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+    rocket: '<path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 13l2 2M14 4c3-1 6-1 6-1s0 3-1 6l-7 7-5-5z"/><circle cx="15" cy="9" r="1.5"/>',
+    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  };
+  const svg = (k, s) => `<svg viewBox="0 0 24 24" width="${s || 16}" height="${s || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
+  const types = [['metin', 'Metin Gönderisi', 'Klasik metin paylaşımı', 'doc'], ['anket', 'Anket', 'Metin + oylama seçenekleri', 'poll'], ['test', 'Test', 'Soru ve cevaplar', 'quiz'], ['resimli', 'Resimli Gönderi', 'Görsel tarifi + metin', 'image'], ['resimli-anket', 'Resimli Anket', 'Kısa başlık + seçenek başına görsel', 'imgpoll']];
+  const moods = [['samimi', 'Samimi', 'Dostça ve yakın', 'heart'], ['resmi', 'Resmi', 'Resmi ve profesyonel', 'brief'], ['eglenceli', 'Eğlenceli', 'Eğlenceli ve neşeli', 'smile'], ['merak', 'Merak Uyandırıcı', 'İlgi çekici ve merak uyandırıcı', 'eye'], ['motive', 'Motive Edici', 'Motivasyon verici', 'target'], ['bilgi', 'Bilgilendirici', 'Bilgi verici', 'book'], ['soru', 'Soru Soran', 'Soru soran ve etkileşimli', 'help']];
+  const goals = [['etkilesim', 'Etkileşim', 'thumb'], ['duyuru', 'Duyuru', 'mega'], ['tartisma', 'Tartışma', 'talk'], ['geri', 'Geri Bildirim', 'feedback'], ['tanitim', 'Tanıtım', 'rocket']];
+  const langs = [['auto', 'Otomatik Tespit'], ['tr', 'Türkçe'], ['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['ar', 'العربية'], ['az', 'Azərbaycan dili']];
+%>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Gönderi Oluştur</span></nav>
+
+<form class="card pg" data-pg data-yt="<%= ytOn ? '1' : '' %>" novalidate>
+  <h1 class="pg-title">Topluluk Gönderisi Oluştur</h1>
+  <p class="muted pg-sub">Konu, video ya da kanal seç; YouTube Topluluk sekmesi için hazır gönderiler oluştur.</p>
+  <% if (!aiOn) { %>
+    <div class="alert wait" role="status">Gönderi oluşturma kapalı: sunucuda <code>ANTHROPIC_API_KEY</code> tanımlı değil. README'deki "Gönderi oluşturucu" adımlarına bak.</div>
+  <% } %>
+
+  <section class="pg-sec" data-pg-sec>
+    <button class="pg-h pg-toggle" type="button" aria-expanded="true" data-pg-collapse>
+      <span class="pg-num">1</span><span>İçerik Kaynağı</span>
+      <svg class="pg-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <div class="pg-body" data-pg-body>
+      <div class="pg-tabs" role="tablist">
+        <button type="button" role="tab" class="on" aria-selected="true" data-pg-src="serbest"><%- svg('chat', 14) %> Serbest Yazı</button>
+        <button type="button" role="tab" aria-selected="false" data-pg-src="video"><%- svg('video', 14) %> Video</button>
+        <button type="button" role="tab" aria-selected="false" data-pg-src="kanal"><%- svg('channel', 14) %> Kanal</button>
+      </div>
+
+      <div data-pg-pane="serbest">
+        <label class="pg-label" for="pg-text">Ne hakkında topluluk gönderisi oluşturmak istiyorsunuz?</label>
+        <textarea id="pg-text" name="text" maxlength="4000" placeholder="Konuyu açıklayın..."></textarea>
+      </div>
+
+      <div data-pg-pane="video" hidden>
+        <label class="pg-label" for="pg-url">Video URL</label>
+        <input id="pg-url" name="url" type="url" maxlength="300" autocomplete="off" placeholder="https://www.youtube.com/watch?v=... veya https://www.youtube.com/shorts/...">
+        <button class="btn block pg-fetch" type="button" data-pg-fetch disabled>Videoyu Getir</button>
+        <div class="pg-picked" data-pg-video hidden></div>
+      </div>
+
+      <div data-pg-pane="kanal" hidden>
+        <% if (ytOn) { %>
+          <div class="pg-search"><%- svg('search', 15) %><input type="search" maxlength="100" autocomplete="off" placeholder="Kanal ara..." aria-label="Kanal ara" data-pg-csearch></div>
+          <ul class="pg-results" data-pg-channels hidden></ul>
+          <div class="pg-picked" data-pg-channel hidden></div>
+        <% } else { %>
+          <p class="hint pg-nokey">Kanal araması için sunucuda <code>YOUTUBE_API_KEY</code> tanımlı olmalı. Şimdilik Serbest Yazı ya da Video sekmesini kullan.</p>
+        <% } %>
+      </div>
+
+      <div class="pg-extra" data-pg-extra hidden>
+        <label class="pg-label" for="pg-extra">Ek not <span class="muted">(isteğe bağlı)</span></label>
+        <input id="pg-extra" name="extra" maxlength="500" autocomplete="off" placeholder="Ör. yeni videonun yarın 20:00'de yayında olduğunu söyle">
+      </div>
+    </div>
+  </section>
+
+  <section class="pg-sec">
+    <h2 class="pg-h"><span class="pg-num">2</span>Gönderi Tipi</h2>
+    <div class="pg-grid pg-g5" role="radiogroup" aria-label="Gönderi tipi">
+      <% types.forEach(function (t, i) { %>
+      <label class="pg-opt"><input type="radio" name="type" value="<%= t[0] %>" <%= i === 0 ? 'checked' : '' %>>
+        <span><b><%- svg(t[3]) %><%= t[1] %></b><small><%= t[2] %></small></span></label>
+      <% }) %>
+    </div>
+  </section>
+
+  <section class="pg-sec">
+    <h2 class="pg-h"><span class="pg-num">3</span>Ruh Hali</h2>
+    <div class="pg-grid pg-g2" role="radiogroup" aria-label="Ruh hali">
+      <% moods.forEach(function (m, i) { %>
+      <label class="pg-opt"><input type="radio" name="mood" value="<%= m[0] %>" <%= i === 0 ? 'checked' : '' %>>
+        <span><b><%- svg(m[3]) %><%= m[1] %></b><small><%= m[2] %></small></span></label>
+      <% }) %>
+    </div>
+  </section>
+
+  <section class="pg-sec">
+    <h2 class="pg-h"><span class="pg-num">4</span>Amaç ve Dil</h2>
+    <p class="pg-label">Amaç</p>
+    <div class="pg-grid pg-g2" role="radiogroup" aria-label="Amaç">
+      <% goals.forEach(function (g, i) { %>
+      <label class="pg-opt sm"><input type="radio" name="goal" value="<%= g[0] %>" <%= i === 0 ? 'checked' : '' %>>
+        <span><b><%- svg(g[2]) %><%= g[1] %></b></span></label>
+      <% }) %>
+    </div>
+    <label class="pg-label" for="pg-lang">Dil</label>
+    <select id="pg-lang" name="lang">
+      <% langs.forEach(function (l) { %><option value="<%= l[0] %>"><%= l[1] %></option><% }) %>
+    </select>
+  </section>
+
+  <section class="pg-sec">
+    <h2 class="pg-h"><span class="pg-num">5</span>Oluşturulan Gönderiler</h2>
+    <div class="pg-out" data-pg-out aria-live="polite">
+      <div class="pg-empty">
+        <%- svg('sparkle', 26) %>
+        <b>Henüz gönderi oluşturulmadı</b>
+        <span>Kaynağı seçin, ayarları belirleyin ve oluştur butonuna basın.</span>
+      </div>
+    </div>
+    <div class="alert" role="alert" data-pg-error hidden></div>
+  </section>
+
+  <div class="pg-go">
+    <button class="btn" type="submit" data-pg-go <%= aiOn ? '' : 'disabled' %>><%- svg('sparkle', 15) %> <span data-pg-golabel>Gönderi Oluştur</span></button>
+  </div>
+</form>
+<script src="/static/postgen.js?v=1" defer></script>
+<%- include('partials/footer') %>

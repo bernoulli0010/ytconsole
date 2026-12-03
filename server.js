@@ -7,6 +7,7 @@ const h = require('./helpers');
 const strategy = require('./strategy');
 const google = require('./google');
 const mail = require('./mail');
+const postgen = require('./postgen');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -547,6 +548,72 @@ app.get(['/strateji', '/strateji/:slug'], requireAdmin, async (req, res) => {
 app.get('/dublaj', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   await page(req, res, 'dub', { title: 'Canlı Dublaj' }, null);
+});
+
+// ---------- Topluluk gönderisi oluşturucu (yalnızca yönetici) ----------
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+app.get('/gonderi-olustur', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'postgen', { title: 'Gönderi Oluştur', pg: postgen, aiOn: postgen.enabled(), ytOn: postgen.youtubeOn() }, null);
+});
+
+// Yönetici olmayanlar için API'ler de 404 döner
+function adminApi(req, res, next) {
+  if (isAdmin(req.user)) { res.set('Cache-Control', 'private, no-store'); return next(); }
+  return res.status(404).json({ error: 'Bulunamadı' });
+}
+const pgJson = express.json({ limit: '50kb' });
+const pgFail = (res, err) => {
+  console.error('postgen:', err && err.message);
+  if (err instanceof postgen.GenError) return res.status(422).json({ error: err.message });
+  const status = err && err.status;
+  if (status === 429) return res.status(429).json({ error: 'Servis şu an yoğun. Biraz bekleyip tekrar dene.' });
+  if (status === 401 || status === 403) return res.status(502).json({ error: 'API anahtarı geçersiz ya da yetkisiz. Ortam değişkenlerini kontrol et.' });
+  return res.status(502).json({ error: 'Servise ulaşılamadı. Biraz sonra tekrar dene.' });
+};
+
+app.post('/api/gonderi/video', adminApi, pgJson, async (req, res) => {
+  const url = str(req.body && req.body.url).slice(0, 300);
+  if (!postgen.videoId(url)) return res.status(400).json({ error: 'Geçerli bir YouTube video adresi gir.' });
+  if (tooMany('pgv' + req.user.id, 30, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla deneme yaptın. Biraz bekle.' });
+  try {
+    const video = await postgen.videoInfo(url);
+    if (!video) return res.status(404).json({ error: 'Video bulunamadı ya da gizli.' });
+    res.json({ video });
+  } catch (err) { pgFail(res, err); }
+});
+
+app.get('/api/gonderi/kanal', adminApi, async (req, res) => {
+  const qs = str(req.query.q).trim().slice(0, 100);
+  if (!postgen.youtubeOn()) return res.status(503).json({ error: 'Kanal araması için YOUTUBE_API_KEY tanımlı değil.' });
+  if (qs.length < 2) return res.json({ channels: [] });
+  if (tooMany('pgc' + req.user.id, 40, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla arama yaptın. Biraz bekle.' });
+  try { res.json({ channels: await postgen.searchChannels(qs) }); } catch (err) { pgFail(res, err); }
+});
+
+app.post('/api/gonderi/olustur', adminApi, pgJson, async (req, res) => {
+  if (!postgen.enabled()) return res.status(503).json({ error: 'Gönderi oluşturmak için ANTHROPIC_API_KEY tanımlı değil.' });
+  const b = req.body || {};
+  const pick = (v, map, def) => (Object.prototype.hasOwnProperty.call(map, v) ? v : def);
+  const o = {
+    source: ['serbest', 'video', 'kanal'].includes(b.source) ? b.source : 'serbest',
+    type: pick(b.type, postgen.TYPES, 'metin'), mood: pick(b.mood, postgen.MOODS, 'samimi'),
+    goal: pick(b.goal, postgen.GOALS, 'etkilesim'), lang: pick(b.lang, postgen.LANGS, 'auto'),
+    text: str(b.text).trim().slice(0, 4000), extra: str(b.extra).trim().slice(0, 500),
+  };
+  if (tooMany('pgg' + req.user.id, 20, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla gönderi oluşturdun. Biraz bekle.' });
+  try {
+    if (o.source === 'serbest' && o.text.length < 3) return res.status(400).json({ error: 'Konuyu birkaç kelimeyle açıkla.' });
+    if (o.source === 'video') {
+      o.video = await postgen.videoInfo(str(b.url).slice(0, 300));
+      if (!o.video) return res.status(400).json({ error: 'Önce geçerli bir video getir.' });
+    }
+    if (o.source === 'kanal') {
+      o.channel = await postgen.channelInfo(str(b.channelId));
+      if (!o.channel) return res.status(400).json({ error: 'Önce listeden bir kanal seç.' });
+    }
+    res.json({ posts: await postgen.generate(o), type: o.type });
+  } catch (err) { pgFail(res, err); }
 });
 
 // ---------- Çevrimiçi / üyeler / arama ----------

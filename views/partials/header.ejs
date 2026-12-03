@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-<link rel="stylesheet" href="/static/style.css?v=12">
+<link rel="stylesheet" href="/static/style.css?v=13">
 </head>
 <body>
 <header class="topbar">
@@ -39,6 +39,7 @@
       <a href="/yeni-mesajlar" class="<%= path === '/yeni-mesajlar' ? 'on' : '' %>">Yeni Mesajlar</a>
       <a href="/uyeler" class="<%= path === '/uyeler' ? 'on' : '' %>">Üyeler</a>
       <% if (user && user.role === 'admin') { %><a href="/dublaj" class="nav-extra <%= path === '/dublaj' ? 'on' : '' %>">Dublaj</a><% } %>
+      <% if (user && user.role === 'admin') { %><a href="/gonderi-olustur" class="nav-extra <%= path === '/gonderi-olustur' ? 'on' : '' %>">Gönderi</a><% } %>
       <% if (user && user.role === 'admin') { %><a href="/strateji" class="nav-extra <%= path.startsWith('/strateji') ? 'on' : '' %>">Strateji</a><% } %>
     </nav>
     <form class="search" action="/ara" role="search">
@@ -63,6 +64,7 @@
             <% if (user.role === 'admin') { %><a href="/dublaj">Canlı dublaj</a><% } %>
             <% if (user.role === 'admin') { %><a href="/onay">Onay bekleyenler<% if (pendingCount) { %> <span class="count-badge"><%= pendingCount %></span><% } %></a><% } %>
             <% if (user.role === 'admin') { %><a href="/strateji">İçerik stratejisi</a><% } %>
+            <% if (user.role === 'admin') { %><a href="/gonderi-olustur">Gönderi oluştur</a><% } %>
             <form method="post" action="/cikis"><button type="submit">Çıkış yap</button></form>
           </div>
         </details>

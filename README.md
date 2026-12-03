@@ -61,6 +61,19 @@ Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üy
 - **Kaliteli çeviri (deneme, isteğe bağlı):** `public/static/dub-opus.mjs`, Helsinki-NLP OPUS-MT modelini (CC BY 4.0, yaklaşık 590 MB daha) ekran kartında çalıştırır. Yalnızca seçilip düğmeye basılınca Hugging Face'ten iner ve tarayıcının özel dosya alanında (OPFS, `public/static/dub-store.mjs`) saklanır. Yüklenemezse ya da hata verirse Hızlı çeviriye dönülür. Paketteki `tokenizer.json` hatalı sıralıdır, yüklenirken `vocab.json` ile düzeltilir; model sürümünü değiştirirsen bunu yeniden kontrol et.
 - Bilgisayarda Edge ya da Chrome gerekir. Modeller bellek kullanır; RAM azsa Windows bunun için C: diskini kullanabilir.
 
+## Gönderi oluşturucu
+
+`/gonderi-olustur` sayfası, YouTube Topluluk sekmesi için gönderi metinleri hazırlar. Yalnızca yöneticiler görür; diğer herkese sayfa ve API'ler 404 döner. Token ya da bakiye sistemi yoktur.
+
+- Kaynak: serbest yazı, bir YouTube videosu ya da bir kanal. Gönderi tipi (metin, anket, test, resimli, resimli anket), ruh hali, amaç ve dil seçilir; her seferde 3 gönderi oluşur.
+- Metni Claude (`claude-opus-5-5`) yazar. Resimli tiplerde görsel üretilmez, görsel üretim aracına yapıştırılacak İngilizce bir görsel tarifi verilir.
+- Kullanım ücreti Anthropic hesabından düşer.
+
+Kurulum (**Vercel > Settings > Environment Variables**, sonra **Redeploy**). Anahtarları koda ya da GitHub'a ekleme:
+
+1. `ANTHROPIC_API_KEY` (zorunlu): [Anthropic Console](https://console.anthropic.com/) > **API Keys**. Tanımlı değilse sayfa açılır ama oluştur düğmesi kapalıdır.
+2. `YOUTUBE_API_KEY` (isteğe bağlı): [Google Cloud Console](https://console.cloud.google.com/) > **YouTube Data API v3**'ü etkinleştir > **Credentials > API key**. Varsa video açıklaması ve etiketleri de kullanılır, **Kanal** sekmesinde arama çalışır. Yoksa video sekmesi yalnızca başlık ve kanal adıyla çalışır, kanal araması kapalıdır.
+
 ## Testler
 
 ```
@@ -82,6 +95,7 @@ Giriş, kayıt, oturum, şifre sıfırlama ve Google akışını geçici veritab
 - **Konu onayı** (`/onay`): üyelerin açtığı konular yönetici onayından sonra yayınlanır; yönetici ve moderatörlerin konuları doğrudan yayınlanır
 - Yönetici/moderatör: konu sabitleme, kilitleme, silme
 - **İçerik stratejisi** (`/strateji`): 5 video türü ve büyüme planı. Yalnızca yöneticiler görür, metinler `strategy.js` dosyasında
+- **Gönderi oluşturucu** (`/gonderi-olustur`): YouTube Topluluk gönderisi metinleri. Yalnızca yöneticiler görür
 - **Canlı dublaj** (`/dublaj`): internetteki İngilizce videoları ücretsiz Türkçe dublajla izleme. Yalnızca yöneticiler görür, ses bilgisayarda işlenir
 - Koyu / açık tema, mobil uyumlu
 

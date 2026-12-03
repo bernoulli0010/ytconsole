@@ -7,12 +7,13 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test --test-concurrency=1 test/auth.test.js test/dub.test.js"
+    "test": "node --test --test-concurrency=1 test/auth.test.js test/dub.test.js test/postgen.test.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "ejs": "^3.1.10",
     "express": "^5.1.0",
     "pg": "^8.23.1"

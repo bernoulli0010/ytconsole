@@ -11,7 +11,7 @@
   "functions": {
     "api/index.js": {
       "includeFiles": "{views,public}/**",
-      "maxDuration": 15
+      "maxDuration": 60
     }
   },
   "regions": [
