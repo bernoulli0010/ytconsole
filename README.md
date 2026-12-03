@@ -66,12 +66,12 @@ Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üy
 `/gonderi-olustur` sayfası, YouTube Topluluk sekmesi için gönderi metinleri hazırlar. Yalnızca yöneticiler görür; diğer herkese sayfa ve API'ler 404 döner. Token ya da bakiye sistemi yoktur.
 
 - Kaynak: serbest yazı, bir YouTube videosu ya da bir kanal. Gönderi tipi (metin, anket, test, resimli, resimli anket), ruh hali, amaç ve dil seçilir; her seferde 3 gönderi oluşur.
-- Metni Claude (`claude-opus-5-5`) yazar. Resimli tiplerde görsel üretilmez, görsel üretim aracına yapıştırılacak İngilizce bir görsel tarifi verilir.
-- Kullanım ücreti Anthropic hesabından düşer.
+- Metni Claude yazar. Resimli tiplerde görsel üretilmez, görsel üretim aracına yapıştırılacak İngilizce bir görsel tarifi verilir.
+- **Anahtarsız kullanım (varsayılan):** "Komutu Kopyala" seçimlere göre hazırlanan komutu panoya kopyalar. Komut claude.ai'de yeni bir sohbete yapıştırılır; Claude'un cevabı kopyalanıp "Cevabı Yapıştır" düğmesine basılınca gönderiler kartlar hâlinde görünür. Tarayıcı panoyu okumaya izin vermezse cevap açılan kutuya Ctrl+V ile yapıştırılır. Ek ücret yoktur, claude.ai hesabı yeterlidir.
 
-Kurulum (**Vercel > Settings > Environment Variables**, sonra **Redeploy**). Anahtarları koda ya da GitHub'a ekleme:
+Ortam değişkenleri (**Vercel > Settings > Environment Variables**, sonra **Redeploy**). Anahtarları koda ya da GitHub'a ekleme:
 
-1. `ANTHROPIC_API_KEY` (zorunlu): [Anthropic Console](https://console.anthropic.com/) > **API Keys**. Tanımlı değilse sayfa açılır ama oluştur düğmesi kapalıdır.
+1. `ANTHROPIC_API_KEY` (isteğe bağlı): [Anthropic Console](https://console.anthropic.com/) > **API Keys**. Tanımlıysa sayfada ayrıca "Doğrudan Oluştur" düğmesi çıkar ve gönderiler tek tıkla `claude-opus-5-5` ile oluşur; ücreti Anthropic hesabından düşer.
 2. `YOUTUBE_API_KEY` (isteğe bağlı): [Google Cloud Console](https://console.cloud.google.com/) > **YouTube Data API v3**'ü etkinleştir > **Credentials > API key**. Varsa video açıklaması ve etiketleri de kullanılır, **Kanal** sekmesinde arama çalışır. Yoksa video sekmesi yalnızca başlık ve kanal adıyla çalışır, kanal araması kapalıdır.
 
 ## Testler

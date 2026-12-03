@@ -9,7 +9,6 @@
   const errBox = $('[data-pg-error]');
   const out = $('[data-pg-out]');
   const goBtn = $('[data-pg-go]');
-  const aiOn = !goBtn.disabled;
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -20,6 +19,20 @@
   function showError(msg) {
     errBox.textContent = msg || '';
     errBox.hidden = !msg;
+  }
+  // Panoya kopyalar: önce modern yol, olmazsa eski execCommand yolu
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return; } catch { /* eski yolu dene */ }
+    const ta = el('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    if (!ok) throw new Error('copy');
   }
   async function api(url, body) {
     const res = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -150,7 +163,7 @@
     b.type = 'button';
     b.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(getText());
+        await copyText(getText());
         b.textContent = 'Kopyalandı';
       } catch {
         b.textContent = 'Kopyalanamadı';
@@ -196,38 +209,122 @@
     });
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!aiOn || goBtn.dataset.busy) return;
+  // Formdaki seçimleri toplar; eksik varsa hata gösterip null döner
+  function collect() {
     const fd = new FormData(form);
     const body = {
       source: state.source, type: fd.get('type'), mood: fd.get('mood'), goal: fd.get('goal'), lang: fd.get('lang'),
       text: String(fd.get('text') || ''), extra: String(fd.get('extra') || ''),
     };
-    if (state.source === 'serbest' && body.text.trim().length < 3) { showError('Konuyu birkaç kelimeyle açıkla.'); $('#pg-text').focus(); return; }
+    if (state.source === 'serbest' && body.text.trim().length < 3) { showError('Konuyu birkaç kelimeyle açıkla.'); $('#pg-text').focus(); return null; }
     if (state.source === 'video') {
-      if (!state.video) { showError('Önce videoyu getir.'); urlIn.focus(); return; }
+      if (!state.video) { showError('Önce videoyu getir.'); urlIn.focus(); return null; }
       body.url = state.url;
     }
     if (state.source === 'kanal') {
-      if (!state.channel) { showError(cSearch ? 'Önce listeden bir kanal seç.' : 'Kanal araması bu sunucuda kapalı.'); return; }
+      if (!state.channel) { showError(cSearch ? 'Önce listeden bir kanal seç.' : 'Kanal araması bu sunucuda kapalı.'); return null; }
       body.channelId = state.channel.id;
     }
     showError('');
+    return body;
+  }
+  function shown(data) {
+    render(data.posts, data.type);
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---- Claude ile oluştur: kopyala / yapıştır ----
+  const steps = $$('.pg-steps li');
+  const promptBtn = $('[data-pg-copy]');
+  const copyLabel = $('[data-pg-copylabel]');
+  const pasteBtn = $('[data-pg-paste]');
+  const pasteLabel = $('[data-pg-pastelabel]');
+  const manual = $('[data-pg-manual]');
+  const replyIn = $('[data-pg-reply]');
+  let promptType = null;
+
+  promptBtn.addEventListener('click', async () => {
+    const body = collect();
+    if (!body) return;
+    promptBtn.disabled = true;
+    copyLabel.textContent = 'Hazırlanıyor...';
+    try {
+      const data = await api('/api/gonderi/komut', body);
+      promptType = data.type;
+      try {
+        await copyText(data.prompt);
+      } catch {
+        // Pano izni yoksa: komutu elle kopyalamak için kutuya koy
+        manual.open = true;
+        replyIn.value = data.prompt;
+        replyIn.select();
+        throw new Error('Komut panoya kopyalanamadı. Aşağıdaki kutuda seçili; Ctrl+C ile kopyala, sonra kutuyu temizleyip cevabı yapıştır.');
+      }
+      steps.forEach((li, i) => li.classList.toggle('done', i === 0));
+      copyLabel.textContent = 'Kopyalandı ✓';
+      setTimeout(() => { copyLabel.textContent = 'Tekrar Kopyala'; }, 2000);
+    } catch (err) {
+      showError(err.message);
+      copyLabel.textContent = 'Komutu Kopyala';
+    } finally {
+      promptBtn.disabled = false;
+    }
+  });
+  $('.pg-steps a').addEventListener('click', () => { if (promptType) steps[1].classList.add('done'); });
+
+  async function showReply(text) {
+    if (!text.trim()) { showError('Pano boş. Önce Claude\'un cevabını kopyala.'); return; }
+    const type = promptType || new FormData(form).get('type');
+    const data = await api('/api/gonderi/cevap', { text, type });
+    steps.forEach((li) => li.classList.add('done'));
+    showError('');
+    shown(data);
+  }
+  pasteBtn.addEventListener('click', async () => {
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      manual.open = true;
+      replyIn.focus();
+      showError('Tarayıcı panoyu okumaya izin vermedi. Cevabı aşağıdaki kutuya yapıştır (Ctrl+V).');
+      return;
+    }
+    pasteBtn.disabled = true;
+    pasteLabel.textContent = 'Okunuyor...';
+    try { await showReply(text); } catch (err) { showError(err.message); } finally {
+      pasteBtn.disabled = false;
+      pasteLabel.textContent = 'Cevabı Yapıştır';
+    }
+  });
+  // Kutuya Ctrl+V ile yapıştırınca gönderileri hemen göster
+  replyIn.addEventListener('paste', (e) => {
+    const text = e.clipboardData && e.clipboardData.getData('text');
+    if (!text || !/"posts"|\{/.test(text)) return;
+    setTimeout(() => { showReply(replyIn.value).catch((err) => showError(err.message)); }, 0);
+  });
+  $('[data-pg-show]').addEventListener('click', async () => {
+    try { await showReply(replyIn.value); } catch (err) { showError(err.message); }
+  });
+
+  // ---- Doğrudan oluştur (yalnızca sunucuda ANTHROPIC_API_KEY varsa) ----
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!goBtn || goBtn.dataset.busy) return;
+    const body = collect();
+    if (!body) return;
     goBtn.dataset.busy = '1';
     goBtn.disabled = true;
     $('[data-pg-golabel]').textContent = 'Oluşturuluyor...';
     out.classList.add('busy');
     try {
-      const data = await api('/api/gonderi/olustur', body);
-      render(data.posts, data.type);
-      out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      shown(await api('/api/gonderi/olustur', body));
     } catch (err) {
       showError(err.message);
     } finally {
       delete goBtn.dataset.busy;
       goBtn.disabled = false;
-      $('[data-pg-golabel]').textContent = 'Gönderi Oluştur';
+      $('[data-pg-golabel]').textContent = 'Doğrudan Oluştur';
       out.classList.remove('busy');
     }
   });

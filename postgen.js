@@ -1,6 +1,6 @@
 'use strict';
 // Topluluk gönderisi oluşturucu (yalnızca yöneticiler kullanır).
-// Metni Claude yazar: ANTHROPIC_API_KEY tanımlı değilse özellik kapalıdır.
+// ANTHROPIC_API_KEY varsa metni doğrudan Claude yazar; yoksa komut kopyalanıp claude.ai'de çalıştırılır.
 // YOUTUBE_API_KEY isteğe bağlıdır: varsa video açıklaması ve kanal araması da kullanılır.
 
 const MODEL = 'claude-opus-5-5';
@@ -200,6 +200,36 @@ function clean(p, type) {
   return post;
 }
 
+// Anahtarsız kullanım: komut claude.ai'ye yapıştırılır, cevap geri yapıştırılır.
+const JSON_HINT = `Cevabını yalnızca aşağıdaki biçimde, tek bir JSON kod bloğu olarak ver; öncesinde ya da sonrasında açıklama yazma.
+Kullanılmayan alanlarda boş metin "", boş dizi [] ve correct_index için -1 kullan.
+\`\`\`json
+{"posts": [{"text": "", "options": [], "correct_index": -1, "explanation": "", "image_prompt": "", "option_images": []}]}
+\`\`\``;
+
+function chatPrompt(o) {
+  return `${SYSTEM}
+
+${buildPrompt(o)}
+
+${JSON_HINT}`;
+}
+
+function parseReply(raw, type) {
+  const s = String(raw || '');
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
+  let body = fence ? fence[1] : s;
+  const a = body.indexOf('{');
+  const b = body.lastIndexOf('}');
+  if (a < 0 || b < a) throw new GenError("Yapıştırılan metinde gönderi bulunamadı. Claude'un cevabının tamamını kopyala.");
+  let data;
+  try { data = JSON.parse(body.slice(a, b + 1)); } catch { throw new GenError("Cevap okunamadı. Claude'un cevabının tamamını, kod bloğuyla birlikte kopyala."); }
+  const list = Array.isArray(data) ? data : data && Array.isArray(data.posts) ? data.posts : [];
+  const posts = list.filter((p) => p && typeof p === 'object').map((p) => clean(p, type)).filter((p) => p.text).slice(0, 10);
+  if (!posts.length) throw new GenError('Yapıştırılan cevapta gönderi bulunamadı.');
+  return posts;
+}
+
 async function generate(o) {
   const res = await getClient().beta.messages.create({
     model: MODEL,
@@ -220,4 +250,4 @@ async function generate(o) {
   return posts;
 }
 
-module.exports = { enabled, youtubeOn, videoId, videoInfo, searchChannels, channelInfo, generate, buildPrompt, GenError, TYPES, MOODS, GOALS, LANGS };
+module.exports = { enabled, youtubeOn, videoId, videoInfo, searchChannels, channelInfo, generate, buildPrompt, chatPrompt, parseReply, GenError, TYPES, MOODS, GOALS, LANGS };

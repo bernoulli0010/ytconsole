@@ -35,9 +35,6 @@
 <form class="card pg" data-pg data-yt="<%= ytOn ? '1' : '' %>" novalidate>
   <h1 class="pg-title">Topluluk Gönderisi Oluştur</h1>
   <p class="muted pg-sub">Konu, video ya da kanal seç; YouTube Topluluk sekmesi için hazır gönderiler oluştur.</p>
-  <% if (!aiOn) { %>
-    <div class="alert wait" role="status">Gönderi oluşturma kapalı: sunucuda <code>ANTHROPIC_API_KEY</code> tanımlı değil. README'deki "Gönderi oluşturucu" adımlarına bak.</div>
-  <% } %>
 
   <section class="pg-sec" data-pg-sec>
     <button class="pg-h pg-toggle" type="button" aria-expanded="true" data-pg-collapse>
@@ -121,15 +118,40 @@
       <div class="pg-empty">
         <%- svg('sparkle', 26) %>
         <b>Henüz gönderi oluşturulmadı</b>
-        <span>Kaynağı seçin, ayarları belirleyin ve oluştur butonuna basın.</span>
+        <span>Kaynağı ve ayarları seç, sonra aşağıdaki adımları izle.</span>
       </div>
     </div>
     <div class="alert" role="alert" data-pg-error hidden></div>
   </section>
 
+  <section class="pg-sec pg-chat">
+    <h2 class="pg-h"><span class="pg-num">6</span>Claude ile Oluştur</h2>
+    <ol class="pg-steps">
+      <li>
+        <div><b>Komutu kopyala</b><small>Seçimlerine göre hazırlanan komut panoya kopyalanır.</small></div>
+        <button class="btn" type="button" data-pg-copy><%- svg('doc', 15) %> <span data-pg-copylabel>Komutu Kopyala</span></button>
+      </li>
+      <li>
+        <div><b>Claude'a yapıştır</b><small>claude.ai'de yeni sohbet aç, komutu yapıştırıp gönder.</small></div>
+        <a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer"><%- svg('sparkle', 15) %> Claude'u Aç</a>
+      </li>
+      <li>
+        <div><b>Cevabı geri getir</b><small>Claude'un cevabını kopyala, sonra buradaki düğmeye bas.</small></div>
+        <button class="btn" type="button" data-pg-paste><%- svg('feedback', 15) %> <span data-pg-pastelabel>Cevabı Yapıştır</span></button>
+      </li>
+    </ol>
+    <details class="pg-manual" data-pg-manual>
+      <summary>Düğme çalışmazsa cevabı elle yapıştır</summary>
+      <textarea maxlength="40000" placeholder="Claude'un cevabını buraya yapıştır..." aria-label="Claude'un cevabı" data-pg-reply></textarea>
+      <button class="btn ghost sm" type="button" data-pg-show>Gönderileri Göster</button>
+    </details>
+  </section>
+
+  <% if (aiOn) { %>
   <div class="pg-go">
-    <button class="btn" type="submit" data-pg-go <%= aiOn ? '' : 'disabled' %>><%- svg('sparkle', 15) %> <span data-pg-golabel>Gönderi Oluştur</span></button>
+    <button class="btn" type="submit" data-pg-go><%- svg('sparkle', 15) %> <span data-pg-golabel>Doğrudan Oluştur</span></button>
   </div>
+  <% } %>
 </form>
-<script src="/static/postgen.js?v=1" defer></script>
+<script src="/static/postgen.js?v=4" defer></script>
 <%- include('partials/footer') %>

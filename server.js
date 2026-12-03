@@ -651,8 +651,8 @@ app.get('/api/gonderi/kanal', adminApi, async (req, res) => {
   try { res.json({ channels: await postgen.searchChannels(qs) }); } catch (err) { pgFail(res, err); }
 });
 
-app.post('/api/gonderi/olustur', adminApi, pgJson, async (req, res) => {
-  if (!postgen.enabled()) return res.status(503).json({ error: 'Gönderi oluşturmak için ANTHROPIC_API_KEY tanımlı değil.' });
+// Formdan gelen seçimleri doğrular, video/kanal bilgisini getirir. Hata varsa yanıtı yazıp null döner.
+async function pgInput(req, res) {
   const b = req.body || {};
   const pick = (v, map, def) => (Object.prototype.hasOwnProperty.call(map, v) ? v : def);
   const o = {
@@ -661,19 +661,41 @@ app.post('/api/gonderi/olustur', adminApi, pgJson, async (req, res) => {
     goal: pick(b.goal, postgen.GOALS, 'etkilesim'), lang: pick(b.lang, postgen.LANGS, 'auto'),
     text: str(b.text).trim().slice(0, 4000), extra: str(b.extra).trim().slice(0, 500),
   };
+  if (o.source === 'serbest' && o.text.length < 3) { res.status(400).json({ error: 'Konuyu birkaç kelimeyle açıkla.' }); return null; }
+  if (o.source === 'video') {
+    o.video = await postgen.videoInfo(str(b.url).slice(0, 300));
+    if (!o.video) { res.status(400).json({ error: 'Önce geçerli bir video getir.' }); return null; }
+  }
+  if (o.source === 'kanal') {
+    o.channel = await postgen.channelInfo(str(b.channelId));
+    if (!o.channel) { res.status(400).json({ error: 'Önce listeden bir kanal seç.' }); return null; }
+  }
+  return o;
+}
+
+app.post('/api/gonderi/olustur', adminApi, pgJson, async (req, res) => {
+  if (!postgen.enabled()) return res.status(503).json({ error: 'Gönderi oluşturmak için ANTHROPIC_API_KEY tanımlı değil.' });
   if (tooMany('pgg' + req.user.id, 20, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla gönderi oluşturdun. Biraz bekle.' });
   try {
-    if (o.source === 'serbest' && o.text.length < 3) return res.status(400).json({ error: 'Konuyu birkaç kelimeyle açıkla.' });
-    if (o.source === 'video') {
-      o.video = await postgen.videoInfo(str(b.url).slice(0, 300));
-      if (!o.video) return res.status(400).json({ error: 'Önce geçerli bir video getir.' });
-    }
-    if (o.source === 'kanal') {
-      o.channel = await postgen.channelInfo(str(b.channelId));
-      if (!o.channel) return res.status(400).json({ error: 'Önce listeden bir kanal seç.' });
-    }
-    res.json({ posts: await postgen.generate(o), type: o.type });
+    const o = await pgInput(req, res);
+    if (o) res.json({ posts: await postgen.generate(o), type: o.type });
   } catch (err) { pgFail(res, err); }
+});
+
+// Anahtarsız yol: claude.ai'ye yapıştırılacak komutu hazırlar
+app.post('/api/gonderi/komut', adminApi, pgJson, async (req, res) => {
+  if (tooMany('pgk' + req.user.id, 60, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla deneme yaptın. Biraz bekle.' });
+  try {
+    const o = await pgInput(req, res);
+    if (o) res.json({ prompt: postgen.chatPrompt(o), type: o.type });
+  } catch (err) { pgFail(res, err); }
+});
+
+// claude.ai'den yapıştırılan cevabı gönderi kartlarına çevirir
+app.post('/api/gonderi/cevap', adminApi, pgJson, (req, res) => {
+  const b = req.body || {};
+  const type = Object.prototype.hasOwnProperty.call(postgen.TYPES, b.type) ? b.type : 'metin';
+  try { res.json({ posts: postgen.parseReply(str(b.text).slice(0, 40000), type), type }); } catch (err) { pgFail(res, err); }
 });
 
 // ---------- Çevrimiçi / üyeler / arama ----------

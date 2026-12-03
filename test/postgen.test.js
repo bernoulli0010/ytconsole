@@ -47,3 +47,14 @@ test('ret yanıtında anlaşılır hata verir', async () => {
     await assert.rejects(postgen.generate({ source: 'serbest', text: 'x', type: 'metin', mood: 'samimi', goal: 'etkilesim', lang: 'auto' }), postgen.GenError);
   } finally { f.restore(); }
 });
+
+test('anahtarsız yol: komut hazırlar ve yapıştırılan cevabı okur', () => {
+  const prompt = postgen.chatPrompt({ source: 'serbest', text: 'kahve', type: 'anket', mood: 'samimi', goal: 'etkilesim', lang: 'tr' });
+  assert.match(prompt, /Gönderi tipi: Anket/);
+  assert.match(prompt, /```json/);
+  const reply = 'Tabii, işte gönderiler:\n```json\n{"posts":[{"text":"Hangisi?","options":["Türk kahvesi","Filtre"],"correct_index":-1,"explanation":"","image_prompt":"","option_images":[]}]}\n```\nBaşka bir şey?';
+  const posts = postgen.parseReply(reply, 'anket');
+  assert.deepStrictEqual(posts, [{ text: 'Hangisi?', options: ['Türk kahvesi', 'Filtre'], correct: -1, explanation: '', image: '', optionImages: [] }]);
+  assert.throws(() => postgen.parseReply('merhaba', 'metin'), postgen.GenError);
+  assert.throws(() => postgen.parseReply('{bozuk', 'metin'), postgen.GenError);
+});
