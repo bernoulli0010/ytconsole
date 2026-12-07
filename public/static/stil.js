@@ -54,11 +54,12 @@
     });
   }
 
-  async function cutFrames(sb, duration) {
+  // srcs: yer iminin YouTube sekmesinde indirdiği görseller (data: adresleri); yoksa sunucu vekili kullanılır
+  async function cutFrames(sb, duration, srcs) {
     const imgs = [];
     // Aynı anda en fazla 4 görsel indir
     for (let i = 0; i < sb.sheets.length; i += 4) {
-      const part = await Promise.all(sb.sheets.slice(i, i + 4).map((u) => loadImg('/api/stil/kare?' + new URLSearchParams({ u }))));
+      const part = await Promise.all(sb.sheets.slice(i, i + 4).map((u, k) => loadImg(srcs ? srcs[i + k] : '/api/stil/kare?' + new URLSearchParams({ u }))));
       imgs.push(...part);
       el.out.querySelector('[data-st-prog]') && (el.out.querySelector('[data-st-prog]').textContent = `Kareler yükleniyor... ${imgs.length}/${sb.sheets.length}`);
     }
@@ -355,33 +356,80 @@
   el.url.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchVideo(); } });
 
   // ---------- Yer imi düğmesi (YouTube sekmesinden storyboard) ----------
-  // Yer imi, kullanıcının açık YouTube sayfasındaki oynatıcı verisini okur ve bu sayfayı #sb=... ile açar.
+  // Yer imi kullanıcının açık YouTube sekmesinde çalışır: oynatıcıdaki storyboard bilgisini okur, kare görsellerini
+  // orada (kullanıcının kendi bağlantısıyla) indirir, bu sayfayı açar ve görselleri postMessage ile iletir.
+  // Sunucu YouTube'a ya da görsellere istek atmaz; yalnızca storyboard tanımını doğrular.
+  const YT_ORIGINS = ['https://www.youtube.com', 'https://m.youtube.com', 'https://youtube.com'];
   const bm = $('[data-st-bm]');
   if (bm) {
-    const code = `(()=>{const q=(s)=>document.querySelector(s);const m=q('#movie_player')||q('#shorts-player');let p=m&&m.getPlayerResponse&&m.getPlayerResponse();`
-      + `if(!p||!p.storyboards)p=window.ytInitialPlayerResponse;const r=p&&p.storyboards&&p.storyboards.playerStoryboardSpecRenderer;`
+    const O = JSON.stringify(location.origin);
+    const code = `(async()=>{const O=${O};const q=(s)=>document.querySelector(s);const m=q('#movie_player')||q('#shorts-player');`
+      + `let p=m&&m.getPlayerResponse&&m.getPlayerResponse();if(!p||!p.storyboards)p=window.ytInitialPlayerResponse;`
+      + `const r=p&&p.storyboards&&p.storyboards.playerStoryboardSpecRenderer;`
       + `if(!r){alert('Storyboard bulunamadı. Bir YouTube video sayfasında çalıştır.');return;}const d=p.videoDetails||{};`
-      + `window.open(${JSON.stringify(location.origin + '/video-stil#sb=')}+encodeURIComponent(JSON.stringify({spec:r.spec,id:d.videoId,title:d.title,author:d.author,length:d.lengthSeconds})),'_blank');})()`;
+      + `const w=window.open(O+'/video-stil#bm','_blank');if(!w){alert('Açılır pencere engellendi. Bu site için açılır pencerelere izin ver.');return;}`
+      + `const [b,...l]=r.spec.split('|');const L=l.length-1;const x=l[L].split('#');const n=Math.ceil(+x[2]/(+x[3]*+x[4]));const u=[];`
+      + `for(let i=0;i<n&&i<60;i++)u.push(b.replace('$L',String(L)).replace('$N',x[6].replace('$M',String(i)))+(x[7]?'&sigh='+x[7]:''));`
+      + `const rd=(z)=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(z);});`
+      + `let sh=null;try{sh=await Promise.all(u.map((v)=>fetch(v).then((y)=>{if(!y.ok)throw 0;return y.blob();}).then(rd)));}catch(e){sh=null;}`
+      + `const g={type:'st-data',spec:r.spec,id:d.videoId,title:d.title,author:d.author,length:d.lengthSeconds,sheets:sh};`
+      + `const s=()=>{try{w.postMessage(g,O);}catch(e){}};addEventListener('message',(e)=>{if(e.origin===O&&e.data&&e.data.type==='st-ready')s();});s();})()`;
     bm.href = 'javascript:' + encodeURI(code);
     bm.addEventListener('click', (e) => { e.preventDefault(); setError('Bu düğmeye burada tıklama: yer imleri çubuğuna sürükle, sonra YouTube\'da videoyu açıp oradan tıkla.'); });
   }
-  async function fromHash() {
-    const m = /^#sb=(.+)$/.exec(location.hash);
-    if (!m) return;
-    history.replaceState(null, '', location.pathname);
-    let o;
-    try { o = JSON.parse(decodeURIComponent(m[1])); } catch { return setError('Yer iminden gelen bilgi okunamadı. Tekrar dene.'); }
+
+  // Storyboard tanımını sunucuda doğrulatır, kareleri keser ve gösterir
+  async function loadFromSpec(o, srcs) {
     if (busy) return;
     setError(''); setOk('');
     busy = true; el.fetch.disabled = true; if (el.go) el.go.disabled = true;
     loading('Storyboard okunuyor...');
     try {
-      const d = await api('/api/stil/tanim', { method: 'POST', body: JSON.stringify(o) });
+      const d = await api('/api/stil/tanim', { method: 'POST', body: JSON.stringify({ spec: o.spec, id: o.id, title: o.title, author: o.author, length: o.length }) });
+      const ok = Array.isArray(srcs) && srcs.length === d.sb.sheets.length && srcs.every((x) => typeof x === 'string' && /^data:image\/(jpeg|webp|png);base64,/.test(x));
       el.url.value = `https://www.youtube.com/watch?v=${d.video.id}`;
       renderVideo(d.video);
       progress('Kareler yükleniyor...');
-      await useFrames(d.video, d.sb, await cutFrames(d.sb, d.video.duration), 'yt');
+      await useFrames(d.video, d.sb, await cutFrames(d.sb, d.video.duration, ok ? srcs : null), 'yt');
     } catch (e) { fail(e); } finally { busy = false; el.fetch.disabled = false; }
+  }
+
+  // Yeni yer imi: #bm ile açılır, YouTube sekmesinden gelen veriyi bekler
+  let bmTimer = null;
+  let bmDone = false;
+  window.addEventListener('message', (e) => {
+    if (bmDone || !YT_ORIGINS.includes(e.origin)) return;
+    const g = e.data;
+    if (!g || g.type !== 'st-data' || typeof g.spec !== 'string') return;
+    bmDone = true;
+    clearInterval(bmTimer);
+    loadFromSpec(g, g.sheets);
+  });
+  function waitBookmark() {
+    history.replaceState(null, '', location.pathname);
+    loading('YouTube sekmesinden kareler bekleniyor...');
+    const start = Date.now();
+    const ping = () => {
+      if (bmDone) return clearInterval(bmTimer);
+      if (window.opener) { try { window.opener.postMessage({ type: 'st-ready' }, '*'); } catch { /* yoksay */ } }
+      if (Date.now() - start > 30000) {
+        clearInterval(bmTimer);
+        fail(new Error('YouTube sekmesinden veri gelmedi. YouTube sekmesini kapatmadan yer imine yeniden tıkla.'));
+      }
+    };
+    bmTimer = setInterval(ping, 500);
+    ping();
+  }
+
+  // Eski yer imi: #sb=... (bilgi adreste gelir, kareler sunucu vekiliyle yüklenir)
+  function fromHash() {
+    if (location.hash === '#bm') return waitBookmark();
+    const m = /^#sb=(.+)$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname);
+    let o;
+    try { o = JSON.parse(decodeURIComponent(m[1])); } catch { return setError('Yer iminden gelen bilgi okunamadı. Tekrar dene.'); }
+    loadFromSpec(o, null);
   }
   window.addEventListener('hashchange', fromHash);
   fromHash();
