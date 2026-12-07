@@ -10,6 +10,7 @@ const mail = require('./mail');
 const thumb = require('./thumb');
 const postgen = require('./postgen');
 const stil = require('./stil');
+const ofis = require('./ofis');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -108,6 +109,7 @@ const q = {
   setTitle: 'UPDATE forum.threads SET title = $1 WHERE id = $2',
   delThread: 'DELETE FROM forum.threads WHERE id = $1',
   countPending: 'SELECT COUNT(*)::int AS c FROM forum.threads WHERE approved = 0',
+  countSessions: 'SELECT COUNT(*)::int AS c FROM forum.sessions WHERE expires > $1',
   pendingThreads: `SELECT (SELECT body FROM forum.posts WHERE thread_id = t.id ORDER BY id LIMIT 1) AS body, ${T_COLS}
     WHERE t.approved = 0 ORDER BY t.created_at, t.id LIMIT $1`,
   // "approved = 0" koşulu: eski kalmış bir sayfadan yayındaki konu etkilenmesin
@@ -707,6 +709,16 @@ app.post('/api/stil/cevap', thumbApi, express.json({ limit: '200kb' }), (req, re
     const result = stil.parseChat(str(b.text).slice(0, 100000));
     res.json({ result, skill: stil.skillMd(result, o.video, o.metrics, { refs: true }) });
   } catch (err) { stilFail(res, err); }
+});
+
+// ---------- Ajan ofisi (yalnızca yönetici) ----------
+// Forumun her parçası bir ofis çalışanı olarak gösterilir. Konum etiketi verilmez.
+app.get('/ofis', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const [st, pending, sessions, online] = await Promise.all([one(q.stats), one(q.countPending), one(q.countSessions, [Date.now()]), onlineStats()]);
+  const stats = { users: st.users, threads: st.threads, posts: st.posts, pending: pending.c, sessions: sessions.c, online: online.total };
+  const flags = { google: google.enabled(), mail: mail.enabled(), youtube: thumb.youtubeOn() };
+  await page(req, res, 'ofis', { title: 'Ajan Ofisi', rooms: ofis.roster(flags, stats), flow: ofis.FLOW, agents: ofis.AGENTS, stats }, null);
 });
 
 // ---------- Canlı dublaj (deneme aşamasında: yalnızca yönetici) ----------

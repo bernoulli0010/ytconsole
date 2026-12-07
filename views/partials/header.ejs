@@ -38,6 +38,7 @@
       <a href="/" class="<%= path === '/' ? 'on' : '' %>">Forum</a>
       <a href="/yeni-mesajlar" class="<%= path === '/yeni-mesajlar' ? 'on' : '' %>">Yeni Mesajlar</a>
       <a href="/uyeler" class="<%= path === '/uyeler' ? 'on' : '' %>">Üyeler</a>
+      <% if (user && user.role === 'admin') { %><a href="/ofis" class="nav-extra <%= path === '/ofis' ? 'on' : '' %>">Ofis</a><% } %>
       <% if (user && user.role === 'admin') { %><a href="/dublaj" class="nav-extra <%= path === '/dublaj' ? 'on' : '' %>">Dublaj</a><% } %>
       <% if (user && user.role === 'admin') { %><a href="/gonderi-olustur" class="nav-extra <%= path === '/gonderi-olustur' ? 'on' : '' %>">Gönderi</a><% } %>
       <% if (user && user.role === 'admin') { %><a href="/strateji" class="nav-extra <%= path.startsWith('/strateji') ? 'on' : '' %>">Strateji</a><% } %>
@@ -63,6 +64,7 @@
             <a href="<%= h.userUrl(user.username) %>">Profilim</a>
             <a href="/profil/duzenle">Profili düzenle</a>
             <a href="/yeni-konu">Yeni konu aç</a>
+            <% if (user.role === 'admin') { %><a href="/ofis">Ajan ofisi</a><% } %>
             <% if (user.role === 'admin') { %><a href="/dublaj">Canlı dublaj</a><% } %>
             <% if (user.role === 'admin') { %><a href="/onay">Onay bekleyenler<% if (pendingCount) { %> <span class="count-badge"><%= pendingCount %></span><% } %></a><% } %>
             <% if (user.role === 'admin') { %><a href="/strateji">İçerik stratejisi</a><% } %>
