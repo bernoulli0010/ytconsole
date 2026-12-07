@@ -7,7 +7,7 @@
   if (!root) return;
   const $ = (s) => document.querySelector(s);
   const el = {
-    url: $('[data-st-url]'), fetch: $('[data-st-fetch]'), vid: $('[data-st-vid]'), tr: $('[data-st-tr]'),
+    url: $('[data-st-url]'), fetch: $('[data-st-fetch]'), file: $('[data-st-file]'), fileDrop: $('[data-st-filedrop]'), vid: $('[data-st-vid]'), tr: $('[data-st-tr]'),
     go: $('[data-st-go]'), goLabel: $('[data-st-golabel]'), error: $('[data-st-error]'), ok: $('[data-st-ok]'),
     out: $('[data-st-out]'), copies: $('[data-st-copies]'), copyPrompt: $('[data-st-copyprompt]'), promptBox: $('[data-st-promptbox]'),
     answer: $('[data-st-answer]'), show: $('[data-st-show]'), newBtn: $('[data-st-new]'), histBtn: $('[data-st-history]'),
@@ -158,7 +158,7 @@
     return {
       frames: frames.length, step: Math.round(step * 100) / 100, duration: Math.round(dur),
       changes, changeRate: pct(changes / gaps), avgHold: Math.round((dur / (changes + 1)) * 10) / 10,
-      perMin: Math.round((changes / Math.max(1, dur / 60)) * 10) / 10,
+      perMin: Math.round((changes / Math.max(0.1, dur / 60)) * 10) / 10,
       openRate: rate(moves.filter((f) => f.t <= 30)), quarters: q,
       brightness: pct(lumSum / pxCount / 255), saturation: pct(satSum / pxCount), contrast: pct(Math.min(1, contrastSum / frames.length / 128)),
       warm: colored ? pct(warm / colored) : 0, textHeavy: pct(textHeavy / frames.length), vertical: sb.h > sb.w,
@@ -207,7 +207,7 @@
 
   // ---------- Görünüm ----------
   function renderVideo(v) {
-    el.vid.innerHTML = `<img src="${esc(v.thumb)}" alt=""><span><b>${esc(v.title)}</b><small>${esc(v.channel)} · ${fmt(v.duration)}</small></span>`;
+    el.vid.innerHTML = `<img src="${esc(v.thumb)}" alt=""><span><b>${esc(v.title)}</b><small>${esc(v.channel)}${v.duration ? ' · ' + fmt(v.duration) : ''}</small></span>`;
     show(el.vid, true);
   }
 
@@ -225,18 +225,43 @@
     <div class="st-q"><small>Çeyreklere göre tempo</small>${m.quarters.map((q, i) => `<span><i style="height:${Math.max(4, q)}%"></i><b>${i + 1}. çeyrek</b><em>%${Math.round(q)}</em></span>`).join('')}</div>`;
   }
 
+  let view = localStorage.getItem('st-view') === 'grid' ? 'grid' : 'strip';
   function renderBoard() {
-    const { frames, metrics } = cur;
+    const { frames, metrics, video, sb } = cur;
+    const chip = (t) => `<span class="st-chip">${esc(t)}</span>`;
+    const sheetsN = sb.sheets ? sb.sheets.length : 0;
+    const mode = (k, icon, title, sub) => `<button type="button" class="st-mode${view === k ? ' on' : ''}" data-mode="${k}" aria-pressed="${view === k}">
+        <span class="st-mode-i">${icon}</span><span><b>${title}</b><small>${sub}</small></span><i aria-hidden="true"></i></button>`;
     el.out.innerHTML = `
       <article class="card st-card">
-        <header class="st-h"><b>Storyboard</b><small>${frames.length} kare · kırmızı çerçeve: görüntünün değiştiği kare</small></header>
+        <header class="st-top">
+          <div><b class="st-title">Video storyboard</b>
+            <div class="st-sub">${video.id ? `<span class="st-chip acc">${esc(video.id)}</span><a href="https://www.youtube.com/watch?v=${esc(video.id)}" target="_blank" rel="noopener noreferrer">YouTube'da aç ↗</a>` : `<span class="st-chip acc">Yerel dosya</span>`}</div></div>
+          <button class="btn sm" type="button" data-st-allzip>⤓ Tüm kareleri zip olarak indir</button>
+        </header>
+        <div class="st-chips">${[video.duration ? fmt(video.duration) + ' süre' : '', frames.length + ' kare', String(metrics.step).replace('.', ',') + ' sn kare aralığı', sheetsN ? sheetsN + ' parça' : '', cur.sheets.length + ' Claude tablosu'].filter(Boolean).map(chip).join('')}</div>
+        <small class="st-lbl">Görünüm modu</small>
+        <div class="st-modes">
+          ${mode('strip', '▤', 'Film şeridi', 'Kareleri yatay şeritte kaydır')}
+          ${mode('grid', '▦', 'Parça görünümü', 'Tüm kareler ızgarada, değişenler işaretli')}
+        </div>
+      </article>
+      <article class="card st-card st-view">
+        <header class="st-vh">
+          <div><small class="st-lbl">${view === 'strip' ? 'Şerit' : 'Izgara'}</small><b>${view === 'strip' ? 'Film şeridi' : 'Parça görünümü'}</b>
+            <span>${frames.length} kare · kırmızı çerçeve: görüntünün değiştiği kare</span></div>
+          ${view === 'strip' ? '<div class="st-nav"><button type="button" class="st-arrow" data-st-prev aria-label="Geri">‹</button><button type="button" class="st-arrow" data-st-next aria-label="İleri">›</button></div>' : ''}
+        </header>
+        <div class="${view === 'strip' ? 'st-strip' : 'st-board'} ${metrics.vertical ? 'v' : ''}" data-st-board></div>
+        <p class="st-note">${cur.source === 'file' ? 'Kareler video dosyasından tarayıcında çıkarıldı' : "Kareler YouTube'un düşük çözünürlüklü önizleme görselleridir"}: ${String(metrics.step).replace('.', ',')} saniyeden kısa çekimler arada kaybolabilir. Müzik ve ses karelerden anlaşılmaz.</p>
+      </article>
+      <article class="card st-card">
+        <header class="st-h"><b>Ölçümler</b><small>Karelerden tarayıcında hesaplandı</small></header>
         ${metricCards(metrics)}
-        <div class="st-board ${metrics.vertical ? 'v' : ''}" data-st-board></div>
-        <p class="st-note">Kareler YouTube'un önizleme görselleridir: düşük çözünürlüklüdür ve ${String(metrics.step).replace('.', ',')} saniyeden kısa çekimler arada kaybolabilir. Müzik ve ses karelerden anlaşılmaz.</p>
       </article>
       <div data-st-result></div>`;
     const board = el.out.querySelector('[data-st-board]');
-    frames.forEach((f, i) => {
+    frames.forEach((f) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'st-f' + (f.change ? ' cut' : '');
@@ -247,7 +272,24 @@
       const s = document.createElement('small'); s.textContent = fmt(f.t); b.append(s);
       b.addEventListener('click', () => { el.big.src = f.canvas.toDataURL('image/jpeg', 0.92); el.imgDlg.showModal(); });
       board.append(b);
-      if (i === 0) b.classList.add('first');
+    });
+    el.out.querySelectorAll('[data-mode]').forEach((btn) => btn.addEventListener('click', () => {
+      if (view === btn.dataset.mode) return;
+      view = btn.dataset.mode;
+      try { localStorage.setItem('st-view', view); } catch { /* yoksay */ }
+      const keep = el.out.querySelector('[data-st-result]').innerHTML;
+      renderBoard();
+      el.out.querySelector('[data-st-result]').innerHTML = keep;
+      if (last) renderResult(last.result, last.skill, true);
+    }));
+    const page = (dir) => board.scrollBy({ left: dir * board.clientWidth * 0.9, behavior: 'smooth' });
+    const prev = el.out.querySelector('[data-st-prev]');
+    if (prev) { prev.addEventListener('click', () => page(-1)); el.out.querySelector('[data-st-next]').addEventListener('click', () => page(1)); }
+    el.out.querySelector('[data-st-allzip]').addEventListener('click', () => {
+      const pad = (n) => String(n).padStart(4, '0');
+      const files = frames.map((f, i) => ({ name: `kareler/${pad(i + 1)}_${fmt(f.t).replace(/:/g, '-')}.jpg`, data: dataUrlBytes(f.canvas.toDataURL('image/jpeg', 0.9)) }));
+      const base = (video.id || 'video') + '-storyboard';
+      save(zip(files.map((x) => ({ ...x, name: `${base}/${x.name}` }))), `${base}.zip`);
     });
   }
 
@@ -256,38 +298,151 @@
     el.copies.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => copySheet(b, Number(b.dataset.i))));
   }
 
+  // Kareler hazır olunca ölçüm, tablo ve görünüm burada kurulur (YouTube ya da dosya)
+  async function useFrames(video, sb, frames, source) {
+    if (frames.length < 4) throw new Error('Bu videodan yeterli kare alınamadı.');
+    progress('Kareler ölçülüyor...');
+    await new Promise((r) => setTimeout(r, 30));
+    const metrics = measure(frames, sb, video.duration);
+    const picked = pickFrames(frames);
+    cur = { video, sb, frames, metrics, picked, source, sheets: buildSheets(frames, picked, metrics.vertical) };
+    last = null;
+    renderVideo(video);
+    renderBoard();
+    renderCopies();
+    if (el.go) el.go.disabled = false;
+    setOk(`Storyboard hazır: ${frames.length} kare. Claude'a ${picked.length} kare, ${cur.sheets.length} tabloda gidecek.`);
+  }
+  const progress = (t) => { const n = el.out.querySelector('[data-st-prog]'); if (n) n.textContent = t; };
+  const loading = (t) => { el.out.innerHTML = `<div class="card th-empty"><b data-st-prog>${esc(t)}</b><span>Storyboard kareleri hazırlanıyor.</span></div>`; };
+  function fail(e) {
+    cur = null;
+    el.out.innerHTML = emptyHtml;
+    el.copies.innerHTML = copiesEmpty;
+    setError(e.message);
+  }
+
+  // YouTube kareleri vermezse (sunucu engeli) başlık ve kanal burada tutulur, dosyadan çıkarılan karelerle birleşir
+  let ytMeta = null;
+
   async function fetchVideo() {
     const url = el.url.value.trim();
     if (!url) return setError('Bir YouTube video linki gir.');
     if (busy) return;
     setError(''); setOk('');
     busy = true; el.fetch.disabled = true; if (el.go) el.go.disabled = true;
-    el.out.innerHTML = '<div class="card th-empty"><b data-st-prog>Video bilgisi alınıyor...</b><span>Storyboard kareleri hazırlanıyor.</span></div>';
+    loading('Video bilgisi alınıyor...');
     try {
       const d = await api('/api/stil/video', { method: 'POST', body: JSON.stringify({ url }) });
       renderVideo(d.video);
-      el.out.querySelector('[data-st-prog]').textContent = 'Kareler yükleniyor...';
-      const frames = await cutFrames(d.sb, d.video.duration);
-      if (frames.length < 4) throw new Error('Bu videodan yeterli kare alınamadı.');
-      el.out.querySelector('[data-st-prog]').textContent = 'Kareler ölçülüyor...';
-      await new Promise((r) => setTimeout(r, 30));
-      const metrics = measure(frames, d.sb, d.video.duration);
-      const picked = pickFrames(frames);
-      cur = { video: d.video, sb: d.sb, frames, metrics, picked, sheets: buildSheets(frames, picked, metrics.vertical) };
-      last = null;
-      renderBoard();
-      renderCopies();
-      if (el.go) el.go.disabled = false;
-      setOk(`Storyboard hazır: ${frames.length} kare. Claude'a ${picked.length} kare, ${cur.sheets.length} tabloda gidecek.`);
-    } catch (e) {
-      cur = null;
-      el.out.innerHTML = emptyHtml;
-      el.copies.innerHTML = copiesEmpty;
-      setError(e.message);
-    } finally { busy = false; el.fetch.disabled = false; }
+      if (!d.sb) {
+        ytMeta = d.video;
+        cur = null;
+        el.copies.innerHTML = copiesEmpty;
+        el.out.innerHTML = `<div class="card th-empty st-blocked"><b>Kareler YouTube'dan alınamadı</b>
+          <span>${esc(d.reason)} Soldaki "Storyboard al" yer imi düğmesini kullan: YouTube'da videoyu açıp yer imine tıkla. Ya da videoyu dosya olarak yükle; başlık ve kanal bilgisi bu videodan kullanılır.</span>
+          <button class="btn sm" type="button" data-st-pick>Video dosyası seç</button></div>`;
+        el.out.querySelector('[data-st-pick]').addEventListener('click', () => el.file.click());
+        el.fileDrop.classList.add('over');
+        return;
+      }
+      ytMeta = null;
+      progress('Kareler yükleniyor...');
+      await useFrames(d.video, d.sb, await cutFrames(d.sb, d.video.duration), 'yt');
+    } catch (e) { fail(e); } finally { busy = false; el.fetch.disabled = false; }
   }
   el.fetch.addEventListener('click', fetchVideo);
   el.url.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchVideo(); } });
+
+  // ---------- Yer imi düğmesi (YouTube sekmesinden storyboard) ----------
+  // Yer imi, kullanıcının açık YouTube sayfasındaki oynatıcı verisini okur ve bu sayfayı #sb=... ile açar.
+  const bm = $('[data-st-bm]');
+  if (bm) {
+    const code = `(()=>{const q=(s)=>document.querySelector(s);const m=q('#movie_player')||q('#shorts-player');let p=m&&m.getPlayerResponse&&m.getPlayerResponse();`
+      + `if(!p||!p.storyboards)p=window.ytInitialPlayerResponse;const r=p&&p.storyboards&&p.storyboards.playerStoryboardSpecRenderer;`
+      + `if(!r){alert('Storyboard bulunamadı. Bir YouTube video sayfasında çalıştır.');return;}const d=p.videoDetails||{};`
+      + `window.open(${JSON.stringify(location.origin + '/video-stil#sb=')}+encodeURIComponent(JSON.stringify({spec:r.spec,id:d.videoId,title:d.title,author:d.author,length:d.lengthSeconds})),'_blank');})()`;
+    bm.href = 'javascript:' + encodeURI(code);
+    bm.addEventListener('click', (e) => { e.preventDefault(); setError('Bu düğmeye burada tıklama: yer imleri çubuğuna sürükle, sonra YouTube\'da videoyu açıp oradan tıkla.'); });
+  }
+  async function fromHash() {
+    const m = /^#sb=(.+)$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname);
+    let o;
+    try { o = JSON.parse(decodeURIComponent(m[1])); } catch { return setError('Yer iminden gelen bilgi okunamadı. Tekrar dene.'); }
+    if (busy) return;
+    setError(''); setOk('');
+    busy = true; el.fetch.disabled = true; if (el.go) el.go.disabled = true;
+    loading('Storyboard okunuyor...');
+    try {
+      const d = await api('/api/stil/tanim', { method: 'POST', body: JSON.stringify(o) });
+      el.url.value = `https://www.youtube.com/watch?v=${d.video.id}`;
+      renderVideo(d.video);
+      progress('Kareler yükleniyor...');
+      await useFrames(d.video, d.sb, await cutFrames(d.sb, d.video.duration), 'yt');
+    } catch (e) { fail(e); } finally { busy = false; el.fetch.disabled = false; }
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+
+  // ---------- Video dosyasından kare çıkarma (tamamen tarayıcıda; dosya hiçbir yere yüklenmez) ----------
+  const MAX_FILE_FRAMES = 150;
+  function waitEvent(node, ok, ms) {
+    return new Promise((resolve, reject) => {
+      const done = (fn, v) => { clearTimeout(t); node.removeEventListener(ok, on); node.removeEventListener('error', er); fn(v); };
+      const on = () => done(resolve);
+      const er = () => done(reject, new Error('Video açılamadı. Tarayıcının oynatabildiği bir dosya seç (MP4 / H.264 önerilir).'));
+      const t = setTimeout(() => done(reject, new Error('Video okunurken zaman aşımı oldu. Başka bir dosya dene.')), ms);
+      node.addEventListener(ok, on);
+      node.addEventListener('error', er);
+    });
+  }
+  async function framesFromFile(file) {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    const src = URL.createObjectURL(file);
+    v.src = src;
+    try {
+      await waitEvent(v, 'loadeddata', 20000);
+      const D = v.duration;
+      if (!Number.isFinite(D) || D <= 0) throw new Error('Videonun süresi okunamadı. Başka bir dosya dene.');
+      if (!v.videoWidth) throw new Error('Videoda görüntü bulunamadı.');
+      const r = 320 / Math.max(v.videoWidth, v.videoHeight);
+      const w = Math.round(v.videoWidth * r); const h = Math.round(v.videoHeight * r);
+      const step = Math.max(0.5, D / MAX_FILE_FRAMES);
+      const frames = [];
+      for (let t = 0; t < D - 0.05; t += step) {
+        v.currentTime = Math.max(0.05, t);
+        await waitEvent(v, 'seeked', 8000);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(v, 0, 0, w, h);
+        frames.push({ t, canvas: c, change: false });
+        if (frames.length % 10 === 0) progress(`Kareler çıkarılıyor... ${Math.round((t / D) * 100)}%`);
+      }
+      return { frames, sb: { w, h, interval: Math.round(step * 100) / 100 }, duration: D };
+    } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(src); }
+  }
+  async function useFile(file) {
+    if (!file || busy) return;
+    if (!/^video\//.test(file.type) && !/\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name)) return setError('Bir video dosyası seç (MP4, MOV, WEBM).');
+    setError(''); setOk('');
+    busy = true; el.fetch.disabled = true; if (el.go) el.go.disabled = true;
+    el.fileDrop.classList.remove('over');
+    loading('Video açılıyor...');
+    try {
+      const { frames, sb, duration } = await framesFromFile(file);
+      const base = ytMeta || { id: '', title: file.name.replace(/\.[^.]+$/, ''), channel: 'Yerel dosya', description: '', keywords: [], thumb: '' };
+      const video = { ...base, duration: Math.round(duration) };
+      if (!video.thumb) video.thumb = frames[Math.min(frames.length - 1, 3)].canvas.toDataURL('image/jpeg', 0.7);
+      await useFrames(video, sb, frames, 'file');
+    } catch (e) { fail(e); } finally { busy = false; el.fetch.disabled = false; }
+  }
+  el.file.addEventListener('change', () => { useFile(el.file.files[0]); el.file.value = ''; });
+  ['dragenter', 'dragover'].forEach((t) => el.fileDrop.addEventListener(t, (e) => { e.preventDefault(); el.fileDrop.classList.add('over'); }));
+  el.fileDrop.addEventListener('dragleave', () => el.fileDrop.classList.remove('over'));
+  el.fileDrop.addEventListener('drop', (e) => { e.preventDefault(); el.fileDrop.classList.remove('over'); useFile(e.dataTransfer.files[0]); });
 
   // ---------- Sonuç ----------
   function payload(extra) {
@@ -298,7 +453,7 @@
     };
   }
 
-  function renderResult(r, skill) {
+  function renderResult(r, skill, noScroll) {
     const box = el.out.querySelector('[data-st-result]') || (() => { el.out.innerHTML = '<div data-st-result></div>'; return el.out.querySelector('[data-st-result]'); })();
     const p = (title, text) => (text ? `<div class="st-sec"><b>${title}</b><p>${esc(text)}</p></div>` : '');
     const list = (title, arr, cls) => (arr && arr.length ? `<div class="th-list ${cls}"><b>${title}</b><ul>${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
@@ -341,7 +496,7 @@
     cp.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(skillText()); mark(cp, 'Kopyalandı ✓'); } catch { setError('Kopyalanamadı. Önizlemeyi açıp elle kopyala.'); }
     });
-    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!noScroll) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   // Referans kareler yoksa (geçmişten açıldıysa) SKILL.md'deki referans satırı çıkarılır
@@ -431,7 +586,7 @@
 
   el.newBtn.addEventListener('click', () => {
     if (busy) return;
-    cur = null; last = null;
+    cur = null; last = null; ytMeta = null;
     el.url.value = ''; el.tr.value = ''; el.answer.value = '';
     show(el.vid, false); show(el.promptBox, false);
     el.copies.innerHTML = copiesEmpty;

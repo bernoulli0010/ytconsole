@@ -82,3 +82,12 @@ test('doğrudan çözümlemede görselleri ve şemayı gönderir', async () => {
     assert.strictEqual(sent.output_config.format.type, 'json_schema');
   } finally { proto.create = orig; }
 });
+
+test('yer iminden gelen storyboard tanımını çözer, başka videonun karelerini reddeder', () => {
+  const d = stil.fromSpec({ spec: SPEC, id: 'aircAruvnKk', title: 'Başlık', author: 'Kanal', length: '1120' });
+  assert.strictEqual(d.video.id, 'aircAruvnKk');
+  assert.strictEqual(d.video.duration, 1120);
+  assert.strictEqual(d.sb.sheets.length, 13);
+  assert.throws(() => stil.fromSpec({ spec: SPEC, id: 'dQw4w9WgXcQ', length: 10 }), stil.StilError);
+  assert.throws(() => stil.fromSpec({ spec: 'https://evil.com/sb/x|1#1#1#1#1#0#a#b', id: 'aircAruvnKk' }), stil.StilError);
+});

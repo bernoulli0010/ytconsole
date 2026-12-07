@@ -29,6 +29,22 @@
       </div>
       <p class="st-hint">Videonun YouTube önizleme kareleri (storyboard) alınır, sahne değişimleri ve renkler tarayıcında ölçülür.</p>
 
+      <div class="st-bm">
+        <b>YouTube engel verirse: yer imi düğmesi</b>
+        <ol>
+          <li>Bu düğmeyi yer imleri çubuğuna sürükle: <a class="st-bm-btn" href="#" data-st-bm title="Yer imleri çubuğuna sürükle">▶ Storyboard al</a></li>
+          <li>YouTube'da videoyu aç ve yer imine tıkla.</li>
+          <li>Bu sayfa yeni sekmede açılır, kareler gelir.</li>
+        </ol>
+        <small>Yer imi yalnızca açık olan YouTube sayfasındaki storyboard bilgisini buraya taşır. Yer imleri çubuğu görünmüyorsa Ctrl+Shift+B.</small>
+      </div>
+
+      <label class="st-file" data-st-filedrop>
+        <input type="file" accept="video/*,.mkv" data-st-file hidden>
+        <%- svg('film', 18) %>
+        <span><b>ya da video dosyası yükle</b><small>Tıkla ya da sürükle bırak. Dosya hiçbir yere gönderilmez; kareler tarayıcında çıkarılır.</small></span>
+      </label>
+
       <div class="st-vid" data-st-vid hidden></div>
 
       <label class="th-label" for="st-tr">Konuşma metni <span class="muted">(isteğe bağlı)</span></label>
@@ -77,6 +93,6 @@
 </dialog>
 
 <link rel="stylesheet" href="/static/thumb.css?v=3">
-<link rel="stylesheet" href="/static/stil.css?v=1">
-<script src="/static/stil.js?v=2" defer></script>
+<link rel="stylesheet" href="/static/stil.css?v=5">
+<script src="/static/stil.js?v=6" defer></script>
 <%- include('partials/footer') %>

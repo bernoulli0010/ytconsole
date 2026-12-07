@@ -661,6 +661,13 @@ app.post('/api/stil/video', thumbApi, express.json({ limit: '10kb' }), async (re
   if (tooMany('stv' + req.user.id, 30, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla deneme yaptın. Biraz bekle.' });
   try { res.json(await stil.storyboard(url)); } catch (err) { stilFail(res, err); }
 });
+// Yer imi düğmesiyle YouTube sekmesinden gelen storyboard tanımı (sunucu YouTube'a istek atmaz)
+app.post('/api/stil/tanim', thumbApi, express.json({ limit: '10kb' }), (req, res) => {
+  const b = req.body || {};
+  try {
+    res.json(stil.fromSpec({ spec: str(b.spec), id: str(b.id), title: str(b.title), author: str(b.author), length: b.length }));
+  } catch (err) { stilFail(res, err); }
+});
 // Storyboard görsellerini aynı adresten verir: tarayıcı başka siteden gelen görselin piksellerini okuyamaz
 app.get('/api/stil/kare', thumbApi, async (req, res) => {
   const u = str(req.query.u);

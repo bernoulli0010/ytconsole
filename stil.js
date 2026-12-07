@@ -66,12 +66,20 @@ async function storyboard(url) {
   } catch { throw new StilError('YouTube\'a ulaşılamadı. Biraz sonra tekrar dene.'); }
   if (!res.ok) throw new StilError('YouTube sayfası açılamadı (' + res.status + ').');
   const pr = playerResponse(await res.text());
-  if (!pr || !pr.videoDetails) throw new StilError('Video bilgisi okunamadı. Video gizli, yaş sınırlı ya da bölgede kapalı olabilir.');
-  const d = pr.videoDetails;
-  const length = Number(d.lengthSeconds) || 0;
-  const r = pr.storyboards && pr.storyboards.playerStoryboardSpecRenderer;
+  const d = pr && pr.videoDetails;
+  const r = pr && pr.storyboards && pr.storyboards.playerStoryboardSpecRenderer;
+  const length = d ? Number(d.lengthSeconds) || 0 : 0;
   const sb = r ? parseSpec(r.spec, length) : null;
-  if (!sb) throw new StilError('Bu video için YouTube önizleme karesi (storyboard) vermiyor. Çok kısa ya da canlı yayın olabilir.');
+  // YouTube bulut sunucularından gelen isteklere çoğu zaman bot kontrolü uygular ve kareleri vermez.
+  // Bu engel aşılmaya çalışılmaz: resmi oEmbed ucundan başlık ve kanal alınır, kareler dosyadan çıkarılır.
+  if (!d || !sb) {
+    const info = await thumb.videoInfo(id).catch(() => null);
+    if (!info) throw new StilError('Video bulunamadı ya da gizli.');
+    const reason = !d
+      ? 'YouTube bu sunucudan gelen isteği engelledi, kareleri vermedi.'
+      : 'YouTube bu video için önizleme karesi vermiyor (çok kısa ya da canlı yayın olabilir).';
+    return { video: { id, title: cut(info.title, 200), channel: cut(info.channel, 100), duration: 0, description: '', keywords: [], live: false, thumb: info.thumb }, sb: null, reason };
+  }
   const thumbs = (d.thumbnail && d.thumbnail.thumbnails) || [];
   return {
     video: {
@@ -79,6 +87,19 @@ async function storyboard(url) {
       description: cut(d.shortDescription, 1500), keywords: (d.keywords || []).slice(0, 15).map((k) => cut(k, 40)),
       live: !!d.isLiveContent, thumb: thumbs.length ? thumbs[thumbs.length - 1].url : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
     },
+    sb,
+  };
+}
+
+// Yer imi düğmesi: yöneticinin kendi YouTube sekmesinden gelen storyboard tanımını çözer (YouTube'a istek atmaz)
+function fromSpec(o) {
+  const id = thumb.videoId(String(o.id || ''));
+  if (!id) throw new StilError('Video kimliği okunamadı. Yer imini bir YouTube video sayfasında çalıştır.');
+  const length = Math.max(0, Math.min(86400, Number(o.length) || 0));
+  const sb = parseSpec(String(o.spec || '').slice(0, 4000), length);
+  if (!sb || !sb.sheets.every(sheetOk) || !sb.sheets[0].includes(`/sb/${id}/`)) throw new StilError('Storyboard bilgisi okunamadı. Yer imini videonun sayfasında yeniden çalıştır.');
+  return {
+    video: { id, title: cut(o.title, 200), channel: cut(o.author, 100), duration: length, description: '', keywords: [], live: false, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` },
     sb,
   };
 }
@@ -342,6 +363,6 @@ function parseChat(text) {
 }
 
 module.exports = {
-  enabled, storyboard, parseSpec, playerResponse, sheetOk, cleanMetrics, metricsText,
+  enabled, storyboard, fromSpec, parseSpec, playerResponse, sheetOk, cleanMetrics, metricsText,
   buildPrompt, chatPrompt, parseChat, analyze, shape, skillMd, slugName, fmtTime, StilError,
 };
