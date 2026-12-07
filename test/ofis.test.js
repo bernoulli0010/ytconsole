@@ -48,7 +48,7 @@ test('ofis: yönetici tüm çalışanları ve canlı sayıları görür', async 
   const html = await res.text();
   assert.match(html, /href="\/ofis"/);
   for (const a of require('../ofis').AGENTS) assert.match(html, new RegExp(`data-agent="${a.id}"`));
-  assert.match(html, /<b>2<\/b> üye/);
+  assert.match(html, /<b data-val>2<\/b> üye/);
   for (const f of ['/static/ofis.css', '/static/ofis.js']) assert.equal((await get(f)).status, 200);
 });
 
@@ -64,4 +64,27 @@ test('ofis: her çalışanın odası ve birlikte çalıştığı kişiler gerçe
   const kur = ofis.status(ofis.AGENTS.find((a) => a.id === 'gokhan'), { google: false }, {});
   assert.equal(kur.key, 'setup');
   assert.equal(ofis.status(ofis.AGENTS.find((a) => a.id === 'orhan'), {}, { pending: 3 }).key, 'busy');
+});
+
+test('ofis: canlı pano yalnızca yöneticiye veri verir', async () => {
+  for (const cookie of ['', member]) assert.equal((await get('/api/ofis', cookie)).status, 404);
+  const res = await get('/api/ofis', admin);
+  assert.equal(res.status, 200);
+  const snap = await res.json();
+  assert.equal(snap.stats.users, 2);
+  assert.ok(snap.agents.some((a) => a.id === 'orhan'));
+  assert.ok(snap.rev);
+});
+
+test('ofis: sunucuya eklenen yeni özellik kendiliğinden yeni çalışan olur', async () => {
+  const before = await (await get('/api/ofis', admin)).json();
+  app.get('/canli-yayin', (req, res) => res.end());
+  app.post('/api/canli-yayin/baslat', (req, res) => res.end());
+  const after = await (await get('/api/ofis', admin)).json();
+  assert.notEqual(after.rev, before.rev);
+  assert.equal(after.agents.length, before.agents.length + 1);
+  const html = await (await get('/ofis', admin)).text();
+  assert.match(html, /data-agent="yeni-canli-yayin"/);
+  assert.match(html, /Canli Yayin Sorumlusu/);
+  assert.match(html, /POST \/api\/canli-yayin\/baslat/);
 });

@@ -712,13 +712,23 @@ app.post('/api/stil/cevap', thumbApi, express.json({ limit: '200kb' }), (req, re
 });
 
 // ---------- Ajan ofisi (yalnızca yönetici) ----------
-// Forumun her parçası bir ofis çalışanı olarak gösterilir. Konum etiketi verilmez.
-app.get('/ofis', requireAdmin, async (req, res) => {
-  res.set('Cache-Control', 'private, no-store');
+// Forumun her parçası bir ofis çalışanı olarak gösterilir. Sunucuya eklenen yeni
+// adresler kendiliğinden yeni çalışan olur; pano /api/ofis ile canlı tazelenir. Konum etiketi verilmez.
+async function ofisData() {
   const [st, pending, sessions, online] = await Promise.all([one(q.stats), one(q.countPending), one(q.countSessions, [Date.now()]), onlineStats()]);
   const stats = { users: st.users, threads: st.threads, posts: st.posts, pending: pending.c, sessions: sessions.c, online: online.total };
   const flags = { google: google.enabled(), mail: mail.enabled(), youtube: thumb.youtubeOn() };
-  await page(req, res, 'ofis', { title: 'Ajan Ofisi', rooms: ofis.roster(flags, stats), flow: ofis.FLOW, agents: ofis.AGENTS, stats }, null);
+  return { stats, flags };
+}
+app.get('/ofis', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { stats, flags } = await ofisData();
+  const snap = ofis.snapshot(app, flags, stats);
+  await page(req, res, 'ofis', { title: 'Ajan Ofisi', rooms: ofis.roster(app, flags, stats), flow: ofis.FLOW, agents: ofis.staff(app), stats: snap.stats, rev: snap.rev }, null);
+});
+app.get('/api/ofis', adminApi, async (req, res) => {
+  const { stats, flags } = await ofisData();
+  res.json(ofis.snapshot(app, flags, stats));
 });
 
 // ---------- Canlı dublaj (deneme aşamasında: yalnızca yönetici) ----------

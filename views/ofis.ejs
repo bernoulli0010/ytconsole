@@ -14,22 +14,23 @@
   const pub = agents.map((a) => ({ id: a.id, name: a.name, title: a.title, job: a.job, does: a.does, lines: a.lines, link: a.link,
     talks: a.talks.map((t) => byId[t] && { id: t, name: byId[t].name, title: byId[t].title }).filter(Boolean) }));
   const total = agents.length;
+  const newCount = agents.filter((a) => a.auto).length;
   const setupCount = rooms.reduce((n, r) => n + r.agents.filter((a) => a.status.key === 'setup').length, 0);
 %>
 <nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Ajan Ofisi</span></nav>
 
-<section class="of" data-of>
+<section class="of" data-of data-rev="<%= rev %>">
   <header class="card of-head">
     <div>
       <h1>Ajan Ofisi</h1>
       <p class="muted">ytconsole'un her parçası bir çalışan. Kim ne iş yapıyor, kiminle konuşuyor, şu an ne durumda: hepsi tek katta. Bir çalışana tıkla, görev kartını aç.</p>
     </div>
     <ul class="of-kpi">
-      <li><b><%= total %></b><span>çalışan</span></li>
+      <li><b data-kpi="agents"><%= total %></b><span>çalışan</span></li>
       <li><b><%= rooms.length %></b><span>oda</span></li>
-      <li><b><%= fmt(stats.online) %></b><span>şu an çevrimiçi</span></li>
-      <li class="<%= stats.pending ? 'warn' : '' %>"><b><%= fmt(stats.pending) %></b><span>onay bekleyen</span></li>
-      <li class="<%= setupCount ? 'warn' : '' %>"><b><%= setupCount %></b><span>kurulum bekleyen</span></li>
+      <li><b data-kpi="online"><%= fmt(stats.online) %></b><span>şu an çevrimiçi</span></li>
+      <li class="<%= stats.pending ? 'warn' : '' %>" data-kpi-box="pending"><b data-kpi="pending"><%= fmt(stats.pending) %></b><span>onay bekleyen</span></li>
+      <li class="<%= setupCount ? 'warn' : '' %>" data-kpi-box="setup"><b data-kpi="setup"><%= setupCount %></b><span>kurulum bekleyen</span></li>
     </ul>
   </header>
 
@@ -37,6 +38,8 @@
     <span><i class="of-dot ok"></i>Çalışıyor</span>
     <span><i class="of-dot busy"></i>İş birikti</span>
     <span><i class="of-dot setup"></i>Kurulum bekliyor</span>
+    <span><i class="of-dot new"></i>Yeni işe alındı<% if (newCount) { %> (<%= newCount %>)<% } %></span>
+    <span class="of-live" data-of-live title="Pano birkaç saniyede bir kendiliğinden tazelenir"><i class="of-dot ok"></i>Canlı · <span data-of-time>şimdi</span></span>
   </div>
 
   <div class="of-floor">
@@ -52,9 +55,10 @@
             <button type="button" class="of-agent st-<%= a.status.key %>" data-agent="<%= a.id %>" aria-label="<%= a.name %>, <%= a.title %>: <%= a.status.label %>">
               <span class="of-bubble" data-bubble><%= a.status.key === 'setup' ? 'Anahtar bekliyorum…' : a.lines[0] %></span>
               <%- person(a, 76) %>
-              <span class="of-name"><i class="of-dot <%= a.status.key %>" title="<%= a.status.label %>"></i><%= a.name %></span>
+              <span class="of-name"><i class="of-dot <%= a.status.key %>" title="<%= a.status.label %>" data-dot></i><%= a.name %></span>
               <span class="of-title"><%= a.title %></span>
-              <% if (a.value !== null && a.value !== undefined) { %><span class="of-val"><b><%= fmt(a.value) %></b> <%= a.statLabel %></span><% } %>
+              <% if (a.auto) { %><span class="of-new">YENİ</span><% } %>
+              <% if (a.value !== null && a.value !== undefined) { %><span class="of-val"><b data-val><%= fmt(a.value) %></b> <%= a.statLabel %></span><% } %>
             </button>
           <% }) %>
         </div>
@@ -90,6 +94,6 @@
 
 <% agents.forEach((a) => { %><template data-face="<%= a.id %>"><%- person(a, 64) %></template><% }) %>
 <script type="application/json" data-of-data><%- JSON.stringify(pub).replace(/</g, '\\u003c') %></script>
-<link rel="stylesheet" href="/static/ofis.css?v=2">
-<script src="/static/ofis.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/ofis.css?v=3">
+<script src="/static/ofis.js?v=2" defer></script>
 <%- include('partials/footer') %>

@@ -62,4 +62,51 @@
     if (e.target.closest('[data-of-close]')) close();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.hidden) close(); });
+
+  // Canlı pano: sayılar ve durumlar tazelenir; kadro değiştiyse (yeni çalışan) sayfa yeniden kurulur
+  const live = root.querySelector('[data-of-live]');
+  const time = root.querySelector('[data-of-time]');
+  const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
+  const LABELS = { ok: 'Çalışıyor', busy: 'İş birikti', setup: 'Kurulum bekliyor', new: 'Yeni işe alındı' };
+  async function refresh() {
+    if (document.hidden) return;
+    let snap;
+    try {
+      const r = await fetch('/api/ofis', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      snap = await r.json();
+    } catch {
+      live.classList.add('stale');
+      time.textContent = 'bağlantı yok';
+      return;
+    }
+    if (snap.rev !== root.dataset.rev) {
+      if (drawer.hidden) location.reload();
+      return;
+    }
+    let setup = 0;
+    for (const a of snap.agents) {
+      const el = root.querySelector(`.of-agent[data-agent="${a.id}"]`);
+      if (!el) continue;
+      if (a.status.key === 'setup') setup++;
+      el.className = el.className.replace(/\bst-\w+/, 'st-' + a.status.key);
+      const dot = el.querySelector('[data-dot]');
+      dot.className = 'of-dot ' + a.status.key;
+      dot.title = LABELS[a.status.key] || a.status.label;
+      const v = el.querySelector('[data-val]');
+      if (v && a.value !== null && v.textContent !== fmt(a.value)) {
+        v.textContent = fmt(a.value);
+        v.parentElement.classList.remove('bump');
+        void v.offsetWidth;
+        v.parentElement.classList.add('bump');
+      }
+    }
+    const kpi = { ...snap.stats, setup };
+    root.querySelectorAll('[data-kpi]').forEach((el) => { el.textContent = fmt(kpi[el.dataset.kpi]); });
+    root.querySelectorAll('[data-kpi-box]').forEach((el) => el.classList.toggle('warn', kpi[el.dataset.kpiBox] > 0));
+    live.classList.remove('stale');
+    time.textContent = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  setInterval(refresh, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 })();

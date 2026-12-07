@@ -114,3 +114,13 @@
 @media (prefers-reduced-motion: reduce) {
   .of *, .of-card { animation: none !important; transition: none !important; }
 }
+
+/* Yeni işe alınanlar ve canlı pano */
+.of-dot.new { background: #2fb3c9; box-shadow: 0 0 0 3px rgba(47, 179, 201, .25); }
+.of-new { position: absolute; top: 30px; right: 8px; font-size: 10px; font-weight: 800; letter-spacing: .05em; color: #fff; background: #2fb3c9; padding: 1px 6px; border-radius: 6px; }
+.of-room-oryantasyon { grid-column: 1 / -1; }
+.of-room-oryantasyon .of-agent { border-style: dashed; }
+.of-live { margin-left: auto; }
+.of-live.stale .of-dot { background: var(--muted); box-shadow: none; }
+.of-val.bump { animation: of-pop2 .6s ease-out; }
+@keyframes of-pop2 { 40% { background: color-mix(in srgb, var(--rc) 40%, var(--surface-3)); } }
