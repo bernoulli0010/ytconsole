@@ -9,6 +9,7 @@ const google = require('./google');
 const mail = require('./mail');
 const thumb = require('./thumb');
 const postgen = require('./postgen');
+const stil = require('./stil');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -621,6 +622,84 @@ app.get('/api/thumbnail/gorsel', thumbApi, async (req, res) => {
     res.set('Content-Type', 'image/jpeg');
     res.send(Buffer.from(await r.arrayBuffer()));
   } catch (err) { thumbFail(res, err); }
+});
+
+// ---------- Video stil çıkarıcı (yalnızca yönetici) ----------
+// YouTube storyboard karelerinden görsel dil ve kurgu çözümlenir, sonuç SKILL.md olarak verilir.
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+app.get('/video-stil', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'stil', { title: 'Video Stil Çıkarıcı', aiOn: stil.enabled() }, null);
+});
+const stilFail = (res, err) => {
+  console.error('stil:', err && err.message);
+  if (err instanceof stil.StilError) return res.status(422).json({ error: err.message });
+  const status = err && err.status;
+  if (status === 429) return res.status(429).json({ error: 'Servis şu an yoğun. Biraz bekleyip tekrar dene.' });
+  if (status === 401 || status === 403) return res.status(502).json({ error: 'API anahtarı geçersiz ya da yetkisiz. Ortam değişkenlerini kontrol et.' });
+  if (status === 400) return res.status(422).json({ error: 'Kare tabloları okunamadı. Tekrar dene.' });
+  return res.status(502).json({ error: 'Servise ulaşılamadı. Biraz sonra tekrar dene.' });
+};
+// Ortak girdi: video bilgisi, ölçümler, tablo sayısı ve isteğe bağlı konuşma metni
+function stilInput(b) {
+  const v = (b && b.video) || {};
+  return {
+    video: {
+      id: thumb.videoId(str(v.id)) || '', title: str(v.title).trim().slice(0, 200), channel: str(v.channel).trim().slice(0, 100),
+      duration: Math.max(0, Math.min(86400, Number(v.duration) || 0)), description: str(v.description).trim().slice(0, 1500),
+      keywords: (Array.isArray(v.keywords) ? v.keywords : []).slice(0, 15).map((k) => str(k).slice(0, 40)).filter(Boolean),
+    },
+    metrics: stil.cleanMetrics(b && b.metrics),
+    sheets: Math.max(1, Math.min(4, Number(b && b.sheets) || 1)),
+    transcript: str(b && b.transcript).trim().slice(0, 20000),
+  };
+}
+
+app.post('/api/stil/video', thumbApi, express.json({ limit: '10kb' }), async (req, res) => {
+  const url = str(req.body && req.body.url).slice(0, 300);
+  if (!thumb.videoId(url)) return res.status(400).json({ error: 'Geçerli bir YouTube video adresi gir.' });
+  if (tooMany('stv' + req.user.id, 30, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla deneme yaptın. Biraz bekle.' });
+  try { res.json(await stil.storyboard(url)); } catch (err) { stilFail(res, err); }
+});
+// Storyboard görsellerini aynı adresten verir: tarayıcı başka siteden gelen görselin piksellerini okuyamaz
+app.get('/api/stil/kare', thumbApi, async (req, res) => {
+  const u = str(req.query.u);
+  if (!stil.sheetOk(u)) return res.status(400).json({ error: 'Geçersiz kare adresi.' });
+  try {
+    const r = await fetch(u, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return res.status(404).json({ error: 'Kare bulunamadı.' });
+    const type = r.headers.get('content-type') || '';
+    res.set('Content-Type', /^image\/(jpeg|webp|png)$/.test(type) ? type : 'image/jpeg');
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch (err) { stilFail(res, err); }
+});
+app.post('/api/stil/analiz', thumbApi, express.json({ limit: '8mb' }), async (req, res) => {
+  if (!stil.enabled()) return res.status(503).json({ error: 'Doğrudan çözümleme için ANTHROPIC_API_KEY tanımlı değil.' });
+  const b = req.body || {};
+  const images = [];
+  for (const im of (Array.isArray(b.images) ? b.images : []).slice(0, 4)) {
+    const m = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(str(im));
+    if (!m || m[2].length > 3 * 1024 * 1024) return res.status(400).json({ error: 'Kare tabloları okunamadı. Videoyu yeniden getir.' });
+    images.push({ mediaType: m[1], data: m[2] });
+  }
+  if (!images.length) return res.status(400).json({ error: 'Önce bir video getir.' });
+  if (tooMany('sta' + req.user.id, 10, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla çözümleme yaptın. Biraz bekle.' });
+  const o = { ...stilInput(b), images };
+  try {
+    const result = await stil.analyze(o);
+    res.json({ result, skill: stil.skillMd(result, o.video, o.metrics, { refs: true }) });
+  } catch (err) { stilFail(res, err); }
+});
+app.post('/api/stil/komut', thumbApi, express.json({ limit: '40kb' }), (req, res) => {
+  res.json({ prompt: stil.chatPrompt(stilInput(req.body)) });
+});
+app.post('/api/stil/cevap', thumbApi, express.json({ limit: '200kb' }), (req, res) => {
+  const b = req.body || {};
+  const o = stilInput(b);
+  try {
+    const result = stil.parseChat(str(b.text).slice(0, 100000));
+    res.json({ result, skill: stil.skillMd(result, o.video, o.metrics, { refs: true }) });
+  } catch (err) { stilFail(res, err); }
 });
 
 // ---------- Canlı dublaj (deneme aşamasında: yalnızca yönetici) ----------

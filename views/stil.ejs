@@ -1,0 +1,82 @@
+<%- include('partials/header') %>
+<%
+  const ic = {
+    plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+    film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  };
+  const svg = (k, s) => `<svg viewBox="0 0 24 24" width="${s || 16}" height="${s || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
+%>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Video Stil Çıkarıcı</span></nav>
+
+<div class="th st" data-st>
+  <div class="th-bar">
+    <button class="th-chip" type="button" data-st-new><%- svg('plus', 14) %> Yeni video</button>
+    <button class="th-chip" type="button" data-st-history><%- svg('history', 14) %> Geçmiş skill'ler</button>
+  </div>
+  <div class="alert ok th-note" role="status" data-st-ok hidden></div>
+
+  <div class="th-grid">
+    <aside class="card th-side">
+      <h2 class="th-label">YouTube video linki</h2>
+      <div class="th-url">
+        <span class="th-url-i"><%- svg('link', 15) %></span>
+        <input type="url" maxlength="300" autocomplete="off" placeholder="https://www.youtube.com/watch?v=..." aria-label="YouTube video linki" data-st-url>
+        <button class="btn sm ghost" type="button" data-st-fetch>Getir</button>
+      </div>
+      <p class="st-hint">Videonun YouTube önizleme kareleri (storyboard) alınır, sahne değişimleri ve renkler tarayıcında ölçülür.</p>
+
+      <div class="st-vid" data-st-vid hidden></div>
+
+      <label class="th-label" for="st-tr">Konuşma metni <span class="muted">(isteğe bağlı)</span></label>
+      <textarea id="st-tr" maxlength="20000" placeholder="Videonun altyazısını ya da dökümünü yapıştırırsan anlatım üslubu da skill'e eklenir." data-st-tr></textarea>
+
+      <% if (aiOn) { %>
+        <button class="btn block th-go" type="button" data-st-go disabled><%- svg('sparkle', 15) %> <span data-st-golabel>Stili çıkar</span></button>
+      <% } %>
+      <div class="alert" role="alert" data-st-error hidden></div>
+
+      <details class="th-manual" <%= aiOn ? '' : 'open' %>>
+        <summary><%- svg('sparkle', 15) %> Anahtarsız: Claude sohbetinde çıkar</summary>
+        <p class="th-manual-n">Claude hesabınla, ek ücret olmadan. Videoyu getirdikten sonra sırayla:</p>
+        <ol class="th-steps">
+          <li><a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">claude.ai'de yeni sohbet aç</a>.</li>
+          <li>Kare tablolarını tek tek kopyalayıp sohbete yapıştır (Ctrl+V):
+            <div class="st-copies" data-st-copies><span class="muted">Önce bir video getir.</span></div></li>
+          <li><button class="btn sm ghost" type="button" data-st-copyprompt>Komutu kopyala</button>, yapıştır ve gönder.
+            <textarea class="th-promptbox" readonly aria-label="Claude komutu" data-st-promptbox hidden></textarea></li>
+          <li>Claude'un cevabını kopyala ve buraya yapıştır:</li>
+        </ol>
+        <textarea maxlength="100000" placeholder="Claude'un cevabı..." aria-label="Claude'un cevabı" data-st-answer></textarea>
+        <button class="btn block" type="button" data-st-show>Skill'i oluştur</button>
+      </details>
+    </aside>
+
+    <section class="th-main" data-st-out aria-live="polite">
+      <div class="card th-empty">
+        <%- svg('film', 30) %>
+        <b>Henüz video yok</b>
+        <span>Soldan bir YouTube linki gir ve "Getir"e bas. Storyboard burada görünecek.</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog class="th-dlg" data-st-imgdlg>
+  <button class="th-x" type="button" aria-label="Kapat" data-st-close><%- svg('close', 18) %></button>
+  <img alt="Kare büyük görünüm" data-st-big>
+</dialog>
+
+<dialog class="th-dlg th-hist" data-st-histdlg>
+  <div class="th-hist-h"><b>Geçmiş skill'ler</b><button class="th-x" type="button" aria-label="Kapat" data-st-close><%- svg('close', 18) %></button></div>
+  <p class="muted th-hist-n">Yalnızca bu tarayıcıda saklanır. Geçmişten açılan skill'lerde referans kareler yoktur.</p>
+  <ul class="th-hist-l" data-st-histlist></ul>
+</dialog>
+
+<link rel="stylesheet" href="/static/thumb.css?v=3">
+<link rel="stylesheet" href="/static/stil.css?v=1">
+<script src="/static/stil.js?v=2" defer></script>
+<%- include('partials/footer') %>
