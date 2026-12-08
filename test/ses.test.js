@@ -1,0 +1,178 @@
+'use strict';
+// Ses stüdyosu testleri: Fish Audio'ya gerçekten bağlanmaz, fetch sahte yanıt verir.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 'RESEND_API_KEY', 'FISH_MODEL']) delete process.env[k];
+process.env.FISH_API_KEY = 'sahte-fish-anahtari';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ytconsole-test-'));
+process.env.DATA_DIR = path.join(tmp, 'pg');
+const app = require('../server');
+const fish = require('../fish');
+
+// Fish Audio'ya giden istekleri yakalar; forumun kendi adreslerine giden istekler gerçek fetch'e gider.
+const realFetch = global.fetch;
+const calls = [];
+let reply = () => new Response('{}', { status: 200 });
+global.fetch = async (url, opts = {}) => {
+  if (String(url).startsWith('https://api.fish.audio')) {
+    calls.push({ url: String(url), opts });
+    return reply(String(url), opts);
+  }
+  return realFetch(url, opts);
+};
+const MP3 = Buffer.from([0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 1, 2, 3]);
+const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVEfmt '), Buffer.alloc(40)]);
+
+let server, base, admin, member;
+const req = (url, cookie, opts = {}) => fetch(base + url, { redirect: 'manual', ...opts, headers: { Cookie: cookie || '', ...(opts.headers || {}) } });
+const postJson = (url, cookie, body) => req(url, cookie, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function register(username) {
+  const res = await fetch(base + '/kayit', {
+    method: 'POST', redirect: 'manual', body: new URLSearchParams({ username, password: 'dogru-sifre', password2: 'dogru-sifre' }),
+  });
+  return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+}
+
+before(async () => {
+  await new Promise((ok) => { server = app.listen(0, '127.0.0.1', ok); });
+  base = `http://127.0.0.1:${server.address().port}`;
+  admin = await register('yonetici'); // ilk üye yönetici olur
+  member = await register('siradan');
+});
+after(() => {
+  global.fetch = realFetch;
+  server.closeAllConnections();
+  server.close();
+  process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* yoksay */ } });
+});
+
+test('ses: ziyaretçi ve üye sayfayı, API\'yi ve menü bağlantısını görmez', async () => {
+  for (const cookie of ['', member]) {
+    assert.equal((await req('/ses-studyo', cookie)).status, 404);
+    assert.equal((await req('/api/ses/sesler', cookie)).status, 404);
+    assert.equal((await postJson('/api/ses/seslendir', cookie, { text: 'merhaba' })).status, 404);
+    assert.doesNotMatch(await (await req('/', cookie)).text(), /href="\/ses-studyo"/);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('ses: yönetici sayfayı, menüyü ve dosyaları görür', async () => {
+  const res = await req('/ses-studyo', admin);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('cache-control') || '', /no-store/);
+  const html = await res.text();
+  assert.match(html, /href="\/ses-studyo"/);
+  assert.match(html, /data-on="1"/);
+  assert.match(html, /<option value="s3-pro-free" selected>/);
+  for (const f of ['/static/ses.css', '/static/ses.js']) assert.equal((await req(f)).status, 200);
+});
+
+test('ses: seslendirme anahtarı, modeli ve sesi doğru gönderir', async () => {
+  calls.length = 0;
+  reply = () => new Response(MP3, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+  const res = await postJson('/api/ses/seslendir', admin, { text: 'Merhaba dünya.', voiceId: 'abcdef0123456789abcdef0123456789', model: 's3-pro', speed: 5 });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'audio/mpeg');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), MP3);
+  const c = calls[0];
+  assert.equal(c.url, 'https://api.fish.audio/v1/tts');
+  assert.equal(c.opts.headers.Authorization, 'Bearer sahte-fish-anahtari');
+  assert.equal(c.opts.headers.model, 's3-pro');
+  const body = JSON.parse(c.opts.body);
+  assert.equal(body.text, 'Merhaba dünya.');
+  assert.equal(body.reference_id, 'abcdef0123456789abcdef0123456789');
+  assert.equal(body.prosody.speed, 2);   // en fazla 2
+  assert.equal(body.format, 'mp3');
+
+  // Bilinmeyen model ücretsiz modele düşer, ses seçilmezse reference_id gönderilmez
+  await postJson('/api/ses/seslendir', admin, { text: 'Selam', model: 'pahali-model' });
+  assert.equal(calls[1].opts.headers.model, 's3-pro-free');
+  assert.equal(JSON.parse(calls[1].opts.body).reference_id, undefined);
+});
+
+test('ses: hatalı girişler Fish Audio\'ya gitmeden reddedilir', async () => {
+  calls.length = 0;
+  assert.equal((await postJson('/api/ses/seslendir', admin, { text: '   ' })).status, 400);
+  assert.equal((await postJson('/api/ses/seslendir', admin, { text: 'ş'.repeat(1001) })).status, 400);   // 2002 bayt
+  assert.equal((await postJson('/api/ses/seslendir', admin, { text: 'a', voiceId: '../model' })).status, 400);
+  assert.equal((await req('/api/ses/klonla?ad=Ben', admin, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: WAV })).status, 400); // izin yok
+  assert.equal((await req('/api/ses/klonla?ad=Ben&izin=1', admin, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.from('bozuk-veri') })).status, 400);
+  assert.equal((await postJson('/api/ses/tasarla', admin, { instruction: 'a' })).status, 400);
+  assert.equal((await req('/api/ses/sil/..%2Fx', admin, { method: 'POST' })).status, 400);
+  assert.equal(calls.length, 0);
+});
+
+test('ses: Fish Audio hataları anlaşılır Türkçe mesaja çevrilir', async () => {
+  reply = () => new Response(JSON.stringify({ status: 402, message: 'No credit' }), { status: 402, headers: { 'Content-Type': 'application/json' } });
+  let res = await postJson('/api/ses/seslendir', admin, { text: 'Merhaba', model: 's3-pro' });
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error, /kredisi yetersiz/);
+  reply = () => new Response('{}', { status: 401 });
+  res = await req('/api/ses/sesler', admin);
+  assert.match((await res.json()).error, /anahtarı geçersiz/);
+});
+
+test('ses: klonlama sesi özel model olarak yükler', async () => {
+  calls.length = 0;
+  reply = () => new Response(JSON.stringify({ _id: 'abcdef0123456789abcdef0123456789', title: 'Benim sesim', state: 'trained' }), { status: 201 });
+  const res = await req(`/api/ses/klonla?ad=${encodeURIComponent('Benim sesim')}&izin=1&metin=${encodeURIComponent('Merhaba ben')}`, admin, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: WAV });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).voice, { id: 'abcdef0123456789abcdef0123456789', title: 'Benim sesim', state: 'trained' });
+  const c = calls[0];
+  assert.equal(c.url, 'https://api.fish.audio/model');
+  assert.ok(c.opts.body instanceof FormData);
+  assert.equal(c.opts.body.get('visibility'), 'private');
+  assert.equal(c.opts.body.get('train_mode'), 'fast');
+  assert.equal(c.opts.body.get('title'), 'Benim sesim');
+  assert.equal(c.opts.body.get('texts'), 'Merhaba ben');
+  const file = c.opts.body.get('voices');
+  assert.equal(file.type, 'audio/wav');
+  assert.equal(file.size, WAV.length);
+});
+
+test('ses: tasarım adaylarını ve ses listesini döndürür, silme çalışır', async () => {
+  calls.length = 0;
+  reply = (url) => {
+    if (url.endsWith('/v1/voice-design')) return new Response(JSON.stringify({ candidates: [{ id: 'c1', index: 0, audio_base64: WAV.toString('base64'), sample_rate: 44100, duration_ms: 3000, text: 'Selam' }] }));
+    if (url.includes('/model?')) return new Response(JSON.stringify({ total: 2, items: [{ _id: 'abcdef0123456789abcdef0123456789', type: 'tts', title: 'Anlatıcı', state: 'trained' }, { _id: 'x', type: 'tts', title: 'Bozuk' }] }));
+    return new Response('{}');
+  };
+  let res = await postJson('/api/ses/tasarla', admin, { instruction: 'Derin erkek sesi', previewText: 'Selam' });
+  const cand = (await res.json()).candidates[0];
+  assert.equal(cand.mime, 'audio/wav');
+  assert.equal(cand.data, WAV.toString('base64'));
+  assert.equal(calls[0].opts.headers.model, 'voice-design-1');
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { instruction: 'Derin erkek sesi', language: 'tr', n: 2, reference_text: 'Selam' });
+
+  res = await req('/api/ses/sesler', admin);
+  const { voices } = await res.json();
+  assert.deepEqual(voices.map((v) => v.title), ['Anlatıcı']);   // geçersiz kimlikli kayıt atlanır
+
+  res = await req('/api/ses/sil/abcdef0123456789abcdef0123456789', admin, { method: 'POST' });
+  assert.equal(res.status, 200);
+  assert.equal(calls.at(-1).opts.method, 'DELETE');
+  assert.equal(calls.at(-1).url, 'https://api.fish.audio/model/abcdef0123456789abcdef0123456789');
+});
+
+test('ses: başka siteden gelen istek reddedilir', async () => {
+  const res = await req('/api/ses/seslendir', admin, { method: 'POST', headers: { Origin: 'https://kotu.example', 'Content-Type': 'application/json' }, body: '{"text":"a"}' });
+  assert.equal(res.status, 403);
+});
+
+test('ses: anahtar yoksa sayfa kurulum uyarısı gösterir, ofiste kurulum bekler', async () => {
+  delete process.env.FISH_API_KEY;
+  try {
+    const html = await (await req('/ses-studyo', admin)).text();
+    assert.match(html, /FISH_API_KEY/);
+    assert.match(html, /data-on=""/);
+    const res = await postJson('/api/ses/seslendir', admin, { text: 'Merhaba' });
+    assert.equal(res.status, 503);
+    const snap = await (await req('/api/ofis', admin)).json();
+    assert.ok(JSON.stringify(snap).includes('sevda'));
+  } finally { process.env.FISH_API_KEY = 'sahte-fish-anahtari'; }
+  assert.equal(fish.audioMime(MP3), 'audio/mpeg');
+});

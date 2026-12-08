@@ -1,0 +1,120 @@
+<%- include('partials/header') %>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Ses Stüdyosu</span></nav>
+
+<section class="card form-card wide ses" data-ses data-on="<%= fishOn ? '1' : '' %>" data-max="<%= maxBytes %>">
+  <h1>Ses Stüdyosu</h1>
+  <p class="muted">Fish Audio ile metni seslendir, kendi sesini klonla ya da tarif ederek yeni bir ses tasarla.</p>
+
+  <% if (!fishOn) { %>
+  <div class="alert wait ses-setup" role="status">
+    Ses stüdyosu henüz kurulmadı. fish.audio'da <b>API Keys</b> bölümünden bir anahtar oluştur, Vercel'de
+    <b>FISH_API_KEY</b> ortam değişkeni olarak ekle ve yeniden yayınla.
+  </div>
+  <% } %>
+
+  <div class="ses-tabs" role="tablist" aria-label="Ses stüdyosu bölümleri">
+    <button type="button" role="tab" id="ses-t-tts" aria-controls="ses-p-tts" aria-selected="true" data-ses-tab="tts">Seslendir</button>
+    <button type="button" role="tab" id="ses-t-clone" aria-controls="ses-p-clone" aria-selected="false" tabindex="-1" data-ses-tab="clone">Ses klonla</button>
+    <button type="button" role="tab" id="ses-t-design" aria-controls="ses-p-design" aria-selected="false" tabindex="-1" data-ses-tab="design">Ses tasarla</button>
+    <button type="button" role="tab" id="ses-t-list" aria-controls="ses-p-list" aria-selected="false" tabindex="-1" data-ses-tab="list">Seslerim</button>
+  </div>
+
+  <!-- Seslendir -->
+  <div class="ses-panel" role="tabpanel" id="ses-p-tts" aria-labelledby="ses-t-tts" data-ses-panel="tts">
+    <div class="ses-grid">
+      <label>Ses
+        <select data-ses-voice autocomplete="off"><option value="">Varsayılan ses</option></select>
+      </label>
+      <label>Model
+        <select data-ses-model autocomplete="off">
+          <% for (const [id, name] of Object.entries(models)) { %><option value="<%= id %>"<%= id === defModel ? ' selected' : '' %>><%= name %></option><% } %>
+        </select>
+      </label>
+    </div>
+    <label class="ses-field">Hız <span class="muted" data-ses-speed-val>1,0×</span>
+      <input type="range" min="0.5" max="2" step="0.1" value="1" data-ses-speed>
+    </label>
+    <label class="ses-field">Metin
+      <textarea rows="8" maxlength="20000" placeholder="Seslendirilecek metni buraya yaz ya da yapıştır." data-ses-text></textarea>
+    </label>
+    <p class="hint ses-count" data-ses-count>0 karakter</p>
+    <div class="ses-bar">
+      <button class="btn" type="button" data-ses-speak>Seslendir</button>
+      <span class="ses-status" role="status" data-ses-tts-status></span>
+    </div>
+    <div class="alert" role="alert" data-ses-tts-error hidden></div>
+    <div class="ses-out" data-ses-tts-out hidden>
+      <audio controls preload="none" data-ses-tts-audio></audio>
+      <a class="btn ghost sm" download="seslendirme.mp3" data-ses-tts-dl>MP3 indir</a>
+    </div>
+  </div>
+
+  <!-- Ses klonla -->
+  <div class="ses-panel" role="tabpanel" id="ses-p-clone" aria-labelledby="ses-t-clone" data-ses-panel="clone" hidden>
+    <p class="muted small">Tek kişinin konuştuğu, arka plan sesi olmayan 10–60 saniyelik net bir kayıt en iyi sonucu verir. Kayıt sesin ilk 60 saniyesiyle sınırlanır.</p>
+    <label class="ses-field">Sesin adı
+      <input type="text" maxlength="60" placeholder="Örn. Benim sesim" data-ses-clone-name>
+    </label>
+    <div class="ses-grid">
+      <label>Ses dosyası yükle
+        <input type="file" accept="audio/*,video/webm" data-ses-clone-file>
+      </label>
+      <div class="ses-rec">
+        <span class="ses-rec-label">ya da mikrofonla kaydet</span>
+        <button class="btn ghost" type="button" data-ses-rec>● Kaydı başlat</button>
+        <span class="muted" data-ses-rec-time></span>
+      </div>
+    </div>
+    <audio controls preload="none" class="ses-preview" data-ses-clone-preview hidden></audio>
+    <label class="ses-field">Kayıtta söylenenler (isteğe bağlı)
+      <textarea rows="3" maxlength="1000" placeholder="Boş bırakırsan Fish Audio kaydı kendisi yazıya döker." data-ses-clone-text></textarea>
+    </label>
+    <label class="ses-check">
+      <input type="checkbox" data-ses-clone-consent>
+      <span>Bu ses benim ya da sahibinden kullanma izni aldım.</span>
+    </label>
+    <div class="ses-bar">
+      <button class="btn" type="button" data-ses-clone-go>Sesi oluştur</button>
+      <span class="ses-status" role="status" data-ses-clone-status></span>
+    </div>
+    <div class="alert" role="alert" data-ses-clone-error hidden></div>
+  </div>
+
+  <!-- Ses tasarla -->
+  <div class="ses-panel" role="tabpanel" id="ses-p-design" aria-labelledby="ses-t-design" data-ses-panel="design" hidden>
+    <p class="muted small">Fish Audio'da ses tasarımı için ücretli plan gerekiyor; ücretsiz planda hata verebilir.</p>
+    <label class="ses-field">Sesi tarif et
+      <textarea rows="3" maxlength="2000" placeholder="Örn. 30'larında, sıcak ve samimi bir kadın sesi; belgesel anlatıcısı gibi sakin ve net." data-ses-design-prompt></textarea>
+    </label>
+    <div class="ses-chips" data-ses-chips>
+      <button type="button" class="ses-chip">Derin ve güven veren erkek belgesel anlatıcısı</button>
+      <button type="button" class="ses-chip">Enerjik, genç kadın YouTube sunucusu</button>
+      <button type="button" class="ses-chip">Sakin, yavaş konuşan yaşlı bir hikâye anlatıcısı</button>
+      <button type="button" class="ses-chip">Heyecanlı spor spikeri</button>
+    </div>
+    <label class="ses-field">Örnek cümle (isteğe bağlı)
+      <input type="text" maxlength="150" placeholder="Merhaba, kanala hoş geldiniz!" data-ses-design-sample>
+    </label>
+    <div class="ses-bar">
+      <button class="btn" type="button" data-ses-design-go>Ses üret</button>
+      <span class="ses-status" role="status" data-ses-design-status></span>
+    </div>
+    <div class="alert" role="alert" data-ses-design-error hidden></div>
+    <div class="ses-cands" data-ses-cands></div>
+  </div>
+
+  <!-- Seslerim -->
+  <div class="ses-panel" role="tabpanel" id="ses-p-list" aria-labelledby="ses-t-list" data-ses-panel="list" hidden>
+    <div class="ses-bar">
+      <button class="btn ghost sm" type="button" data-ses-refresh>Yenile</button>
+      <span class="ses-status" role="status" data-ses-list-status></span>
+    </div>
+    <div class="alert" role="alert" data-ses-list-error hidden></div>
+    <ul class="ses-list" data-ses-list></ul>
+  </div>
+
+  <p class="muted small ses-foot">Metinler ve ses kayıtları Fish Audio'ya gönderilir. Yalnızca kendi sesini ya da kullanma iznin olan sesleri klonla. Ücretli model API kredisinden düşer: Türkçe metinde yaklaşık 1.000 karakter 1,7 sent tutar.</p>
+</section>
+<link rel="stylesheet" href="/static/ses.css?v=1">
+<script src="/static/ses.js?v=1" defer></script>
+<%- include('partials/footer') %>

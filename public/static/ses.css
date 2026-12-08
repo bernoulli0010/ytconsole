@@ -1,0 +1,44 @@
+/* Ses stüdyosu */
+.ses-setup { margin: 16px 0 0; }
+.ses-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 18px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
+.ses-tabs button { flex: 1 1 auto; height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+.ses-tabs button:hover { color: var(--text); }
+.ses-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.ses-tabs button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.ses-panel[hidden] { display: none; }
+.ses-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.ses-grid label, .ses-field { display: flex; flex-direction: column; gap: 7px; font-weight: 700; font-size: 14px; }
+.ses-field { margin-bottom: 16px; }
+.ses-field input[type="range"] { padding: 0; border: 0; accent-color: var(--accent-h); }
+.ses-count { margin: -8px 0 14px; }
+.ses-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.ses-bar .btn:disabled, .ses-panel .btn:disabled { opacity: .5; cursor: not-allowed; }
+.ses-status { color: var(--muted); font-weight: 600; font-size: 14px; }
+.ses-out { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+.ses-out[hidden] { display: none; }
+.ses-out audio, .ses-preview, .ses-cand audio { flex: 1 1 280px; width: 100%; min-width: 0; }
+.ses-preview { display: block; margin: 0 0 16px; }
+.ses-preview[hidden] { display: none; }
+.ses-rec { display: flex; flex-direction: column; gap: 7px; }
+.ses-rec-label { font-weight: 700; font-size: 14px; }
+.ses-rec .btn { align-self: flex-start; }
+.ses-rec .btn.rec-on { border-color: var(--danger); color: var(--danger); }
+.ses-check { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 18px; font-weight: 600; font-size: 14px; cursor: pointer; }
+.ses-check input { width: 18px; height: 18px; margin: 1px 0 0; padding: 0; flex-shrink: 0; accent-color: var(--accent-h); }
+.ses-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 16px; }
+.ses-chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.ses-chip:hover { color: var(--text); border-color: var(--accent); }
+.ses-chip:disabled { opacity: .5; cursor: not-allowed; }
+.ses-cands { display: grid; gap: 12px; margin-top: 16px; }
+.ses-cand { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
+.ses-cand-row { display: flex; gap: 10px; }
+.ses-cand-row input { flex: 1; min-width: 0; }
+.ses-list { list-style: none; display: grid; gap: 8px; margin: 16px 0 0; padding: 0; }
+.ses-list li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.ses-list li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.ses .alert { margin: 14px 0 0; }
+.ses-foot { margin: 24px 0 0; }
+@media (max-width: 640px) {
+  .ses-grid { grid-template-columns: 1fr; }
+  .ses-cand-row { flex-direction: column; }
+}

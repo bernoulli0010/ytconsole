@@ -11,6 +11,7 @@ const thumb = require('./thumb');
 const postgen = require('./postgen');
 const stil = require('./stil');
 const ofis = require('./ofis');
+const fish = require('./fish');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -717,7 +718,7 @@ app.post('/api/stil/cevap', thumbApi, express.json({ limit: '200kb' }), (req, re
 async function ofisData() {
   const [st, pending, sessions, online] = await Promise.all([one(q.stats), one(q.countPending), one(q.countSessions, [Date.now()]), onlineStats()]);
   const stats = { users: st.users, threads: st.threads, posts: st.posts, pending: pending.c, sessions: sessions.c, online: online.total };
-  const flags = { google: google.enabled(), mail: mail.enabled(), youtube: thumb.youtubeOn() };
+  const flags = { google: google.enabled(), mail: mail.enabled(), youtube: thumb.youtubeOn(), fish: fish.enabled() };
   return { stats, flags };
 }
 app.get('/ofis', requireAdmin, async (req, res) => {
@@ -825,6 +826,60 @@ app.post('/api/gonderi/cevap', adminApi, pgJson, (req, res) => {
   const b = req.body || {};
   const type = Object.prototype.hasOwnProperty.call(postgen.TYPES, b.type) ? b.type : 'metin';
   try { res.json({ posts: postgen.parseReply(str(b.text).slice(0, 40000), type), type }); } catch (err) { pgFail(res, err); }
+});
+
+// ---------- Ses stüdyosu: Fish Audio (yalnızca yönetici) ----------
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+app.get('/ses-studyo', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'ses', { title: 'Ses Stüdyosu', fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES }, null);
+});
+const sesFail = (res, err) => {
+  if (err instanceof fish.FishError) {
+    console.error('fish:', err.status, err.message);
+    const st = err.status === 400 || err.status === 413 ? err.status : err.status === 503 ? 503 : err.status === 429 ? 429 : 502;
+    return res.status(st).json({ error: err.message });
+  }
+  console.error('fish:', err && err.message);
+  return res.status(502).json({ error: 'Ses stüdyosunda beklenmeyen bir hata oldu.' });
+};
+const sesJson = express.json({ limit: '20kb' });
+
+app.get('/api/ses/sesler', adminApi, async (req, res) => {
+  if (tooMany('sesl' + req.user.id, 60, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla istek. Biraz bekle.' });
+  try { res.json({ voices: await fish.voices() }); } catch (err) { sesFail(res, err); }
+});
+
+app.post('/api/ses/seslendir', adminApi, sesJson, async (req, res) => {
+  if (tooMany('sest' + req.user.id, 150, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla seslendirme yaptın. Biraz bekle.' });
+  const b = req.body || {};
+  try {
+    const audio = await fish.tts({ text: str(b.text), voiceId: str(b.voiceId), model: str(b.model), speed: b.speed });
+    res.type('audio/mpeg').send(audio);
+  } catch (err) { sesFail(res, err); }
+});
+
+// Ses kaydı gövdede ham olarak gelir; ad, izin ve tür adres satırında.
+app.post('/api/ses/klonla', adminApi, express.raw({ type: () => true, limit: fish.MAX_AUDIO_BYTES }), async (req, res) => {
+  const kind = req.query.tur === 'tasarim' ? 'tasarim' : 'klon';
+  if (kind === 'klon' && req.query.izin !== '1') return res.status(400).json({ error: 'Önce bu sesi kullanma iznin olduğunu onayla.' });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Ses kaydı gelmedi.' });
+  if (tooMany('sesk' + req.user.id, 15, HOUR)) return res.status(429).json({ error: 'Bir saatte çok fazla ses oluşturdun. Biraz bekle.' });
+  try {
+    const voice = await fish.createVoice({ title: str(req.query.ad), audio: req.body, text: str(req.query.metin), kind });
+    res.json({ voice });
+  } catch (err) { sesFail(res, err); }
+});
+
+app.post('/api/ses/tasarla', adminApi, sesJson, async (req, res) => {
+  if (tooMany('sesd' + req.user.id, 20, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla tasarım denedin. Biraz bekle.' });
+  const b = req.body || {};
+  try { res.json({ candidates: await fish.design({ instruction: str(b.instruction), previewText: str(b.previewText) }) }); } catch (err) { sesFail(res, err); }
+});
+
+app.post('/api/ses/sil/:id', adminApi, async (req, res) => {
+  if (tooMany('sess' + req.user.id, 30, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla istek. Biraz bekle.' });
+  try { await fish.deleteVoice(req.params.id); res.json({ ok: true }); } catch (err) { sesFail(res, err); }
 });
 
 // ---------- Çevrimiçi / üyeler / arama ----------

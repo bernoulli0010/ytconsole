@@ -118,6 +118,11 @@ const AGENTS = [
     does: ['Konuşmayı yazıya döker', 'Yerel modelle İngilizceden Türkçeye çevirir', 'Çeviriyi seslendirir'],
     talks: ['deniz'], link: '/dublaj', statLabel: '',
     lines: ['Dinliyorum…', 'Çeviri: tamam.', 'Seslendiriyorum.'] },
+  { id: 'sevda', name: 'Sevda', title: 'Seslendirme Sanatçısı', room: 'studyo', routes: ['/ses-studyo', '/api/ses'], skin: '#eebd94', shirt: '#a66be8', hair: '#3b2214',
+    job: 'Fish Audio ile metni seslendirir, ses klonlar ve tariften yeni ses tasarlar.',
+    does: ['Uzun metni parçalara bölüp seslendirir', 'İzinli kayıttan ses klonlar', 'Yazılı tariften aday sesler üretir'],
+    talks: ['melis', 'defne'], link: '/ses-studyo', needs: 'fish', statLabel: '',
+    lines: ['Mikrofon hazır.', 'Bir tekrar alalım.', 'Ses kaydedildi.'] },
 
   // Bodrum
   { id: 'veli', name: 'Veli', title: 'Veritabanı Bekçisi', room: 'bodrum', routes: ['/healthz'], skin: '#d4996b', shirt: '#c99a3c', hair: '#444',
