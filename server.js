@@ -905,11 +905,18 @@ app.post('/api/ses/sil/:id', adminApi, async (req, res) => {
 const kq = {
   channels: `SELECT c.*, (SELECT COALESCE(json_object_agg(stage, n), '{}')::text FROM
       (SELECT stage, COUNT(*)::int AS n FROM forum.yt_tasks WHERE channel_id = c.id GROUP BY stage) z) AS counts
-    FROM forum.yt_channels c ORDER BY c.sort, c.id`,
+    FROM forum.yt_channels c WHERE c.hub_id = $1 ORDER BY c.sort, c.id`,
+  hubs: `SELECT h.*, (SELECT COUNT(*)::int FROM forum.yt_channels c WHERE c.hub_id = h.id) AS n FROM forum.yt_hubs h ORDER BY h.sort, h.id`,
+  hub: 'SELECT * FROM forum.yt_hubs WHERE id = $1',
+  insHub: `INSERT INTO forum.yt_hubs(name, sort, created_at) VALUES($1, (SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_hubs), $2) RETURNING id`,
+  updHub: 'UPDATE forum.yt_hubs SET name = $1, pos_x = $2, pos_y = $3 WHERE id = $4',
+  delHub: 'DELETE FROM forum.yt_hubs WHERE id = $1',
+  moveHubChannels: 'UPDATE forum.yt_channels SET hub_id = $1, pos_x = NULL, pos_y = NULL WHERE hub_id = $2',
+  firstHub: 'SELECT id FROM forum.yt_hubs ORDER BY sort, id LIMIT 1',
   channel: 'SELECT * FROM forum.yt_channels WHERE id = $1',
   channelByYt: 'SELECT id FROM forum.yt_channels WHERE yt_id = $1',
-  insChannel: `INSERT INTO forum.yt_channels(yt_id, title, thumb, subscribers, sort, created_by, created_at)
-    VALUES($1,$2,$3,$4,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_channels),$5,$6) RETURNING id`,
+  insChannel: `INSERT INTO forum.yt_channels(yt_id, title, thumb, subscribers, sort, created_by, created_at, hub_id)
+    VALUES($1,$2,$3,$4,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_channels),$5,$6,$7) RETURNING id`,
   delChannel: 'DELETE FROM forum.yt_channels WHERE id = $1 RETURNING id',
   renameChannel: 'UPDATE forum.yt_channels SET title = $1 WHERE id = $2 RETURNING id',
   moveChannel: 'UPDATE forum.yt_channels SET pos_x = $1, pos_y = $2 WHERE id = $3 RETURNING id',
@@ -949,8 +956,12 @@ async function loadTask(req, res, raw = req.params.tid) {
 
 app.get('/kanallar', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  const channels = (await all(kq.channels)).map(channelView);
-  await page(req, res, 'kanallar', { title: 'Kanallarım', channels, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
+  const hubs = (await all(kq.hubs)).map((h) => ({ id: h.id, name: h.name, x: h.pos_x, y: h.pos_y, n: h.n }));
+  const want = toInt(req.query.merkez);
+  const hub = hubs.find((h) => h.id === want) || hubs[0];
+  if (!hub) return notFound(req, res);
+  const channels = (await all(kq.channels, [hub.id])).map(channelView);
+  await page(req, res, 'kanallar', { title: 'Kanallarım', channels, hub, hubs, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
 });
 app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   const id = toInt(req.params.id);
@@ -987,7 +998,8 @@ app.post('/api/kanal/ekle', adminApi, kJson, async (req, res) => {
     if (thumbUrl && !/^https:\/\/[a-z0-9.-]*(ggpht|googleusercontent|ytimg)\.com\//.test(thumbUrl)) thumbUrl = '';
   }
   if (!title) return res.status(400).json({ error: 'Kanalın adını yaz.' });
-  const r = await one(kq.insChannel, [ytId, title, thumbUrl, subs, req.user.id, Date.now()]);
+  const hub = (toInt(b.hubId) && await one(kq.hub, [toInt(b.hubId)])) || await one(kq.firstHub);
+  const r = await one(kq.insChannel, [ytId, title, thumbUrl, subs, req.user.id, Date.now(), hub ? hub.id : null]);
   res.json({ id: r.id });
 });
 app.post('/api/kanal/:id/ad', adminApi, kJson, async (req, res) => {
@@ -996,6 +1008,37 @@ app.post('/api/kanal/:id/ad', adminApi, kJson, async (req, res) => {
   const r = await one(kq.renameChannel, [title, toInt(req.params.id)]);
   if (!r) return res.status(404).json({ error: 'Kanal bulunamadı.' });
   res.json({ ok: true, title });
+});
+const hubName = (v) => str(v).replace(/\s+/g, ' ').trim().slice(0, 40);
+const hubPos = (v) => (v === null || v === undefined ? null : Math.max(-5000, Math.min(5000, Math.round(Number(v)) || 0)));
+app.post('/api/kanal/merkez', adminApi, kJson, async (req, res) => {
+  const name = hubName(req.body && req.body.name);
+  if (!name) return res.status(400).json({ error: 'Merkezin adını yaz.' });
+  if (tooMany('knm' + req.user.id, 30, HOUR)) return res.status(429).json({ error: 'Çok fazla merkez açtın. Biraz bekle.' });
+  const r = await one(kq.insHub, [name, Date.now()]);
+  res.json({ id: r.id });
+});
+app.post('/api/kanal/merkez/:id', adminApi, kJson, async (req, res) => {
+  const b = req.body || {};
+  const h = await one(kq.hub, [toInt(req.params.id)]);
+  if (!h) return res.status(404).json({ error: 'Merkez bulunamadı. Sayfayı yenile.' });
+  let { name } = h; let x = h.pos_x; let y = h.pos_y;
+  if ('name' in b) { name = hubName(b.name); if (!name) return res.status(400).json({ error: 'Merkezin adını yaz.' }); }
+  if ('x' in b || 'y' in b) { x = hubPos(b.x); y = hubPos(b.y); }
+  await all(kq.updHub, [name, x, y, h.id]);
+  res.json({ ok: true, name });
+});
+app.post('/api/kanal/merkez/:id/sil', adminApi, async (req, res) => {
+  const id = toInt(req.params.id);
+  if (!id || !await one(kq.hub, [id])) return res.status(404).json({ error: 'Merkez bulunamadı. Sayfayı yenile.' });
+  const hubs = await all(kq.hubs);
+  const to = hubs.find((h) => h.id !== id);
+  if (!to) return res.status(400).json({ error: 'Son merkez silinemez.' });
+  await db.tx(async (c) => {
+    await c.query(kq.moveHubChannels, [to.id, id]);
+    await c.query(kq.delHub, [id]);
+  });
+  res.json({ ok: true, to: to.id });
 });
 app.post('/api/kanal/:id/konum', adminApi, kJson, async (req, res) => {
   const b = req.body || {};

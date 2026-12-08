@@ -1,23 +1,40 @@
 <%- include('partials/header') %>
 <nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Kanallarım</span></nav>
 
-<section class="kn-home" data-kn-home data-yt="<%= ytOn ? '1' : '' %>">
+<section class="kn-home" data-kn-home data-hub="<%= hub.id %>" data-yt="<%= ytOn ? '1' : '' %>">
   <div class="kn-head">
     <div>
       <h1>Kanallarım</h1>
       <p class="muted">Her kanal bir düğüm. Düğüme tıkla, o kanalın video panosu açılsın. Düğümü tutup sürükleyerek istediğin yere taşıyabilirsin; ip de peşinden gelir.</p>
     </div>
     <div class="kn-head-btns">
-      <% if (channels.length) { %><button class="btn ghost" type="button" data-kn-reset title="Sürüklenen düğümleri ilk yerlerine döndür">Yerleşimi sıfırla</button><% } %>
+      <button class="btn ghost" type="button" data-kn-reset title="Sürüklenen düğümleri ilk yerlerine döndür">Yerleşimi sıfırla</button>
       <button class="btn" type="button" data-kn-add-open>+ Kanal ekle</button>
     </div>
   </div>
 
+  <nav class="kn-mtabs" aria-label="Merkezler">
+    <% hubs.forEach(function (m) { %>
+    <a class="kn-mtab<%= m.id === hub.id ? ' on' : '' %>" href="/kanallar?merkez=<%= m.id %>"<% if (m.id === hub.id) { %> aria-current="page"<% } %>>
+      <span class="kn-mtab-dot" aria-hidden="true"></span><span data-kn-tab-name><%= m.name %></span><small><%= m.n %></small>
+    </a>
+    <% }) %>
+    <button class="kn-mtab kn-mtab-add" type="button" data-kn-hub-new title="Yeni merkez düğüm ve sekme aç">+ Yeni merkez</button>
+  </nav>
+
   <div class="kn-graph">
-    <div class="kn-hub">
+    <div class="kn-hub"<% if (hub.x !== null && hub.x !== undefined) { %> data-x="<%= hub.x %>" data-y="<%= hub.y %>" style="translate: <%= hub.x %>px <%= hub.y %>px"<% } %>>
       <span class="kn-hub-dot" aria-hidden="true"></span>
-      <b>ytconsole</b>
+      <b data-kn-hub-name spellcheck="false"><%= hub.name %></b>
       <small><%= channels.length %> kanal</small>
+      <button class="kn-hub-edit" type="button" aria-label="Merkezin adını değiştir" title="Adını değiştir" data-kn-hub-edit>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <% if (hubs.length > 1) { %>
+      <button class="kn-hub-edit del" type="button" aria-label="Bu merkezi sil" title="Merkezi sil (kanalları başka merkeze geçer)" data-kn-hub-del>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <% } %>
     </div>
     <% if (!channels.length) { %>
     <div class="kn-empty card">
@@ -76,6 +93,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=6">
-<script src="/static/kanal.js?v=5" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=10">
+<script src="/static/kanal.js?v=9" defer></script>
 <%- include('partials/footer') %>

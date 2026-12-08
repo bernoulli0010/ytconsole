@@ -44,7 +44,7 @@
 
     async function add(body) {
       show(err, '');
-      try { const j = await post('/api/kanal/ekle', body); location.href = '/kanallar/' + j.id; } catch (e) { show(err, e.message); }
+      try { const j = await post('/api/kanal/ekle', { ...body, hubId: +home.dataset.hub }); location.href = '/kanallar/' + j.id; } catch (e) { show(err, e.message); }
     }
     dlg.querySelector('[data-kn-add-go]').addEventListener('click', () => {
       if (!name.value.trim()) { show(err, 'Kanalın adını yaz ya da aramadan seç.'); name.focus(); return; }
@@ -106,9 +106,10 @@
     let drag = null; let justDragged = false;
     graph.addEventListener('click', (e) => { if (justDragged) { e.preventDefault(); e.stopPropagation(); } }, true);
     graph.addEventListener('pointerdown', (e) => {
-      const n = e.target.closest('.kn-node');
-      if (!n || e.button !== 0 || e.target.closest('[data-kn-del]')) return;
-      drag = { n, sx: e.clientX, sy: e.clientY, x: +n.dataset.x || 0, y: +n.dataset.y || 0, moved: false, id: e.pointerId };
+      const n = e.target.closest('.kn-node, .kn-hub');
+      if (!n || e.button !== 0 || e.target.closest('button, [contenteditable="true"]')) return;
+      const x = +n.dataset.x || 0; const y = +n.dataset.y || 0; const r = n.getBoundingClientRect();
+      drag = { n, sx: e.clientX, sy: e.clientY, x, y, moved: false, id: e.pointerId, fl: r.left - x, fr: r.right - x, ft: r.top - y };
     });
     graph.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
@@ -118,7 +119,11 @@
         drag.moved = true; drag.n.classList.add('moving'); drag.n.setPointerCapture(e.pointerId);
       }
       e.preventDefault();
-      drag.n.dataset.x = Math.round(drag.x + dx); drag.n.dataset.y = Math.round(drag.y + dy);
+      // Düğüm kutunun dışına çıkamaz (aşağı çekilirse kutu uzar)
+      const g = graph.getBoundingClientRect(); const pad = 10;
+      const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+      drag.n.dataset.x = Math.round(clamp(drag.x + dx, g.left + pad - drag.fl, g.right - pad - drag.fr));
+      drag.n.dataset.y = Math.round(Math.max(drag.y + dy, g.top + pad - drag.ft));
       drag.n.style.translate = `${drag.n.dataset.x}px ${drag.n.dataset.y}px`;
       wires();
     });
@@ -129,17 +134,52 @@
       d.n.classList.remove('moving');
       // Bırakıştan hemen sonra gelen tıklama bağlantıyı açmasın
       justDragged = true; setTimeout(() => { justDragged = false; }, 0);
-      try { await post(`/api/kanal/${d.n.dataset.knNode}/konum`, { x: +d.n.dataset.x, y: +d.n.dataset.y }); } catch (er) { alert(er.message); }
+      const url = d.n.classList.contains('kn-hub') ? HUB_URL : `/api/kanal/${d.n.dataset.knNode}/konum`;
+      try { await post(url, { x: +d.n.dataset.x, y: +d.n.dataset.y }); } catch (er) { alert(er.message); }
     };
     graph.addEventListener('pointerup', drop);
     graph.addEventListener('pointercancel', drop);
 
     home.querySelector('[data-kn-reset]')?.addEventListener('click', async () => {
-      const moved = [...graph.querySelectorAll('.kn-node[data-x]')];
+      const moved = [...graph.querySelectorAll('.kn-node[data-x], .kn-hub[data-x]')];
       if (!moved.length) return;
       for (const n of moved) { delete n.dataset.x; delete n.dataset.y; n.style.translate = ''; }
       graph.style.minHeight = ''; wires();
-      try { await Promise.all(moved.map((n) => post(`/api/kanal/${n.dataset.knNode}/konum`, { x: null, y: null }))); } catch (er) { alert(er.message); }
+      try {
+        await Promise.all(moved.map((n) => post(n.classList.contains('kn-hub') ? HUB_URL : `/api/kanal/${n.dataset.knNode}/konum`, { x: null, y: null })));
+      } catch (er) { alert(er.message); }
+    });
+
+    const HUB_URL = `/api/kanal/merkez/${home.dataset.hub}`;
+    const tabName = home.querySelector('.kn-mtab.on [data-kn-tab-name]');
+    home.querySelector('[data-kn-hub-new]')?.addEventListener('click', async () => {
+      const name = (prompt('Yeni merkezin adı:') || '').trim();
+      if (!name) return;
+      try { const j = await post('/api/kanal/merkez', { name }); location.href = '/kanallar?merkez=' + j.id; } catch (er) { alert(er.message); }
+    });
+    graph.querySelector('[data-kn-hub-del]')?.addEventListener('click', async () => {
+      if (!confirm(`"${hubName.textContent}" merkezi silinsin mi? Kanalları silinmez, ilk merkeze geçer.`)) return;
+      try { const j = await post(`${HUB_URL}/sil`); location.href = '/kanallar?merkez=' + j.to; } catch (er) { alert(er.message); }
+    });
+
+    // Merkez düğümün adı: kaleme basınca yerinde düzenlenir, Enter kaydeder, Esc vazgeçer
+    const hubName = graph.querySelector('[data-kn-hub-name]');
+    graph.querySelector('[data-kn-hub-edit]')?.addEventListener('click', () => {
+      if (hubName.isContentEditable) return;
+      const old = hubName.textContent;
+      hubName.contentEditable = 'true'; hubName.focus();
+      getSelection().selectAllChildren(hubName);
+      const done = async (save) => {
+        hubName.removeEventListener('keydown', key); hubName.removeEventListener('blur', blur);
+        hubName.contentEditable = 'false';
+        const name = hubName.textContent.replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (!save || !name || name === old) { hubName.textContent = old; return; }
+        hubName.textContent = name; wires();
+        try { await post(HUB_URL, { name }); tabName && (tabName.textContent = name); } catch (er) { hubName.textContent = old; wires(); alert(er.message); }
+      };
+      const key = (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } };
+      const blur = () => done(true);
+      hubName.addEventListener('keydown', key); hubName.addEventListener('blur', blur);
     });
 
     home.addEventListener('click', async (e) => {

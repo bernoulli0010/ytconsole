@@ -66,6 +66,35 @@ test('kanal: yönetici kanal ekler, düğüm olarak görür', async () => {
   for (const f of ['/static/kanal.css', '/static/kanal.js']) assert.equal((await req(f)).status, 200);
 });
 
+test('kanal: merkezler sekme olur, düğümler sürüklenen yerde kalır', async () => {
+  // İlk merkez kendiliğinden vardır; yenisi açılır ve kendi sekmesinde boş görünür
+  let html = await (await req('/kanallar', admin)).text();
+  const first = +html.match(/data-hub="(\d+)"/)[1];
+  assert.equal((await postJson('/api/kanal/merkez', admin, { name: '  ' })).status, 400);
+  assert.equal((await postJson('/api/kanal/merkez', member, { name: 'X' })).status, 404);
+  const second = (await (await postJson('/api/kanal/merkez', admin, { name: 'Oyun <Ağı>' })).json()).id;
+  html = await (await req(`/kanallar?merkez=${second}`, admin)).text();
+  assert.match(html, /Oyun &lt;Ağı&gt;/);
+  assert.match(html, /Henüz kanal yok/);
+  assert.ok(html.includes(`href="/kanallar?merkez=${first}"`));
+  // Bu merkeze kanal eklenir; ilk merkezin sekmesinde görünmez
+  const cid = (await (await postJson('/api/kanal/ekle', admin, { title: 'Oyun Kanalı', hubId: second })).json()).id;
+  assert.doesNotMatch(await (await req(`/kanallar?merkez=${first}`, admin)).text(), /Oyun Kanalı/);
+  // Ad ve konumlar kaydedilir
+  assert.equal((await postJson(`/api/kanal/merkez/${second}`, admin, { name: 'Oyun', x: 40, y: 99999 })).status, 200);
+  assert.equal((await postJson(`/api/kanal/${cid}/konum`, admin, { x: -30, y: 80 })).status, 200);
+  html = await (await req(`/kanallar?merkez=${second}`, admin)).text();
+  assert.match(html, /data-kn-hub-name[^>]*>Oyun</);
+  assert.match(html, /translate: 40px 5000px/);
+  assert.match(html, /translate: -30px 80px/);
+  // Merkez silinince kanalı ilk merkeze geçer; son merkez silinemez
+  const del = await (await postJson(`/api/kanal/merkez/${second}/sil`, admin)).json();
+  assert.equal(del.to, first);
+  assert.match(await (await req(`/kanallar?merkez=${first}`, admin)).text(), /Oyun Kanalı/);
+  assert.equal((await postJson(`/api/kanal/merkez/${first}/sil`, admin)).status, 400);
+  await postJson(`/api/kanal/${cid}/sil`, admin);
+});
+
 test('kanal: pano açılır, kart eklenir ve kaydedilir', async () => {
   const page = await req(`/kanallar/${chId}`, admin);
   assert.equal(page.status, 200);

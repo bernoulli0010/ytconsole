@@ -1,5 +1,5 @@
 <%- include('partials/header') %>
-<nav class="crumbs"><a href="/">Forum</a><span>›</span><a href="/kanallar">Kanallarım</a><span>›</span><span><%= channel.title %></span></nav>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><a href="/kanallar<%= channel.hub_id ? '?merkez=' + channel.hub_id : '' %>">Kanallarım</a><span>›</span><span><%= channel.title %></span></nav>
 
 <%
   const opts = (map, sel) => Object.entries(map).map(([id, v]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${h.esc(typeof v === 'string' ? v : v.name)}</option>`).join('');
@@ -7,7 +7,7 @@
 %>
 <section class="kn-board-page" data-kn-board data-channel="<%= channel.id %>" data-fish="<%= fishOn ? '1' : '' %>" data-max="<%= maxBytes %>">
   <div class="kn-bhead">
-    <a class="kn-back" href="/kanallar" aria-label="Kanallarım'a dön">←</a>
+    <a class="kn-back" href="/kanallar<%= channel.hub_id ? '?merkez=' + channel.hub_id : '' %>" aria-label="Kanallarım'a dön">←</a>
     <span class="kn-ava sm"><% if (channel.thumb) { %><img src="<%= channel.thumb %>" alt="" referrerpolicy="no-referrer"><% } else { %><%= channel.title.slice(0, 1).toLocaleUpperCase('tr-TR') %><% } %></span>
     <h1><%= channel.title %></h1>
     <span class="kn-conn off" title="Yayınlamak için kanal bağlantısı bir sonraki aşamada gelecek">Bağlı değil</span>
@@ -226,6 +226,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=6">
-<script src="/static/kanal.js?v=5" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=10">
+<script src="/static/kanal.js?v=9" defer></script>
 <%- include('partials/footer') %>
