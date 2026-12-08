@@ -19,7 +19,9 @@ class FishError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
-const enabled = () => !!process.env.FISH_API_KEY;
+// Panelden yapıştırırken anahtarın başına/sonuna boşluk, satır sonu ya da tırnak karışabilir.
+const apiKey = () => String(process.env.FISH_API_KEY || '').replace(/^[\s"']+|[\s"']+$/g, '').replace(/^Bearer\s+/i, '');
+const enabled = () => !!apiKey();
 
 // Fish Audio'nun hata yanıtını Türkçe ve anlaşılır bir mesaja çevirir.
 function explain(status, detail) {
@@ -37,10 +39,11 @@ async function call(path, { method = 'GET', headers = {}, body } = {}) {
   try {
     res = await fetch(API + path, {
       method, body,
-      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, ...headers },
+      headers: { Authorization: `Bearer ${apiKey()}`, ...headers },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
+    console.error('fish fetch:', err && err.name, err && err.message, err && err.cause && (err.cause.code || err.cause.message));
     const late = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
     throw new FishError(late ? 'Fish Audio zamanında yanıt vermedi. Metni kısaltıp tekrar dene.' : 'Fish Audio\'ya ulaşılamadı.', 502);
   }

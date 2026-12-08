@@ -158,6 +158,16 @@ test('ses: tasarım adaylarını ve ses listesini döndürür, silme çalışır
   assert.equal(calls.at(-1).url, 'https://api.fish.audio/model/abcdef0123456789abcdef0123456789');
 });
 
+test('ses: anahtarın etrafındaki boşluk, tırnak ve satır sonu temizlenir', async () => {
+  calls.length = 0;
+  reply = () => new Response(MP3, { status: 200 });
+  process.env.FISH_API_KEY = ' "Bearer sahte-fish-anahtari"\r\n';
+  try {
+    assert.equal((await postJson('/api/ses/seslendir', admin, { text: 'Merhaba' })).status, 200);
+    assert.equal(calls[0].opts.headers.Authorization, 'Bearer sahte-fish-anahtari');
+  } finally { process.env.FISH_API_KEY = 'sahte-fish-anahtari'; }
+});
+
 test('ses: başka siteden gelen istek reddedilir', async () => {
   const res = await req('/api/ses/seslendir', admin, { method: 'POST', headers: { Origin: 'https://kotu.example', 'Content-Type': 'application/json' }, body: '{"text":"a"}' });
   assert.equal(res.status, 403);
