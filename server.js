@@ -908,6 +908,7 @@ const kq = {
     VALUES($1,$2,$3,$4,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_channels),$5,$6) RETURNING id`,
   delChannel: 'DELETE FROM forum.yt_channels WHERE id = $1 RETURNING id',
   renameChannel: 'UPDATE forum.yt_channels SET title = $1 WHERE id = $2 RETURNING id',
+  moveChannel: 'UPDATE forum.yt_channels SET pos_x = $1, pos_y = $2 WHERE id = $3 RETURNING id',
   tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
     FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
   task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
@@ -933,7 +934,7 @@ const kFail = (res, err) => {
 const channelView = (c) => {
   let counts = {};
   try { counts = JSON.parse(c.counts || '{}') || {}; } catch { /* yoksay */ }
-  return { id: c.id, ytId: c.yt_id, title: c.title, thumb: c.thumb, subscribers: c.subscribers, counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+  return { id: c.id, ytId: c.yt_id, title: c.title, thumb: c.thumb, subscribers: c.subscribers, x: c.pos_x, y: c.pos_y, counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
 };
 async function loadTask(req, res, raw = req.params.tid) {
   const id = toInt(raw);
@@ -991,6 +992,13 @@ app.post('/api/kanal/:id/ad', adminApi, kJson, async (req, res) => {
   const r = await one(kq.renameChannel, [title, toInt(req.params.id)]);
   if (!r) return res.status(404).json({ error: 'Kanal bulunamadı.' });
   res.json({ ok: true, title });
+});
+app.post('/api/kanal/:id/konum', adminApi, kJson, async (req, res) => {
+  const b = req.body || {};
+  const pos = (v) => (v === null || v === undefined ? null : Math.max(-5000, Math.min(5000, Math.round(Number(v)) || 0)));
+  const r = await one(kq.moveChannel, [pos(b.x), pos(b.y), toInt(req.params.id)]);
+  if (!r) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  res.json({ ok: true });
 });
 app.post('/api/kanal/:id/sil', adminApi, async (req, res) => {
   const r = await one(kq.delChannel, [toInt(req.params.id)]);

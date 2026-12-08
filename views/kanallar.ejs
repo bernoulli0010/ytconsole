@@ -5,9 +5,12 @@
   <div class="kn-head">
     <div>
       <h1>Kanallarım</h1>
-      <p class="muted">Her kanal bir düğüm. Düğüme tıkla, o kanalın video panosu açılsın: senaryodan yayına kadar her video bir kart.</p>
+      <p class="muted">Her kanal bir düğüm. Düğüme tıkla, o kanalın video panosu açılsın. Düğümü tutup sürükleyerek istediğin yere taşıyabilirsin; ip de peşinden gelir.</p>
     </div>
-    <button class="btn" type="button" data-kn-add-open>+ Kanal ekle</button>
+    <div class="kn-head-btns">
+      <% if (channels.length) { %><button class="btn ghost" type="button" data-kn-reset title="Sürüklenen düğümleri ilk yerlerine döndür">Yerleşimi sıfırla</button><% } %>
+      <button class="btn" type="button" data-kn-add-open>+ Kanal ekle</button>
+    </div>
   </div>
 
   <div class="kn-graph">
@@ -24,10 +27,10 @@
     <% } else { %>
     <ul class="kn-nodes">
       <% channels.forEach(function (c) { %>
-      <li class="kn-node" data-kn-node="<%= c.id %>">
-        <a class="kn-node-in" href="/kanallar/<%= c.id %>">
+      <li class="kn-node" data-kn-node="<%= c.id %>"<% if (c.x !== null && c.x !== undefined) { %> data-x="<%= c.x %>" data-y="<%= c.y %>" style="translate: <%= c.x %>px <%= c.y %>px"<% } %>>
+        <a class="kn-node-in" href="/kanallar/<%= c.id %>" draggable="false">
           <span class="kn-ava">
-            <% if (c.thumb) { %><img src="<%= c.thumb %>" alt="" loading="lazy" referrerpolicy="no-referrer"><% } else { %><%= c.title.slice(0, 1).toLocaleUpperCase('tr-TR') %><% } %>
+            <% if (c.thumb) { %><img src="<%= c.thumb %>" alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer"><% } else { %><%= c.title.slice(0, 1).toLocaleUpperCase('tr-TR') %><% } %>
           </span>
           <span class="kn-node-txt">
             <b><%= c.title %></b>
@@ -73,6 +76,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=5">
-<script src="/static/kanal.js?v=4" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=6">
+<script src="/static/kanal.js?v=5" defer></script>
 <%- include('partials/footer') %>

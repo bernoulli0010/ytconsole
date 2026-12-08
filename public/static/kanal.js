@@ -82,6 +82,10 @@
       graph.querySelector('.kn-wires')?.remove();
       const hub = graph.querySelector('.kn-hub'); const nodes = [...graph.querySelectorAll('.kn-node')];
       if (!nodes.length) return;
+      // Sürüklenen düğümler aşağı inerse alan da uzasın
+      const top0 = graph.getBoundingClientRect().top;
+      const low = Math.max(...nodes.map((n) => n.getBoundingClientRect().bottom - top0)) + 24;
+      graph.style.minHeight = ''; if (low > graph.offsetHeight) graph.style.minHeight = Math.ceil(low) + 'px';
       const g = graph.getBoundingClientRect(); const hb = hub.getBoundingClientRect();
       const sx = hb.left + hb.width / 2 - g.left; const sy = hb.bottom - g.top;
       const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'kn-wires'); svg.setAttribute('aria-hidden', 'true');
@@ -97,6 +101,46 @@
     }
     wires();
     new ResizeObserver(wires).observe(graph);
+
+    // Düğümleri serbestçe sürükle: konum bırakınca kaydedilir, ip peşinden gelir
+    let drag = null; let justDragged = false;
+    graph.addEventListener('click', (e) => { if (justDragged) { e.preventDefault(); e.stopPropagation(); } }, true);
+    graph.addEventListener('pointerdown', (e) => {
+      const n = e.target.closest('.kn-node');
+      if (!n || e.button !== 0 || e.target.closest('[data-kn-del]')) return;
+      drag = { n, sx: e.clientX, sy: e.clientY, x: +n.dataset.x || 0, y: +n.dataset.y || 0, moved: false, id: e.pointerId };
+    });
+    graph.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.sx; const dy = e.clientY - drag.sy;
+      if (!drag.moved) {
+        if (Math.hypot(dx, dy) < 5) return;
+        drag.moved = true; drag.n.classList.add('moving'); drag.n.setPointerCapture(e.pointerId);
+      }
+      e.preventDefault();
+      drag.n.dataset.x = Math.round(drag.x + dx); drag.n.dataset.y = Math.round(drag.y + dy);
+      drag.n.style.translate = `${drag.n.dataset.x}px ${drag.n.dataset.y}px`;
+      wires();
+    });
+    const drop = async (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      if (!d.moved) return;
+      d.n.classList.remove('moving');
+      // Bırakıştan hemen sonra gelen tıklama bağlantıyı açmasın
+      justDragged = true; setTimeout(() => { justDragged = false; }, 0);
+      try { await post(`/api/kanal/${d.n.dataset.knNode}/konum`, { x: +d.n.dataset.x, y: +d.n.dataset.y }); } catch (er) { alert(er.message); }
+    };
+    graph.addEventListener('pointerup', drop);
+    graph.addEventListener('pointercancel', drop);
+
+    home.querySelector('[data-kn-reset]')?.addEventListener('click', async () => {
+      const moved = [...graph.querySelectorAll('.kn-node[data-x]')];
+      if (!moved.length) return;
+      for (const n of moved) { delete n.dataset.x; delete n.dataset.y; n.style.translate = ''; }
+      graph.style.minHeight = ''; wires();
+      try { await Promise.all(moved.map((n) => post(`/api/kanal/${n.dataset.knNode}/konum`, { x: null, y: null }))); } catch (er) { alert(er.message); }
+    });
 
     home.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-kn-del]');
