@@ -87,13 +87,16 @@ function audioMime(buf) {
 const EXT = { 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/mpeg': 'mp3', 'audio/webm': 'webm', 'audio/mp4': 'm4a' };
 
 // Metni seslendirir, MP3 döner.
-async function tts({ text, voiceId, model, speed }) {
+async function tts({ text, voiceId, model, speed, volume, temperature }) {
   const t = String(text || '').trim();
   if (!t) throw new FishError('Seslendirilecek metni yaz.', 400);
   if (Buffer.byteLength(t) > MAX_TTS_BYTES) throw new FishError('Metin parçası çok uzun.', 400);
   if (voiceId && !VOICE_ID.test(voiceId)) throw new FishError('Geçersiz ses.', 400);
   const sp = Math.min(2, Math.max(0.5, Number(speed) || 1));
   const body = { text: t, format: 'mp3', mp3_bitrate: 128, normalize: true, language: 'tr', latency: 'balanced', prosody: { speed: sp } };
+  // İsteğe bağlı: ses yüksekliği (dB) ve ifade (sıcaklık); verilmezse Fish'in varsayılanı kullanılır
+  if (volume !== undefined && Number.isFinite(Number(volume))) body.prosody.volume = Math.min(20, Math.max(-20, Number(volume)));
+  if (temperature !== undefined && Number.isFinite(Number(temperature))) body.temperature = Math.min(1, Math.max(0.1, Number(temperature)));
   if (voiceId) body.reference_id = voiceId;
   const m = Object.prototype.hasOwnProperty.call(MODELS, model) ? model : DEFAULT_MODEL;
   const res = await call('/v1/tts', { method: 'POST', headers: { 'Content-Type': 'application/json', model: m }, body: JSON.stringify(body) });

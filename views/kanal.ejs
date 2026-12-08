@@ -1,0 +1,231 @@
+<%- include('partials/header') %>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><a href="/kanallar">Kanallarım</a><span>›</span><span><%= channel.title %></span></nav>
+
+<%
+  const opts = (map, sel) => Object.entries(map).map(([id, v]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${h.esc(typeof v === 'string' ? v : v.name)}</option>`).join('');
+  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title }, tasks, stages: k.STAGES }).replace(/</g, '\\u003c');
+%>
+<section class="kn-board-page" data-kn-board data-channel="<%= channel.id %>" data-fish="<%= fishOn ? '1' : '' %>" data-max="<%= maxBytes %>">
+  <div class="kn-bhead">
+    <a class="kn-back" href="/kanallar" aria-label="Kanallarım'a dön">←</a>
+    <span class="kn-ava sm"><% if (channel.thumb) { %><img src="<%= channel.thumb %>" alt="" referrerpolicy="no-referrer"><% } else { %><%= channel.title.slice(0, 1).toLocaleUpperCase('tr-TR') %><% } %></span>
+    <h1><%= channel.title %></h1>
+    <span class="kn-conn off" title="Yayınlamak için kanal bağlantısı bir sonraki aşamada gelecek">Bağlı değil</span>
+  </div>
+
+  <div class="kn-board" data-kn-cols></div>
+</section>
+
+<script type="application/json" id="kn-boot"><%- boot %></script>
+
+<!-- Kart düzenleme penceresi -->
+<dialog class="kn-editor" data-kn-editor aria-labelledby="kn-ed-title">
+  <div class="kn-ed">
+    <header class="kn-ed-top">
+      <p class="kn-ed-note" data-kn-ed-note></p>
+      <div class="kn-ed-mid">
+        <p class="kn-ed-kicker"><%= channel.title %> · Kartı düzenle</p>
+        <input id="kn-ed-title" class="kn-ed-title" maxlength="100" aria-label="Video başlığı" data-kn-f="title">
+      </div>
+      <div class="kn-ed-actions">
+        <span class="kn-saved" data-kn-saved>Kaydedildi</span>
+        <button class="btn kn-save" type="button" data-kn-save>Kaydet</button>
+        <button class="icon-btn" type="button" data-kn-close aria-label="Kapat">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="kn-tabs" role="tablist" aria-label="Kart bölümleri">
+      <button type="button" role="tab" data-kn-tab="script"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>Senaryo</button>
+      <button type="button" role="tab" data-kn-tab="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>Ses</button>
+      <button type="button" role="tab" data-kn-tab="thumbnail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>Thumbnail</button>
+      <button type="button" role="tab" data-kn-tab="seo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>SEO</button>
+      <button type="button" role="tab" data-kn-tab="publish"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Yayınla</button>
+      <span class="kn-progress" data-kn-progress></span>
+    </nav>
+
+    <!-- Senaryo -->
+    <div class="kn-pane" data-kn-pane="script">
+      <div class="kn-left">
+        <div class="kn-editbox">
+          <textarea class="kn-script" maxlength="60000" placeholder="Senaryonu buraya yaz ya da yapıştır…" data-kn-f="script"></textarea>
+          <span class="kn-count" data-kn-script-count></span>
+        </div>
+      </div>
+      <aside class="kn-side">
+        <div class="kn-side-h"><h2 class="c-purple">✦ Oluştur</h2><small>Claude başlığından yazar</small></div>
+        <label class="kn-lbl">Tarz<select data-kn-o="style"><%- opts(k.STYLES, 'belgesel') %></select></label>
+        <label class="kn-lbl">Kitle<select data-kn-o="audience"><%- opts(k.AUDIENCES, 'bilgi') %></select></label>
+        <label class="kn-lbl">Uzunluk<select data-kn-o="length"><%- opts(k.LENGTHS, 'orta') %></select></label>
+        <label class="kn-lbl">Dil<select data-kn-o="lang"><%- opts(k.LANGS, 'tr') %></select></label>
+        <label class="kn-lbl">Not <span class="opt">isteğe bağlı</span><textarea rows="2" maxlength="1000" placeholder="Örn. Sonunda izleyiciye bir soru sor." data-kn-o="notes"></textarea></label>
+        <button class="btn kn-grad" type="button" data-kn-prompt="script">1 · Komutu kopyala</button>
+        <a class="kn-link" href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai'yi aç ↗</a>
+        <button class="btn kn-orange" type="button" data-kn-paste="script">2 · Cevabı yapıştır</button>
+        <p class="hint">Komutu claude.ai'ye yapıştır, cevabın tamamını kopyalayıp buraya geri yapıştır. Senaryo ile birlikte SEO paketi de dolar. Ücretsiz.</p>
+        <textarea class="kn-manual" rows="4" placeholder="Pano izni yoksa cevabı buraya yapıştır, sonra 2'ye bas." data-kn-manual="script" hidden></textarea>
+        <div class="alert" role="alert" data-kn-err="script" hidden></div>
+      </aside>
+    </div>
+
+    <!-- Ses -->
+    <div class="kn-pane" data-kn-pane="voice" hidden>
+      <div class="kn-left">
+        <div class="kn-strip">
+          <b data-kn-audio-label>Henüz seslendirme yok</b>
+          <span>
+            <label class="kn-txtbtn">Yükle<input type="file" accept="audio/*" hidden data-kn-audio-file></label>
+            <button class="kn-txtbtn" type="button" data-kn-audio-link>Ses bağlantısı</button>
+            <button class="kn-txtbtn" type="button" data-kn-audio-del hidden>Kaldır</button>
+          </span>
+        </div>
+        <div class="kn-audio" data-kn-audio-box hidden>
+          <audio controls preload="metadata" data-kn-audio></audio>
+          <a class="btn ghost sm" download="seslendirme.mp3" data-kn-audio-dl>MP3 indir</a>
+        </div>
+        <p class="hint" data-kn-audio-hint hidden>Ses dosyası yalnızca bu tarayıcıda saklanır; başka cihazda açarsan yeniden seslendirmen ya da bağlantı eklemen gerekir.</p>
+
+        <h3 class="kn-h3">Fish sesi seç</h3>
+        <p class="hint">Seslendirmede kullanılacak ses. Ses stüdyosundaki seslerin ve kütüphane burada da var.</p>
+        <div class="kn-voicebox">
+          <div class="kn-cur" data-kn-voice-cur>Varsayılan ses</div>
+          <div class="kn-row">
+            <select data-kn-myvoices aria-label="Seslerim"><option value="">Seslerimden seç…</option></select>
+            <button class="btn ghost sm" type="button" data-kn-load-voices>Seslerimi getir</button>
+          </div>
+          <div class="kn-row">
+            <input type="search" maxlength="60" placeholder="Kütüphanede ara (örn. anlatıcı)" data-kn-vq>
+            <button class="btn ghost sm" type="button" data-kn-vsearch>Ara</button>
+          </div>
+          <ul class="kn-vlist" data-kn-vlist></ul>
+          <div class="kn-row">
+            <input type="text" maxlength="200" placeholder="fish.audio ses adresini ya da kimliğini yapıştır" data-kn-vid>
+            <button class="btn ghost sm" type="button" data-kn-vuse>Kullan</button>
+          </div>
+          <p class="hint">Kimlik, fish.audio'daki ses sayfasının adresinin sonundaki koddur.</p>
+          <div class="kn-sliders">
+            <div class="kn-sl-h"><b>Ses ayarları</b><button class="kn-txtbtn" type="button" data-kn-vreset>Varsayılana dön</button></div>
+            <label>Hız <input type="range" min="0.5" max="2" step="0.05" data-kn-v="speed"><output data-kn-out="speed"></output></label>
+            <label>Ses düzeyi <input type="range" min="-10" max="10" step="1" data-kn-v="volume"><output data-kn-out="volume"></output></label>
+            <label>İfade <input type="range" min="0.1" max="1" step="0.05" data-kn-v="temp"><output data-kn-out="temp"></output></label>
+            <p class="hint">İfade yükseldikçe okuma daha canlı ve değişken olur; düştükçe daha düz ve tutarlı.</p>
+          </div>
+        </div>
+      </div>
+      <aside class="kn-side">
+        <div class="kn-side-h"><h2 class="c-green">🔊 Oluştur</h2><small>Fish Audio senaryonu okur</small></div>
+        <% if (!fishOn) { %><div class="kn-warn">Seslendirme için Vercel'de FISH_API_KEY tanımlı olmalı.</div><% } %>
+        <label class="kn-lbl">Model<select data-kn-v="model"><%- opts(models, defModel) %></select></label>
+        <label class="kn-lbl">Söyleyiş<select data-kn-v="delivery"><%- opts(k.DELIVERY, '') %></select></label>
+        <p class="hint">Senaryodaki [excited], [whispering] gibi etiketler de okunur.</p>
+        <button class="btn kn-greenbtn" type="button" data-kn-speak<%= fishOn ? '' : ' disabled' %>>Senaryodan seslendir</button>
+        <p class="hint" data-kn-speak-status role="status"></p>
+        <div class="alert" role="alert" data-kn-err="voice" hidden></div>
+        <p class="hint">Fish Audio hesabını kullanır. Ücretsiz modelde ücret yok.</p>
+      </aside>
+    </div>
+
+    <!-- Thumbnail -->
+    <div class="kn-pane" data-kn-pane="thumbnail" hidden>
+      <div class="kn-left">
+        <div class="kn-thumb" data-kn-thumb>
+          <img alt="Kapak önizlemesi" data-kn-thumb-img hidden>
+          <div class="kn-thumb-empty" data-kn-thumb-empty><b>Henüz kapak yok</b><span>Kendi görselini yükle, bağlantı ekle ya da sağdaki komutla bir görsel yapay zekâsına ürettir.</span></div>
+          <div class="kn-thumb-bar">
+            <label class="kn-txtbtn">Yükle<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-kn-thumb-file></label>
+            <button class="kn-txtbtn" type="button" data-kn-thumb-link>Görsel bağlantısı</button>
+            <button class="kn-txtbtn" type="button" data-kn-thumb-del hidden>Kaldır</button>
+          </div>
+        </div>
+        <p class="hint">JPG, PNG ya da WEBP · en fazla 2 MB · 1280×720 önerilir.</p>
+      </div>
+      <aside class="kn-side">
+        <div class="kn-side-h"><h2 class="c-purple">🖼 Oluştur</h2><small>Başlığından kapak komutu</small></div>
+        <label class="kn-lbl">Ek yönerge <span class="opt">isteğe bağlı</span><textarea rows="3" maxlength="500" placeholder="Örn. şaşkın bir yüz, kırmızı arka plan" data-kn-o="extra"></textarea></label>
+        <button class="btn kn-grad" type="button" data-kn-prompt="thumb">Görsel komutunu kopyala</button>
+        <p class="hint">Komutu Flow, ChatGPT ya da başka bir görsel aracına yapıştır, çıkan görseli soldan yükle.</p>
+        <a class="btn ghost sm" href="/thumbnail-analiz" target="_blank" rel="noopener">Thumbnail analizinde incele ↗</a>
+        <div class="alert" role="alert" data-kn-err="thumbnail" hidden></div>
+      </aside>
+    </div>
+
+    <!-- SEO -->
+    <div class="kn-pane" data-kn-pane="seo" hidden>
+      <div class="kn-left">
+        <div class="kn-box">
+          <div class="kn-box-h">AÇIKLAMA <span data-kn-desc-count>0 / 5.000</span></div>
+          <textarea class="kn-desc" maxlength="5000" placeholder="SEO açıklaması burada görünecek…" data-kn-f="description"></textarea>
+        </div>
+        <div class="kn-box">
+          <div class="kn-box-h">HASHTAG <span data-kn-hash-count>0</span></div>
+          <div class="kn-chips" data-kn-chips="hashtags"></div>
+          <input class="kn-chipin" placeholder="#hashtag yaz, Enter'a bas" data-kn-chipin="hashtags">
+        </div>
+        <div class="kn-box">
+          <div class="kn-box-h">ETİKETLER <span data-kn-tag-count>0 / 500</span></div>
+          <div class="kn-chips" data-kn-chips="tags"></div>
+          <input class="kn-chipin" placeholder="Etiket yaz, Enter'a bas (virgülle birden çok)" data-kn-chipin="tags">
+        </div>
+        <div class="kn-seo-foot">
+          <ul class="kn-checks" data-kn-seo-checks></ul>
+          <div class="kn-seo-btns">
+            <button class="btn ghost sm" type="button" data-kn-prompt="seo">Claude ile SEO yaz</button>
+            <button class="btn ghost sm" type="button" data-kn-paste="seo">Cevabı yapıştır</button>
+            <button class="btn kn-blue" type="button" data-kn-copyall>YouTube için tümünü kopyala</button>
+          </div>
+        </div>
+        <textarea class="kn-manual" rows="4" placeholder="Pano izni yoksa cevabı buraya yapıştır, sonra Cevabı yapıştır'a bas." data-kn-manual="seo" hidden></textarea>
+        <div class="alert" role="alert" data-kn-err="seo" hidden></div>
+      </div>
+      <aside class="kn-side kn-side-card">
+        <div class="kn-prev">
+          <div class="kn-prev-h"><b>YouTube'da nasıl görünür</b><small>canlı önizleme</small></div>
+          <div class="kn-prev-img" data-kn-prev-img><span>Henüz kapak yok, Thumbnail sekmesinden ekle</span></div>
+          <b class="kn-prev-title" data-kn-prev-title></b>
+          <p class="kn-prev-desc" data-kn-prev-desc>Açıklamanın ilk satırları burada görünür.</p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Yayınla -->
+    <div class="kn-pane" data-kn-pane="publish" hidden>
+      <div class="kn-left">
+        <div class="kn-strip">
+          <b>Son video</b>
+          <input type="url" maxlength="500" placeholder="Bitmiş videonun bağlantısını yapıştır (isteğe bağlı)" data-kn-f="videoUrl">
+        </div>
+        <div class="kn-ready">
+          <div class="kn-ready-top">
+            <div class="kn-ring" data-kn-ring><b data-kn-ring-n>0/4</b><small>hazır</small></div>
+            <div><h3 data-kn-ready-h>Başlanmadı</h3><p class="muted">Senaryoyu, sesi, kapağı ve SEO'yu (başlık ve açıklama) bitir, sonra bir tarih seç.</p></div>
+          </div>
+          <div class="kn-ready-grid" data-kn-ready-list></div>
+        </div>
+        <p class="hint kn-pubnote">Kanala doğrudan yükleme, kanal bağlantısı kurulunca bu sekmeye eklenecek. Şimdilik yayın tarihini planla ve kartı "Yayında" sütununa taşı.</p>
+      </div>
+      <aside class="kn-side">
+        <div class="kn-side-h"><h2 class="c-green">🗓 Takvim</h2><small>isteğe bağlı</small></div>
+        <div class="kn-cal" data-kn-cal></div>
+        <label class="kn-lbl">Saat<input type="time" value="18:00" data-kn-time></label>
+        <p class="hint" data-kn-when></p>
+        <button class="btn ghost sm" type="button" data-kn-unschedule hidden>Takvimden kaldır</button>
+      </aside>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="kn-dialog" data-kn-ask>
+  <form method="dialog" class="kn-dialog-in">
+    <h2 data-kn-ask-h></h2>
+    <input type="text" maxlength="500" data-kn-ask-in>
+    <div class="kn-dialog-bar">
+      <button class="btn ghost" value="cancel">Vazgeç</button>
+      <button class="btn" value="ok" data-kn-ask-ok>Tamam</button>
+    </div>
+  </form>
+</dialog>
+
+<link rel="stylesheet" href="/static/kanal.css?v=5">
+<script src="/static/kanal.js?v=4" defer></script>
+<%- include('partials/footer') %>

@@ -1,0 +1,685 @@
+'use strict';
+// Kanallarım: kanal düğümleri, iş panosu (sürükle-bırak) ve kart düzenleme penceresi.
+(() => {
+  // ---------- Ortak yardımcılar ----------
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const show = (box, msg) => { if (!box) return; box.textContent = msg || ''; box.hidden = !msg; };
+  const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
+  async function api(url, opts = {}) {
+    let res;
+    try { res = await fetch(url, opts); } catch { throw new Error('Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.'); }
+    if (!res.ok) {
+      let msg = `Sunucu hatası (${res.status}).`;
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch { /* JSON değil */ }
+      if (res.status === 413) msg = 'Dosya çok büyük.';
+      const e = new Error(msg); e.status = res.status; throw e;
+    }
+    return res;
+  }
+  const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json());
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return true; } catch {
+      const ta = el('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch { /* yoksay */ }
+      ta.remove(); return ok;
+    }
+  }
+  function flash(btn, text) {
+    const old = btn.dataset.label || btn.textContent;
+    btn.dataset.label = old; btn.textContent = text;
+    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = old; }, 1800);
+  }
+
+  // =====================================================================
+  // Kanallarım (düğümler)
+  // =====================================================================
+  const home = document.querySelector('[data-kn-home]');
+  if (home) {
+    const dlg = document.querySelector('[data-kn-add]');
+    const q = dlg.querySelector('[data-kn-q]');
+    const results = dlg.querySelector('[data-kn-results]');
+    const name = dlg.querySelector('[data-kn-name]');
+    const err = dlg.querySelector('[data-kn-add-err]');
+    document.querySelector('[data-kn-add-open]').addEventListener('click', () => { show(err, ''); dlg.showModal(); (q || name).focus(); });
+
+    async function add(body) {
+      show(err, '');
+      try { const j = await post('/api/kanal/ekle', body); location.href = '/kanallar/' + j.id; } catch (e) { show(err, e.message); }
+    }
+    dlg.querySelector('[data-kn-add-go]').addEventListener('click', () => {
+      if (!name.value.trim()) { show(err, 'Kanalın adını yaz ya da aramadan seç.'); name.focus(); return; }
+      add({ title: name.value });
+    });
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); dlg.querySelector('[data-kn-add-go]').click(); } });
+
+    if (q) {
+      let timer, seq = 0;
+      q.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          const my = ++seq;
+          if (q.value.trim().length < 2) { results.replaceChildren(); return; }
+          try {
+            const j = await (await api('/api/kanal/ara?q=' + encodeURIComponent(q.value.trim()))).json();
+            if (my !== seq) return;
+            results.replaceChildren(...(j.channels || []).map((c) => {
+              const li = el('li'); const b = el('button'); b.type = 'button';
+              if (c.thumb) { const img = el('img'); img.src = c.thumb; img.alt = ''; img.referrerPolicy = 'no-referrer'; b.append(img); }
+              const t = el('span'); t.append(el('b', '', c.title), el('small', '', c.description || ''));
+              b.append(t); b.addEventListener('click', () => add({ ytId: c.id, title: c.title, thumb: c.thumb })); li.append(b); return li;
+            }));
+            if (!results.childNodes.length) results.append(el('li', 'muted small', 'Kanal bulunamadı.'));
+          } catch (e) { show(err, e.message); }
+        }, 350);
+      });
+      q.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    }
+
+    // Merkez düğümden kanal düğümlerine eğri bağlantılar
+    const graph = home.querySelector('.kn-graph');
+    const NS = 'http://www.w3.org/2000/svg';
+    function wires() {
+      graph.querySelector('.kn-wires')?.remove();
+      const hub = graph.querySelector('.kn-hub'); const nodes = [...graph.querySelectorAll('.kn-node')];
+      if (!nodes.length) return;
+      const g = graph.getBoundingClientRect(); const hb = hub.getBoundingClientRect();
+      const sx = hb.left + hb.width / 2 - g.left; const sy = hb.bottom - g.top;
+      const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'kn-wires'); svg.setAttribute('aria-hidden', 'true');
+      for (const n of nodes) {
+        const r = n.getBoundingClientRect(); const ex = r.left + r.width / 2 - g.left; const ey = r.top - g.top;
+        const p = document.createElementNS(NS, 'path'); const my = (sy + ey) / 2;
+        p.setAttribute('d', `M${sx},${sy} C${sx},${my} ${ex},${my} ${ex},${ey}`);
+        n.addEventListener('mouseenter', () => p.classList.add('hot')); n.addEventListener('mouseleave', () => p.classList.remove('hot'));
+        const dot = document.createElementNS(NS, 'circle'); dot.setAttribute('cx', ex); dot.setAttribute('cy', ey); dot.setAttribute('r', 3.5);
+        svg.append(p, dot);
+      }
+      graph.prepend(svg);
+    }
+    wires();
+    new ResizeObserver(wires).observe(graph);
+
+    home.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-kn-del]');
+      if (!b) return;
+      if (!confirm(`"${b.dataset.name}" kanalı ve panosundaki bütün kartlar silinsin mi? Bu geri alınamaz.`)) return;
+      try { await post(`/api/kanal/${b.dataset.knDel}/sil`); b.closest('[data-kn-node]').remove(); wires(); } catch (er) { alert(er.message); }
+    });
+  }
+
+  // =====================================================================
+  // Pano
+  // =====================================================================
+  const board = document.querySelector('[data-kn-board]');
+  if (!board) return;
+  const boot = JSON.parse(document.getElementById('kn-boot').textContent);
+  const CH = boot.channel.id;
+  const STAGES = boot.stages;
+  const FISH = board.dataset.fish === '1';
+  const MAX_BYTES = Number(board.dataset.max) || 2000;
+  let tasks = boot.tasks;
+  const cols = board.querySelector('[data-kn-cols]');
+  const STEP = [['script', 'Senaryo'], ['voice', 'Ses'], ['thumbnail', 'Kapak'], ['seo', 'SEO']];
+  const whenText = (ms) => new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'long', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  let slimOpen = false;
+
+  function nextStep(t) { const n = STEP.find(([k]) => !t.done[k]); return n ? n[0] : null; }
+  function cardSub(t) {
+    if (!t.done.script) return 'Henüz senaryo yok';
+    const words = t.script.trim().split(/\s+/).length;
+    return `${fmt(words)} kelime · ~${Math.max(1, Math.round(words / 150))} dk`;
+  }
+
+  function renderCard(t, color) {
+    const c = el('article', 'kn-card'); c.draggable = true; c.tabIndex = 0; c.dataset.id = t.id; c.style.setProperty('--c', color);
+    c.append(el('h3', '', t.title), el('p', 'kn-card-sub', cardSub(t)));
+    if (t.publish.at) c.append(el('p', 'kn-card-when', '🗓 ' + whenText(t.publish.at)));
+    const steps = el('div', 'kn-steps'); const nx = nextStep(t);
+    for (const [k, n] of STEP) steps.append(el('span', t.done[k] ? 'ok' : k === nx ? 'next' : '', n));
+    const bar = el('div', 'kn-card-bar');
+    const edit = el('button', 'kn-mini', 'Düzenle'); edit.type = 'button'; edit.addEventListener('click', () => openEditor(t.id));
+    const menu = el('div', 'kn-menu'); const more = el('button', 'kn-mini', '⋯'); more.type = 'button'; more.setAttribute('aria-label', 'Diğer işlemler');
+    more.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(menu, t); });
+    menu.append(more); bar.append(edit, menu);
+    c.append(steps, bar);
+    c.addEventListener('dblclick', () => openEditor(t.id));
+    c.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === c) openEditor(t.id); });
+    c.addEventListener('dragstart', (e) => { c.classList.add('dragging'); e.dataTransfer.setData('text/plain', String(t.id)); e.dataTransfer.effectAllowed = 'move'; });
+    c.addEventListener('dragend', () => c.classList.remove('dragging'));
+    return c;
+  }
+
+  function toggleMenu(menu, t) {
+    const open = menu.querySelector('.kn-menu-list');
+    document.querySelectorAll('.kn-menu-list').forEach((m) => m.remove());
+    if (open) return;
+    const list = el('div', 'kn-menu-list');
+    const item = (label, fn, cls) => { const b = el('button', cls || '', label); b.type = 'button'; b.addEventListener('click', () => { list.remove(); fn(); }); list.append(b); };
+    for (const s of STAGES) if (s.id !== t.stage) item(`→ ${s.name} sütununa taşı`, () => move(t.id, s.id, null));
+    list.append(el('hr'));
+    item('Kopyasını oluştur', async () => { try { const j = await post(`/api/kanal/kart/${t.id}/kopyala`); tasks.push(j.task); render(); } catch (e) { alert(e.message); } });
+    item('Sil', async () => {
+      if (!confirm(`"${t.title}" kartı silinsin mi? Bu geri alınamaz.`)) return;
+      try { await post(`/api/kanal/kart/${t.id}/sil`); tasks = tasks.filter((x) => x.id !== t.id); audioDel(t.id); render(); } catch (e) { alert(e.message); }
+    }, 'del');
+    menu.append(list);
+  }
+  document.addEventListener('click', (e) => { if (!e.target.closest('.kn-menu')) document.querySelectorAll('.kn-menu-list').forEach((m) => m.remove()); });
+
+  function render() {
+    cols.replaceChildren(...STAGES.map((s) => {
+      const list = tasks.filter((t) => t.stage === s.id).sort((a, b) => a.sort - b.sort || a.id - b.id);
+      const col = el('section', 'kn-col'); col.style.setProperty('--c', s.color); col.dataset.stage = s.id;
+      if (s.id === 'published' && !slimOpen) {
+        col.classList.add('slim');
+        const sl = el('button', 'kn-slim'); sl.type = 'button'; sl.setAttribute('aria-label', `${s.name} sütununu aç (${list.length})`);
+        sl.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+        sl.append(el('b', '', s.name), el('span', '', String(list.length)));
+        sl.addEventListener('click', () => { slimOpen = true; render(); });
+        col.append(sl);
+      }
+      const h = el('div', 'kn-col-h'); h.append(el('i'), el('b', '', s.name), el('span', '', String(list.length)));
+      const plus = el('button', '', '+'); plus.type = 'button'; plus.setAttribute('aria-label', `${s.name} sütununa kart ekle`);
+      plus.addEventListener('click', () => newCard(col, s.id));
+      if (s.id === 'published') { const x = el('button', '', '‹'); x.type = 'button'; x.title = 'Daralt'; x.addEventListener('click', () => { slimOpen = false; render(); }); h.append(x); }
+      h.append(plus);
+      const body = el('div', 'kn-list');
+      if (list.length) body.append(...list.map((t) => renderCard(t, s.color)));
+      else body.append(el('p', 'kn-empty-col', 'Bir kartı buraya sürükle ya da "+ Kart ekle"ye bas'));
+      const add = el('button', 'kn-addbtn', '+ Kart ekle'); add.type = 'button'; add.addEventListener('click', () => newCard(col, s.id));
+      col.append(h, body, add);
+      // Sürükle-bırak
+      col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drop'); });
+      col.addEventListener('dragleave', (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop'); });
+      col.addEventListener('drop', (e) => {
+        e.preventDefault(); col.classList.remove('drop');
+        const id = Number(e.dataTransfer.getData('text/plain')); if (!id) return;
+        const after = [...body.querySelectorAll('.kn-card:not(.dragging)')].filter((c) => { const r = c.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; });
+        move(id, s.id, after.length);
+      });
+      return col;
+    }));
+  }
+
+  async function move(id, stage, index) {
+    const t = tasks.find((x) => x.id === id); if (!t) return;
+    // Önce ekranda taşı, sonra sunucuya yaz
+    const same = tasks.filter((x) => x.stage === stage && x.id !== id).sort((a, b) => a.sort - b.sort || a.id - b.id);
+    const at = index === null || index === undefined ? same.length : Math.min(index, same.length);
+    same.splice(at, 0, t); t.stage = stage; same.forEach((x, i) => { x.sort = i + 1; });
+    render();
+    try { const j = await post(`/api/kanal/kart/${id}/tasi`, { stage, index: at }); Object.assign(t, j.task); render(); } catch (e) { alert(e.message); reload(); }
+  }
+  async function reload() { try { tasks = (await (await api(`/api/kanal/${CH}/kartlar`)).json()).tasks; render(); } catch { /* yoksay */ } }
+
+  function newCard(col, stage) {
+    if (col.querySelector('.kn-newcard')) { col.querySelector('.kn-newcard input').focus(); return; }
+    const f = el('form', 'kn-newcard'); const inp = el('input'); inp.maxLength = 100; inp.placeholder = 'Video başlığı'; inp.required = true;
+    const row = el('div'); const ok = el('button', 'btn sm', 'Ekle'); const no = el('button', 'btn ghost sm', 'Vazgeç'); no.type = 'button';
+    row.append(ok, no); f.append(inp, row);
+    no.addEventListener('click', () => f.remove());
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); ok.disabled = true;
+      try { const j = await post(`/api/kanal/${CH}/kart`, { title: inp.value, stage }); tasks.push(j.task); render(); } catch (er) { alert(er.message); ok.disabled = false; }
+    });
+    col.querySelector('.kn-list').prepend(f); inp.focus();
+  }
+
+  render();
+
+  // =====================================================================
+  // Ses dosyaları: yalnızca bu tarayıcıda (IndexedDB) saklanır
+  // =====================================================================
+  const idb = new Promise((ok, no) => {
+    if (!window.indexedDB) return no(new Error('Tarayıcı yerel depolamayı desteklemiyor.'));
+    const r = indexedDB.open('ytconsole-kanal', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('audio');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  const store = async (mode, fn) => { const d = await idb; return new Promise((ok, no) => { const tx = d.transaction('audio', mode); const r = fn(tx.objectStore('audio')); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => no(tx.error); }); };
+  const audioGet = (id) => store('readonly', (s) => s.get(id)).catch(() => null);
+  const audioPut = (id, blob) => store('readwrite', (s) => s.put(blob, id));
+  const audioDel = (id) => store('readwrite', (s) => s.delete(id)).catch(() => null);
+
+  // =====================================================================
+  // Kart düzenleme penceresi
+  // =====================================================================
+  const ed = document.querySelector('[data-kn-editor]');
+  const $ = (s) => ed.querySelector(s);
+  const $$ = (s) => [...ed.querySelectorAll(s)];
+  const f = (name) => $(`[data-kn-f="${name}"]`);
+  let cur = null;      // düzenlenen kart
+  let dirty = false;
+  let saving = null;
+  let saveTimer = null;
+  let audioUrl = null;
+  const saved = $('[data-kn-saved]');
+  const errBox = (k) => $(`[data-kn-err="${k}"]`);
+
+  function setState(kind, text) { saved.className = 'kn-saved' + (kind ? ' ' + kind : ''); saved.textContent = text; }
+  function markDirty() { dirty = true; setState('dirty', 'Kaydedilmedi'); clearTimeout(saveTimer); saveTimer = setTimeout(save, 1200); refresh(); }
+
+  function collect() {
+    return {
+      title: f('title').value,
+      script: f('script').value,
+      seo: { description: f('description').value, hashtags: chips.hashtags, tags: chips.tags },
+      voice: { ...cur.voice },
+      publish: { ...cur.publish, videoUrl: f('videoUrl').value.trim() },
+    };
+  }
+  async function save() {
+    clearTimeout(saveTimer);
+    if (!cur || !dirty) return saving;
+    if (saving) await saving;
+    if (!dirty) return null;
+    dirty = false;
+    setState('', 'Kaydediliyor…');
+    const id = cur.id;
+    saving = (async () => {
+      try {
+        const body = collect();
+        if (!body.title.trim()) throw new Error('Başlık boş olamaz.');
+        const j = await post(`/api/kanal/kart/${id}`, body);
+        put(j.task);
+        if (cur && cur.id === id && !dirty) { cur.voice = j.task.voice; cur.publish = j.task.publish; cur.done = j.task.done; refresh(); }
+        if (!dirty) setState('', 'Kaydedildi');
+      } catch (e) { dirty = true; setState('err', e.message); }
+      finally { saving = null; }
+    })();
+    return saving;
+  }
+  function put(t) { const i = tasks.findIndex((x) => x.id === t.id); if (i >= 0) tasks[i] = t; else tasks.push(t); render(); }
+
+  // ---------- Sekmeler ----------
+  const tabs = $$('[data-kn-tab]');
+  function openTab(name) {
+    for (const b of tabs) b.setAttribute('aria-selected', String(b.dataset.knTab === name));
+    for (const p of $$('[data-kn-pane]')) p.hidden = p.dataset.knPane !== name;
+    if (name === 'seo') preview();
+    if (name === 'publish') { readiness(); calendar(); }
+  }
+  tabs.forEach((b) => b.addEventListener('click', () => openTab(b.dataset.knTab)));
+
+  // Kartın anlık "bitti" durumu (kaydetmeden önce de doğru görünsün)
+  function liveDone() {
+    const desc = f('description').value.trim();
+    return {
+      script: !!f('script').value.trim(),
+      voice: !!(cur.voice.ready || cur.voice.audioUrl),
+      thumbnail: !!(cur.hasThumb || cur.thumbUrl),
+      seo: !!(f('title').value.trim() && desc),
+      publish: cur.stage === 'published' || !!cur.publish.at,
+    };
+  }
+  const NAMES = { script: 'Senaryo', voice: 'Ses', thumbnail: 'Thumbnail', seo: 'SEO', publish: 'Yayın' };
+  function refresh() {
+    if (!cur) return;
+    const d = liveDone();
+    tabs.forEach((b) => b.classList.toggle('ok', !!d[b.dataset.knTab]));
+    const n = Object.values(d).filter(Boolean).length;
+    const next = Object.keys(NAMES).find((k) => !d[k]);
+    const p = $('[data-kn-progress]'); p.replaceChildren(el('b', '', `${n}/5 bitti`), document.createTextNode(next ? ` · Sıradaki: ${NAMES[next]}` : ' · Hepsi tamam'));
+    $('[data-kn-ed-note]').textContent = cur.stage === 'published' ? '● Yayında' : next ? `● Sıradaki adım: ${NAMES[next]}` : '● Yayına hazır';
+    const words = f('script').value.trim() ? f('script').value.trim().split(/\s+/).length : 0;
+    $('[data-kn-script-count]').textContent = words ? `${fmt(words)} kelime · ~${Math.max(1, Math.round(words / 150))} dk` : '';
+  }
+
+  async function openEditor(id) {
+    if (cur) await save();
+    const t = tasks.find((x) => x.id === id); if (!t) return;
+    cur = JSON.parse(JSON.stringify(t));
+    dirty = false;
+    f('title').value = cur.title;
+    f('script').value = cur.script;
+    f('description').value = cur.seo.description;
+    f('videoUrl').value = cur.publish.videoUrl || '';
+    chips.hashtags = [...cur.seo.hashtags]; chips.tags = [...cur.seo.tags];
+    renderChips();
+    $$('[data-kn-err]').forEach((b) => show(b, ''));
+    $$('.kn-manual').forEach((m) => { m.hidden = true; m.value = ''; });
+    setState('', 'Kaydedildi');
+    loadVoiceUi(); loadAudio(); thumbUi();
+    calMonth = cur.publish.at ? new Date(cur.publish.at) : new Date(); calMonth.setDate(1);
+    if (cur.publish.at) { const d = new Date(cur.publish.at); $('[data-kn-time]').value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+    const first = { script: 'script', voice: 'voice', thumbnail: 'thumbnail', seo: 'seo' }[cur.stage] || (cur.stage === 'editing' || cur.stage === 'published' ? 'publish' : 'script');
+    refresh();
+    openTab(first);
+    if (!ed.open) ed.showModal();
+  }
+  async function closeEditor() { await save(); if (dirty && !confirm('Son değişiklikler kaydedilemedi. Yine de kapatılsın mı?')) return; ed.close(); }
+  $('[data-kn-close]').addEventListener('click', closeEditor);
+  ed.addEventListener('cancel', (e) => { e.preventDefault(); closeEditor(); });
+  ed.addEventListener('close', () => { if (location.hash) history.replaceState(null, '', location.pathname); cur = null; if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; } });
+  $('[data-kn-save]').addEventListener('click', () => { dirty = true; save(); });
+  window.addEventListener('beforeunload', (e) => { if (dirty) { save(); e.preventDefault(); } });
+
+  for (const name of ['title', 'script', 'description', 'videoUrl']) f(name).addEventListener('input', () => { if (name === 'description') preview(); markDirty(); });
+  f('title').addEventListener('input', () => { if (!$('[data-kn-pane="seo"]').hidden) preview(); });
+
+  // ---------- Claude: komut kopyala, cevabı yapıştır ----------
+  const opt = () => Object.fromEntries($$('[data-kn-o]').map((i) => [i.dataset.knO, i.value]));
+  $$('[data-kn-prompt]').forEach((btn) => btn.addEventListener('click', async () => {
+    const kind = btn.dataset.knPrompt; const box = errBox(kind === 'thumb' ? 'thumbnail' : kind);
+    show(box, '');
+    try {
+      await save();
+      const j = await post('/api/kanal/komut', { kind, tid: cur.id, options: opt() });
+      if (await copyText(j.prompt)) flash(btn, 'Kopyalandı ✓');
+      else show(box, 'Panoya kopyalanamadı. Tarayıcının pano iznini kontrol et.');
+    } catch (e) { show(box, e.message); }
+  }));
+  $$('[data-kn-paste]').forEach((btn) => btn.addEventListener('click', async () => {
+    const kind = btn.dataset.knPaste; const box = errBox(kind); const manual = $(`[data-kn-manual="${kind}"]`);
+    show(box, '');
+    let text = manual.hidden ? '' : manual.value;
+    if (!text) {
+      try { text = await navigator.clipboard.readText(); } catch { manual.hidden = false; manual.focus(); show(box, 'Panoya erişilemedi. Cevabı aşağıdaki kutuya yapıştırıp tekrar bas.'); return; }
+    }
+    if (!text.trim()) { show(box, "Pano boş. Önce Claude'un cevabını kopyala."); return; }
+    try {
+      const j = await post('/api/kanal/cevap', { kind, text });
+      if (j.script !== undefined) {
+        if (f('script').value.trim() && !confirm('Mevcut senaryonun yerine yapıştırılan senaryo yazılsın mı?')) return;
+        f('script').value = j.script;
+      }
+      if (j.seo) {
+        f('description').value = j.seo.description || f('description').value;
+        if (j.seo.hashtags.length) chips.hashtags = j.seo.hashtags;
+        if (j.seo.tags.length) chips.tags = j.seo.tags;
+        renderChips(); preview();
+      }
+      manual.hidden = true; manual.value = '';
+      flash(btn, j.seo && j.script !== undefined ? 'Senaryo + SEO doldu ✓' : 'Doldu ✓');
+      markDirty(); await save();
+    } catch (e) { show(box, e.message); }
+  }));
+
+  // ---------- SEO: etiket kutuları ve önizleme ----------
+  const chips = { hashtags: [], tags: [] };
+  const tagLen = () => chips.tags.join(',').length;
+  function renderChips() {
+    for (const k of ['hashtags', 'tags']) {
+      $(`[data-kn-chips="${k}"]`).replaceChildren(...chips[k].map((v, i) => {
+        const s = el('span', '', v); const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', `${v} kaldır`);
+        x.addEventListener('click', () => { chips[k].splice(i, 1); renderChips(); markDirty(); }); s.append(x); return s;
+      }));
+    }
+    $('[data-kn-hash-count]').textContent = String(chips.hashtags.length);
+    $('[data-kn-tag-count]').textContent = `${fmt(tagLen())} / 500`;
+    preview();
+  }
+  $$('[data-kn-chipin]').forEach((inp) => {
+    const k = inp.dataset.knChipin;
+    const addAll = () => {
+      const parts = inp.value.split(k === 'hashtags' ? /[\s,]+/ : ',').map((s) => s.trim()).filter(Boolean);
+      for (let p of parts) {
+        if (k === 'hashtags') { p = '#' + p.replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, ''); if (p === '#' || chips.hashtags.length >= 15) continue; }
+        if (chips[k].some((x) => x.toLocaleLowerCase('tr-TR') === p.toLocaleLowerCase('tr-TR'))) continue;
+        if (k === 'tags' && tagLen() + p.length + 1 > 500) break;
+        chips[k].push(p.slice(0, 100));
+      }
+      inp.value = ''; renderChips(); markDirty();
+    };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || (e.key === ',' && k === 'tags')) { e.preventDefault(); addAll(); }
+      if (e.key === 'Backspace' && !inp.value && chips[k].length) { chips[k].pop(); renderChips(); markDirty(); }
+    });
+    inp.addEventListener('blur', () => { if (inp.value.trim()) addAll(); });
+  });
+  function thumbSrc() { return cur.hasThumb ? `/api/kanal/kart/${cur.id}/kapak?v=${cur.updatedAt}` : cur.thumbUrl; }
+  function preview() {
+    if (!cur) return;
+    const desc = f('description').value;
+    $('[data-kn-desc-count]').textContent = `${fmt(desc.length)} / 5.000`;
+    $('[data-kn-prev-title]').textContent = f('title').value || 'Başlık';
+    $('[data-kn-prev-desc]').textContent = desc.trim() ? desc.trim().split('\n').slice(0, 3).join('\n') : 'Açıklamanın ilk satırları burada görünür.';
+    const box = $('[data-kn-prev-img]'); const src = thumbSrc();
+    box.classList.toggle('has', !!src);
+    if (src) { const img = el('img'); img.alt = ''; img.src = src; img.referrerPolicy = 'no-referrer'; box.replaceChildren(img); }
+    else box.replaceChildren(el('span', '', 'Henüz kapak yok, Thumbnail sekmesinden ekle'));
+    const t = f('title').value.trim();
+    const checks = [[!!t, `Başlık ${t.length}/100`], [!!desc.trim(), `Açıklama ${fmt(desc.length)}/5.000`], [chips.hashtags.length > 0, chips.hashtags.length ? `${chips.hashtags.length} hashtag` : 'Hashtag yok'], [chips.tags.length > 0, chips.tags.length ? `${chips.tags.length} etiket` : 'Etiket yok']];
+    $('[data-kn-seo-checks]').replaceChildren(...checks.map(([ok, txt]) => el('li', ok ? 'ok' : '', txt)));
+  }
+  $('[data-kn-copyall]').addEventListener('click', async (e) => {
+    const desc = [f('description').value.trim(), chips.hashtags.join(' ')].filter(Boolean).join('\n\n');
+    const text = `BAŞLIK:\n${f('title').value.trim()}\n\nAÇIKLAMA:\n${desc}\n\nETİKETLER:\n${chips.tags.join(', ')}`;
+    if (await copyText(text)) flash(e.currentTarget, 'Kopyalandı ✓');
+  });
+
+  // ---------- Küçük soru penceresi (bağlantı girmek için) ----------
+  const ask = document.querySelector('[data-kn-ask]');
+  function askText(title, value) {
+    return new Promise((done) => {
+      ask.querySelector('[data-kn-ask-h]').textContent = title;
+      const inp = ask.querySelector('[data-kn-ask-in]'); inp.value = value || ''; inp.placeholder = 'https://…';
+      ask.returnValue = '';
+      ask.addEventListener('close', () => done(ask.returnValue === 'ok' ? inp.value.trim() : null), { once: true });
+      ask.showModal(); inp.focus();
+    });
+  }
+
+  // ---------- Thumbnail ----------
+  function thumbUi() {
+    const src = thumbSrc(); const img = $('[data-kn-thumb-img]');
+    img.hidden = !src; $('[data-kn-thumb-empty]').hidden = !!src; $('[data-kn-thumb-del]').hidden = !src;
+    if (src) { img.referrerPolicy = 'no-referrer'; img.src = src; } else img.removeAttribute('src');
+  }
+  $('[data-kn-thumb-file]').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; e.target.value = ''; const box = errBox('thumbnail'); show(box, '');
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { show(box, 'Görsel 2 MB\'tan büyük. YouTube da kabul etmez; küçültüp tekrar dene.'); return; }
+    try {
+      await save();
+      const j = await (await api(`/api/kanal/kart/${cur.id}/kapak`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })).json();
+      cur.hasThumb = j.task.hasThumb; cur.updatedAt = j.task.updatedAt; put(j.task); thumbUi(); refresh();
+    } catch (er) { show(box, er.message); }
+  });
+  $('[data-kn-thumb-link]').addEventListener('click', async () => {
+    const url = await askText('Görsel bağlantısı', cur.thumbUrl); if (url === null) return;
+    const box = errBox('thumbnail'); show(box, '');
+    try { await save(); const j = await post(`/api/kanal/kart/${cur.id}`, { thumbUrl: url }); cur.thumbUrl = j.task.thumbUrl; put(j.task); thumbUi(); refresh(); } catch (e) { show(box, e.message); }
+  });
+  $('[data-kn-thumb-del]').addEventListener('click', async () => {
+    if (!confirm('Kapak kaldırılsın mı?')) return;
+    try { await save(); const j = await post(`/api/kanal/kart/${cur.id}/kapak-sil`); cur.hasThumb = false; cur.thumbUrl = ''; put(j.task); thumbUi(); refresh(); } catch (e) { show(errBox('thumbnail'), e.message); }
+  });
+
+  // ---------- Ses ----------
+  const DEF_V = { speed: 1, volume: 0, temp: 0.7 };
+  const vIn = (k) => $(`[data-kn-v="${k}"]`);
+  const outFmt = { speed: (v) => `${Number(v).toFixed(2)}×`, volume: (v) => `${v > 0 ? '+' : ''}${v} dB`, temp: (v) => Number(v).toFixed(2) };
+  function loadVoiceUi() {
+    for (const k of ['speed', 'volume', 'temp']) { vIn(k).value = cur.voice[k]; $(`[data-kn-out="${k}"]`).textContent = outFmt[k](cur.voice[k]); }
+    if (cur.voice.model) vIn('model').value = cur.voice.model;
+    vIn('delivery').value = cur.voice.delivery || '';
+    $('[data-kn-voice-cur]').textContent = cur.voice.voiceId ? `🎙 ${cur.voice.voiceName || cur.voice.voiceId}` : 'Varsayılan ses (Fish)';
+  }
+  for (const k of ['speed', 'volume', 'temp']) vIn(k).addEventListener('input', () => { cur.voice[k] = Number(vIn(k).value); $(`[data-kn-out="${k}"]`).textContent = outFmt[k](cur.voice[k]); markDirty(); });
+  for (const k of ['model', 'delivery']) vIn(k).addEventListener('change', () => { cur.voice[k] = vIn(k).value; markDirty(); });
+  $('[data-kn-vreset]').addEventListener('click', () => { Object.assign(cur.voice, DEF_V); loadVoiceUi(); markDirty(); });
+  function useVoice(id, name) { cur.voice.voiceId = id; cur.voice.voiceName = name || ''; loadVoiceUi(); markDirty(); }
+
+  const myv = $('[data-kn-myvoices]');
+  $('[data-kn-load-voices]').addEventListener('click', async (e) => {
+    const box = errBox('voice'); show(box, '');
+    try {
+      const j = await (await api('/api/ses/sesler')).json();
+      myv.replaceChildren(el('option', '', j.voices.length ? 'Seslerimden seç…' : 'Kayıtlı sesin yok'));
+      myv.firstChild.value = '';
+      for (const v of j.voices) { const o = el('option', '', v.title); o.value = v.id; myv.append(o); }
+      flash(e.currentTarget, `${j.voices.length} ses`);
+    } catch (er) { show(box, er.message); }
+  });
+  myv.addEventListener('change', () => { if (myv.value) useVoice(myv.value, myv.selectedOptions[0].textContent); });
+
+  const vlist = $('[data-kn-vlist]'); let player = null;
+  async function searchVoices() {
+    const box = errBox('voice'); show(box, '');
+    const qs = new URLSearchParams({ q: $('[data-kn-vq]').value.trim(), dil: 'tr', sirala: 'score' });
+    try {
+      const j = await (await api('/api/ses/kesfet?' + qs)).json();
+      vlist.replaceChildren(...(j.voices || []).slice(0, 12).map((v) => {
+        const li = el('li'); li.append(el('span', '', v.title));
+        if (v.sample) { const p = el('button', '', '▶'); p.type = 'button'; p.setAttribute('aria-label', `${v.title} örneğini dinle`); p.addEventListener('click', () => { if (player) player.pause(); player = new Audio(v.sample); player.play().catch(() => {}); }); li.append(p); }
+        const u = el('button', '', 'Kullan'); u.type = 'button'; u.addEventListener('click', () => useVoice(v.id, v.title)); li.append(u);
+        return li;
+      }));
+      if (!vlist.childNodes.length) vlist.append(el('li', 'muted small', 'Ses bulunamadı.'));
+    } catch (er) { show(box, er.message); }
+  }
+  $('[data-kn-vsearch]').addEventListener('click', searchVoices);
+  $('[data-kn-vq]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchVoices(); } });
+  $('[data-kn-vuse]').addEventListener('click', () => {
+    const raw = $('[data-kn-vid]').value.trim(); const m = raw.match(/([A-Za-z0-9_-]{16,64})\/?(?:[?#].*)?$/);
+    if (!m) { show(errBox('voice'), 'Geçerli bir ses kimliği ya da fish.audio ses adresi yapıştır.'); return; }
+    show(errBox('voice'), ''); useVoice(m[1], ''); $('[data-kn-vid]').value = '';
+  });
+
+  async function loadAudio() {
+    if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+    const blob = cur.voice.ready ? await audioGet(cur.id) : null;
+    const src = blob ? (audioUrl = URL.createObjectURL(blob)) : cur.voice.audioUrl;
+    const a = $('[data-kn-audio]'); $('[data-kn-audio-box]').hidden = !src;
+    $('[data-kn-audio-del]').hidden = !(src || cur.voice.ready);
+    $('[data-kn-audio-hint]').hidden = !blob;
+    const dl = $('[data-kn-audio-dl]'); dl.hidden = !blob; if (blob) { dl.href = audioUrl; dl.download = (cur.voice.audioName || 'seslendirme.mp3'); }
+    if (src) a.src = src; else a.removeAttribute('src');
+    let label = 'Henüz seslendirme yok';
+    if (blob) label = `Seslendirme hazır · ${cur.voice.audioName || 'seslendirme.mp3'}`;
+    else if (cur.voice.audioUrl) label = 'Ses bağlantısı eklendi';
+    else if (cur.voice.ready) label = 'Ses dosyası başka bir tarayıcıda kaydedilmiş; burada yok';
+    $('[data-kn-audio-label]').textContent = label;
+  }
+  async function setAudio(blob, name) {
+    await audioPut(cur.id, blob);
+    cur.voice.ready = true; cur.voice.audioName = name; markDirty(); await save(); await loadAudio(); refresh();
+  }
+  $('[data-kn-audio-file]').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    try { await setAudio(file, file.name.slice(0, 120)); } catch (er) { show(errBox('voice'), er.message || 'Ses dosyası kaydedilemedi.'); }
+  });
+  $('[data-kn-audio-link]').addEventListener('click', async () => {
+    const url = await askText('Ses bağlantısı', cur.voice.audioUrl); if (url === null) return;
+    cur.voice.audioUrl = url; markDirty(); await save();
+    if (url && !cur.voice.audioUrl) show(errBox('voice'), 'Bağlantı http:// ya da https:// ile başlamalı.');
+    loadAudio(); refresh();
+  });
+  $('[data-kn-audio-del]').addEventListener('click', async () => {
+    if (!confirm('Seslendirme kaldırılsın mı?')) return;
+    await audioDel(cur.id); cur.voice.ready = false; cur.voice.audioUrl = ''; cur.voice.audioName = ''; markDirty(); await save(); loadAudio(); refresh();
+  });
+
+  // Uzun senaryo cümle sınırlarından küçük parçalara bölünür (ses stüdyosuyla aynı yol)
+  const enc = new TextEncoder(); const bytes = (s) => enc.encode(s).length;
+  const PART = Math.min(600, MAX_BYTES - 100);
+  function split(t, limit = PART) {
+    const sentences = t.replace(/\r/g, '').match(/[^.!?…\n]+[.!?…]*["'”’)]*\s*|\n+/g) || [t];
+    const parts = []; let c = '';
+    const push = () => { if (c.trim()) parts.push(c.trim()); c = ''; };
+    for (const s of sentences) {
+      if (bytes(c + s) <= limit) { c += s; continue; }
+      push();
+      if (bytes(s) <= limit) { c = s; continue; }
+      for (const w of s.split(/(\s+)/)) { if (bytes(c + w) > limit) push(); c += w; }
+    }
+    push(); return parts;
+  }
+  const speakBtn = $('[data-kn-speak]'); const speakSt = $('[data-kn-speak-status]');
+  speakBtn.addEventListener('click', async () => {
+    const box = errBox('voice'); show(box, '');
+    if (!FISH) { show(box, 'Seslendirme için FISH_API_KEY tanımlı değil.'); return; }
+    const text = f('script').value.trim();
+    if (!text) { show(box, 'Önce Senaryo sekmesinde bir senaryo yaz.'); return; }
+    const parts = split(text);
+    if (cur.voice.delivery) parts[0] = `[${cur.voice.delivery}] ${parts[0]}`;
+    const id = cur.id; const v = { ...cur.voice }; const blobs = [];
+    speakBtn.disabled = true;
+    try {
+      for (let i = 0; i < parts.length; i++) {
+        speakSt.textContent = `Seslendiriliyor… ${i + 1}/${parts.length}`;
+        let res;
+        try {
+          res = await api('/api/ses/seslendir', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: parts[i], voiceId: v.voiceId, model: v.model || vIn('model').value, speed: v.speed, volume: v.volume, temperature: v.temp }) });
+        } catch (e) {
+          const half = Math.floor(bytes(parts[i]) / 2);
+          if (!(e.status === 502 || e.status === 504) || half < 150) throw e;
+          const smaller = split(parts[i], half); if (smaller.length < 2) throw e;
+          parts.splice(i, 1, ...smaller); i--; continue;
+        }
+        blobs.push(await res.blob());
+      }
+      if (!cur || cur.id !== id) { await audioPut(id, new Blob(blobs, { type: 'audio/mpeg' })); speakSt.textContent = 'Hazır.'; return; }
+      await setAudio(new Blob(blobs, { type: 'audio/mpeg' }), 'seslendirme.mp3');
+      speakSt.textContent = 'Hazır. Ses bu tarayıcıda kaydedildi.';
+    } catch (e) {
+      speakSt.textContent = blobs.length ? `${blobs.length}/${parts.length} parça bitti, kalanı yapılamadı.` : '';
+      show(box, e.message);
+    } finally { speakBtn.disabled = false; }
+  });
+
+  // ---------- Yayınla: hazırlık ve takvim ----------
+  function readiness() {
+    const d = liveDone();
+    const items = [
+      ['script', '📄', 'Senaryo yazıldı', d.script ? `${fmt(f('script').value.trim().split(/\s+/).length)} kelime` : 'Henüz senaryo yok'],
+      ['voice', '🔊', 'Ses hazır', d.voice ? (cur.voice.audioName || 'Bağlantı eklendi') : 'Henüz ses yok'],
+      ['thumbnail', '🖼', 'Kapak hazır', d.thumbnail ? 'Kapak eklendi' : 'Bu kartta kapak yok'],
+      ['seo', '≡', 'SEO hazır', d.seo ? `${chips.tags.length} etiket, ${chips.hashtags.length} hashtag` : 'Açıklama boş'],
+    ];
+    const n = items.filter(([k]) => d[k]).length;
+    $('[data-kn-ring]').style.setProperty('--p', String(n * 25));
+    $('[data-kn-ring-n]').textContent = `${n}/4`;
+    $('[data-kn-ready-h]').textContent = n === 4 ? 'Yayına hazır' : n ? 'Yolda' : 'Başlanmadı';
+    $('[data-kn-ready-list]').replaceChildren(...items.map(([k, ic, name, sub]) => {
+      const r = el('div', 'kn-ritem' + (d[k] ? ' ok' : '')); r.append(el('i', '', d[k] ? '✓' : ic));
+      const t = el('div'); t.append(el('b', '', name), el('small', '', sub));
+      const b = el('button', '', `${NAMES[k]} →`); b.type = 'button'; b.addEventListener('click', () => openTab(k));
+      r.append(t, b); return r;
+    }));
+    const w = $('[data-kn-when]'); const un = $('[data-kn-unschedule]');
+    w.textContent = cur.publish.at ? `Planlanan yayın: ${whenText(cur.publish.at)}` : 'Bir gün seç, sonra saati ayarla.';
+    un.hidden = !cur.publish.at;
+  }
+  let calMonth = new Date();
+  function calendar() {
+    const box = $('[data-kn-cal]');
+    const y = calMonth.getFullYear(); const m = calMonth.getMonth();
+    const head = el('div', 'kn-cal-h'); const prev = el('button', '', '‹'); const next = el('button', '', '›'); prev.type = next.type = 'button';
+    prev.setAttribute('aria-label', 'Önceki ay'); next.setAttribute('aria-label', 'Sonraki ay');
+    prev.addEventListener('click', () => { calMonth = new Date(y, m - 1, 1); calendar(); });
+    next.addEventListener('click', () => { calMonth = new Date(y, m + 1, 1); calendar(); });
+    const label = calMonth.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+    const nav = el('span'); nav.append(prev, document.createTextNode(' '), next);
+    head.append(el('span', '', label[0].toLocaleUpperCase('tr-TR') + label.slice(1)), nav);
+    const g = el('div', 'kn-cal-g');
+    for (const d of ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz']) g.append(el('span', '', d));
+    const offset = (new Date(y, m, 1).getDay() + 6) % 7;
+    for (let i = 0; i < offset; i++) g.append(el('span'));
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const sel = cur.publish.at ? new Date(cur.publish.at) : null;
+    const days = new Date(y, m + 1, 0).getDate();
+    for (let d = 1; d <= days; d++) {
+      const day = new Date(y, m, d); const b = el('button', '', String(d)); b.type = 'button';
+      b.disabled = day < today;
+      if (day.getTime() === today.getTime()) b.classList.add('today');
+      if (sel && sel.getFullYear() === y && sel.getMonth() === m && sel.getDate() === d) { b.classList.add('sel'); b.setAttribute('aria-pressed', 'true'); }
+      b.setAttribute('aria-label', day.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }));
+      b.addEventListener('click', () => schedule(day));
+      g.append(b);
+    }
+    box.replaceChildren(head, g);
+  }
+  function schedule(day) {
+    const [hh, mm] = ($('[data-kn-time]').value || '18:00').split(':').map(Number);
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh || 0, mm || 0);
+    cur.publish.at = at.getTime(); markDirty(); calendar(); readiness();
+  }
+  $('[data-kn-time]').addEventListener('change', () => { if (cur && cur.publish.at) schedule(new Date(cur.publish.at)); });
+  $('[data-kn-unschedule]').addEventListener('click', () => { cur.publish.at = null; markDirty(); calendar(); readiness(); });
+
+  // Adres #kart-12 ise o kart açılır
+  const m = /^#kart-(\d+)$/.exec(location.hash);
+  if (m && tasks.some((t) => t.id === Number(m[1]))) openEditor(Number(m[1]));
+})();

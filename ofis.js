@@ -124,6 +124,12 @@ const AGENTS = [
     talks: ['melis', 'defne'], link: '/ses-studyo', needs: 'fish', statLabel: '',
     lines: ['Mikrofon hazır.', 'Bir tekrar alalım.', 'Ses kaydedildi.'] },
 
+  { id: 'kaya', name: 'Kaya', title: 'Kanal Yöneticisi', room: 'studyo', routes: ['/kanallar', '/api/kanal'], skin: '#dba67c', shirt: '#6d4bd1', hair: '#1c140e',
+    job: 'Kanalları ve her kanalın iş panosunu yönetir: bir video fikrini senaryodan yayına kadar sütun sütun yürütür.',
+    does: ['Kanal düğümlerini ve panoları tutar', 'Senaryo ve SEO için Claude komutu hazırlar', 'Sesi Sevda\'ya, kapağı Tuna\'ya yönlendirir', 'Yayın tarihini takvimde tutar'],
+    talks: ['melis', 'sevda', 'tuna', 'sinan'], link: '/kanallar', stat: 'ytTasks', statLabel: 'açık kart',
+    lines: ['Senaryo hazır, sese geçelim.', 'Kapak eksik!', 'Cuma 18:00\'e zamanladım.'] },
+
   // Bodrum
   { id: 'veli', name: 'Veli', title: 'Veritabanı Bekçisi', room: 'bodrum', routes: ['/healthz'], skin: '#d4996b', shirt: '#c99a3c', hair: '#444',
     job: 'Tüm kayıtları Postgres\'te saklar; yerelde PGlite ile çalışır.',
@@ -144,6 +150,16 @@ const FLOW = [
   { agent: 'kubra', text: 'Konuyu doğru kategoriye koyar' },
   { agent: 'orhan', text: 'Konuyu onaylar' },
   { agent: 'hakan', text: 'Yeni Mesajlar\'da duyurur' },
+  { agent: 'veli', text: 'Kalıcı olarak saklar' },
+];
+
+// Bir videonun Kanallarım panosundaki yolculuğu
+const VIDEO_FLOW = [
+  { agent: 'kaya', text: 'Video kartını açar, senaryoyu yazdırır' },
+  { agent: 'sevda', text: 'Senaryoyu seslendirir' },
+  { agent: 'tuna', text: 'Kapağı hazırlatır ve inceler' },
+  { agent: 'kaya', text: 'SEO paketini tamamlar' },
+  { agent: 'kaya', text: 'Yayın tarihine koyar' },
   { agent: 'veli', text: 'Kalıcı olarak saklar' },
 ];
 
@@ -244,4 +260,4 @@ function snapshot(app, flags, stats) {
   return { rev: hash(agents.map((a) => a.id).join(',')).toString(36), stats: { ...stats, agents: agents.length }, agents };
 }
 
-module.exports = { ROOMS, AGENTS, FLOW, roster, status, discover, routesOf, ownerOf, staff, snapshot };
+module.exports = { ROOMS, AGENTS, FLOW, VIDEO_FLOW, roster, status, discover, routesOf, ownerOf, staff, snapshot };

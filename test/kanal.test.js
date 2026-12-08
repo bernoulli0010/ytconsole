@@ -1,0 +1,183 @@
+'use strict';
+// Kanallarım testleri: kanal ekleme, pano kartları, taşıma, kapak, komut ve cevap ayrıştırma.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 'RESEND_API_KEY', 'YOUTUBE_API_KEY', 'FISH_API_KEY']) delete process.env[k];
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ytconsole-test-'));
+process.env.DATA_DIR = path.join(tmp, 'pg');
+const app = require('../server');
+const kanal = require('../kanal');
+const ofis = require('../ofis');
+
+let server, base, admin, member;
+const req = (url, cookie, opts = {}) => fetch(base + url, { redirect: 'manual', ...opts, headers: { Cookie: cookie || '', ...(opts.headers || {}) } });
+const postJson = (url, cookie, body) => req(url, cookie, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+async function register(username) {
+  const res = await fetch(base + '/kayit', {
+    method: 'POST', redirect: 'manual', body: new URLSearchParams({ username, password: 'dogru-sifre', password2: 'dogru-sifre' }),
+  });
+  return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+}
+
+before(async () => {
+  await new Promise((ok) => { server = app.listen(0, '127.0.0.1', ok); });
+  base = `http://127.0.0.1:${server.address().port}`;
+  admin = await register('yonetici'); // ilk üye yönetici olur
+  member = await register('siradan');
+});
+after(() => {
+  server.closeAllConnections();
+  server.close();
+  process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* yoksay */ } });
+});
+
+let chId, t1, t2;
+
+test('kanal: ziyaretçi ve üye sayfaları, API\'yi ve menü bağlantısını görmez', async () => {
+  for (const cookie of ['', member]) {
+    assert.equal((await req('/kanallar', cookie)).status, 404);
+    assert.equal((await req('/kanallar/1', cookie)).status, 404);
+    assert.equal((await postJson('/api/kanal/ekle', cookie, { title: 'X' })).status, 404);
+    assert.equal((await req('/api/kanal/1/kartlar', cookie)).status, 404);
+    assert.doesNotMatch(await (await req('/', cookie)).text(), /href="\/kanallar"/);
+  }
+});
+
+test('kanal: yönetici kanal ekler, düğüm olarak görür', async () => {
+  let res = await req('/kanallar', admin);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('cache-control') || '', /no-store/);
+  assert.match(await res.text(), /Henüz kanal yok/);
+  assert.equal((await postJson('/api/kanal/ekle', admin, { title: '   ' })).status, 400);
+  res = await postJson('/api/kanal/ekle', admin, { title: 'Kahve <Kanalı>' });
+  assert.equal(res.status, 200);
+  chId = (await res.json()).id;
+  const html = await (await req('/kanallar', admin)).text();
+  assert.match(html, /href="\/kanallar"/);
+  assert.match(html, new RegExp(`href="/kanallar/${chId}"`));
+  assert.match(html, /Kahve &lt;Kanalı&gt;/);
+  assert.match(html, /Bağlı değil/);
+  // Arama anahtarı yoksa açık bir hata verir
+  assert.equal((await req('/api/kanal/ara?q=kahve', admin)).status, 503);
+  for (const f of ['/static/kanal.css', '/static/kanal.js']) assert.equal((await req(f)).status, 200);
+});
+
+test('kanal: pano açılır, kart eklenir ve kaydedilir', async () => {
+  const page = await req(`/kanallar/${chId}`, admin);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /id="kn-boot"/);
+  assert.doesNotMatch(html.split('id="kn-boot">')[1].split('</script>')[0], /<\//);
+  assert.equal((await req('/kanallar/99999', admin)).status, 404);
+
+  let r = await postJson(`/api/kanal/${chId}/kart`, admin, { title: 'İlk video', stage: 'script' });
+  t1 = (await r.json()).task;
+  assert.equal(t1.stage, 'script');
+  assert.deepEqual(t1.done, { script: false, voice: false, thumbnail: false, seo: false, publish: false });
+  r = await postJson(`/api/kanal/${chId}/kart`, admin, { title: 'İkinci video', stage: 'bilinmeyen' });
+  t2 = (await r.json()).task;
+  assert.equal(t2.stage, 'script');
+
+  r = await postJson(`/api/kanal/kart/${t1.id}`, admin, {
+    script: 'Merhaba dünya. Bu bir senaryo.',
+    seo: { description: 'Açıklama', hashtags: ['kahve', '#Kahve', '#çay!'], tags: ['a', 'b', 'a'] },
+    voice: { speed: 9, voiceId: 'kötü id', ready: true, audioUrl: 'javascript:alert(1)' },
+    publish: { at: 1893456000000, videoUrl: 'https://youtu.be/x' },
+  });
+  const t = (await r.json()).task;
+  assert.equal(t.script, 'Merhaba dünya. Bu bir senaryo.');
+  assert.deepEqual(t.seo.hashtags, ['#kahve', '#çay']);
+  assert.deepEqual(t.seo.tags, ['a', 'b']);
+  assert.equal(t.voice.speed, 2);
+  assert.equal(t.voice.voiceId, '');
+  assert.equal(t.voice.audioUrl, '');
+  assert.equal(t.publish.at, 1893456000000);
+  assert.deepEqual(t.done, { script: true, voice: true, thumbnail: false, seo: true, publish: true });
+  assert.equal((await postJson(`/api/kanal/kart/${t1.id}`, admin, { title: '' })).status, 400);
+  assert.equal((await postJson(`/api/kanal/kart/${t1.id}`, admin, { thumbUrl: 'ftp://x' })).status, 400);
+});
+
+test('kanal: kartlar sütunlar arasında taşınır ve sıralanır', async () => {
+  let r = await postJson(`/api/kanal/kart/${t1.id}/tasi`, admin, { stage: 'voice' });
+  assert.equal((await r.json()).task.stage, 'voice');
+  await postJson(`/api/kanal/kart/${t2.id}/tasi`, admin, { stage: 'voice', index: 0 });
+  let list = (await (await req(`/api/kanal/${chId}/kartlar`, admin)).json()).tasks.filter((x) => x.stage === 'voice').sort((a, b) => a.sort - b.sort);
+  assert.deepEqual(list.map((x) => x.id), [t2.id, t1.id]);
+  assert.equal((await postJson(`/api/kanal/kart/${t1.id}/tasi`, admin, { stage: 'yok' })).status, 400);
+  r = await postJson(`/api/kanal/kart/${t1.id}/kopyala`, admin);
+  const copy = (await r.json()).task;
+  assert.match(copy.title, /kopya/);
+  assert.equal(copy.publish.at, null);
+  assert.equal((await postJson(`/api/kanal/kart/${copy.id}/sil`, admin)).status, 200);
+  list = (await (await req(`/api/kanal/${chId}/kartlar`, admin)).json()).tasks;
+  assert.equal(list.length, 2);
+});
+
+test('kanal: kapak yalnızca gerçek görsel olarak kabul edilir', async () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]);
+  let r = await req(`/api/kanal/kart/${t1.id}/kapak`, admin, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: Buffer.from('<svg onload=alert(1)>') });
+  assert.equal(r.status, 400);
+  r = await req(`/api/kanal/kart/${t1.id}/kapak`, admin, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: png });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).task.done.thumbnail, true);
+  r = await req(`/api/kanal/kart/${t1.id}/kapak`, admin);
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  assert.equal((await req(`/api/kanal/kart/${t1.id}/kapak`, member)).status, 404);
+  r = await postJson(`/api/kanal/kart/${t1.id}/kapak-sil`, admin);
+  assert.equal((await r.json()).task.done.thumbnail, false);
+});
+
+test('kanal: claude komutu ve cevabı', async () => {
+  let r = await postJson('/api/kanal/komut', admin, { kind: 'script', tid: t1.id, options: { style: 'hikaye', length: 'kisa', lang: 'en' } });
+  const { prompt } = await r.json();
+  assert.match(prompt, /İlk video/);
+  assert.match(prompt, /Hikâye anlatımı/);
+  assert.match(prompt, /İngilizce/);
+  assert.match(prompt, /=== SENARYO ===/);
+  r = await postJson('/api/kanal/komut', admin, { kind: 'seo', tid: t1.id });
+  assert.match((await r.json()).prompt, /Merhaba dünya/);
+  assert.equal((await postJson('/api/kanal/komut', admin, { kind: 'x', tid: t1.id })).status, 400);
+  assert.equal((await postJson('/api/kanal/komut', admin, { kind: 'seo', tid: 99999 })).status, 404);
+
+  const reply = 'İşte:\n=== SENARYO ===\nBir zamanlar.\n\nSon.\n=== AÇIKLAMA ===\nGüzel bir video.\n=== HASHTAG ===\n#kahve #tarih\n=== ETİKET ===\nkahve, tarih, kahve';
+  r = await postJson('/api/kanal/cevap', admin, { kind: 'script', text: reply });
+  const j = await r.json();
+  assert.equal(j.script, 'Bir zamanlar.\n\nSon.');
+  assert.deepEqual(j.seo, { description: 'Güzel bir video.', hashtags: ['#kahve', '#tarih'], tags: ['kahve', 'tarih'] });
+  r = await postJson('/api/kanal/cevap', admin, { kind: 'script', text: 'Düz bir senaryo metni.' });
+  assert.deepEqual(await r.json(), { script: 'Düz bir senaryo metni.' });
+  assert.equal((await postJson('/api/kanal/cevap', admin, { kind: 'seo', text: 'başlıksız' })).status, 422);
+  assert.equal((await postJson('/api/kanal/cevap', admin, { kind: 'script', text: '' })).status, 422);
+});
+
+test('kanal: ofiste Kaya çalışanı ve sayacı', async () => {
+  const kaya = ofis.AGENTS.find((a) => a.id === 'kaya');
+  assert.ok(kaya);
+  assert.deepEqual(kaya.routes, ['/kanallar', '/api/kanal']);
+  // Kanal adresleri sahipsiz kalmaz: oryantasyona düşmez
+  assert.ok(!ofis.discover(app).some((a) => a.id === 'yeni-kanallar' || a.id === 'yeni-kanal'));
+  for (const f of ofis.VIDEO_FLOW) assert.ok(ofis.AGENTS.some((a) => a.id === f.agent));
+  const snap = await (await req('/api/ofis', admin)).json();
+  assert.equal(snap.stats.channels, 1);
+  assert.equal(snap.agents.find((a) => a.id === 'kaya').value, 2);
+  assert.match(await (await req('/ofis', admin)).text(), /Bir videonun ofisteki yolculuğu/);
+});
+
+test('kanal: kanal silinince kartları da silinir', async () => {
+  assert.equal((await postJson(`/api/kanal/${chId}/sil`, admin)).status, 200);
+  assert.equal((await req(`/api/kanal/${chId}/kartlar`, admin)).status, 404);
+  assert.equal((await postJson(`/api/kanal/kart/${t1.id}`, admin, { title: 'x' })).status, 404);
+});
+
+test('kanal: yardımcılar', () => {
+  assert.equal(kanal.imageType(Buffer.from([0xff, 0xd8, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0])), 'image/jpeg');
+  assert.equal(kanal.imageType(Buffer.from('GIF89a......')), null);
+  assert.equal(kanal.cleanUrl('javascript:alert(1)'), '');
+  assert.equal(kanal.cleanTitle('  a\n b  '), 'a b');
+  const many = Array.from({ length: 200 }, (_, i) => 'etiket' + i);
+  assert.ok(kanal.cleanSeo({ tags: many }).tags.join(',').length <= 500);
+});

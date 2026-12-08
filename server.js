@@ -12,6 +12,7 @@ const postgen = require('./postgen');
 const stil = require('./stil');
 const ofis = require('./ofis');
 const fish = require('./fish');
+const kanal = require('./kanal');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -716,8 +717,8 @@ app.post('/api/stil/cevap', thumbApi, express.json({ limit: '200kb' }), (req, re
 // Forumun her parçası bir ofis çalışanı olarak gösterilir. Sunucuya eklenen yeni
 // adresler kendiliğinden yeni çalışan olur; pano /api/ofis ile canlı tazelenir. Konum etiketi verilmez.
 async function ofisData() {
-  const [st, pending, sessions, online] = await Promise.all([one(q.stats), one(q.countPending), one(q.countSessions, [Date.now()]), onlineStats()]);
-  const stats = { users: st.users, threads: st.threads, posts: st.posts, pending: pending.c, sessions: sessions.c, online: online.total };
+  const [st, pending, sessions, online, kc] = await Promise.all([one(q.stats), one(q.countPending), one(q.countSessions, [Date.now()]), onlineStats(), one(kq.counts)]);
+  const stats = { users: st.users, threads: st.threads, posts: st.posts, pending: pending.c, sessions: sessions.c, online: online.total, channels: kc.channels, ytTasks: kc.tasks };
   const flags = { google: google.enabled(), mail: mail.enabled(), youtube: thumb.youtubeOn(), fish: fish.enabled() };
   return { stats, flags };
 }
@@ -725,7 +726,7 @@ app.get('/ofis', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const { stats, flags } = await ofisData();
   const snap = ofis.snapshot(app, flags, stats);
-  await page(req, res, 'ofis', { title: 'Ajan Ofisi', rooms: ofis.roster(app, flags, stats), flow: ofis.FLOW, agents: ofis.staff(app), stats: snap.stats, rev: snap.rev }, null);
+  await page(req, res, 'ofis', { title: 'Ajan Ofisi', rooms: ofis.roster(app, flags, stats), flow: ofis.FLOW, videoFlow: ofis.VIDEO_FLOW, agents: ofis.staff(app), stats: snap.stats, rev: snap.rev }, null);
 });
 app.get('/api/ofis', adminApi, async (req, res) => {
   const { stats, flags } = await ofisData();
@@ -867,7 +868,7 @@ app.post('/api/ses/seslendir', adminApi, sesJson, async (req, res) => {
   if (tooMany('sest' + req.user.id, 150, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla seslendirme yaptın. Biraz bekle.' });
   const b = req.body || {};
   try {
-    const audio = await fish.tts({ text: str(b.text), voiceId: str(b.voiceId), model: str(b.model), speed: b.speed });
+    const audio = await fish.tts({ text: str(b.text), voiceId: str(b.voiceId), model: str(b.model), speed: b.speed, volume: b.volume ?? undefined, temperature: b.temperature ?? undefined });
     res.type('audio/mpeg').send(audio);
   } catch (err) { sesFail(res, err); }
 });
@@ -893,6 +894,216 @@ app.post('/api/ses/tasarla', adminApi, sesJson, async (req, res) => {
 app.post('/api/ses/sil/:id', adminApi, async (req, res) => {
   if (tooMany('sess' + req.user.id, 30, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla istek. Biraz bekle.' });
   try { await fish.deleteVoice(req.params.id); res.json({ ok: true }); } catch (err) { sesFail(res, err); }
+});
+
+// ---------- Kanallarım: kanal düğümleri ve iş panosu (yalnızca yönetici) ----------
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+const kq = {
+  channels: `SELECT c.*, (SELECT COALESCE(json_object_agg(stage, n), '{}')::text FROM
+      (SELECT stage, COUNT(*)::int AS n FROM forum.yt_tasks WHERE channel_id = c.id GROUP BY stage) z) AS counts
+    FROM forum.yt_channels c ORDER BY c.sort, c.id`,
+  channel: 'SELECT * FROM forum.yt_channels WHERE id = $1',
+  channelByYt: 'SELECT id FROM forum.yt_channels WHERE yt_id = $1',
+  insChannel: `INSERT INTO forum.yt_channels(yt_id, title, thumb, subscribers, sort, created_by, created_at)
+    VALUES($1,$2,$3,$4,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_channels),$5,$6) RETURNING id`,
+  delChannel: 'DELETE FROM forum.yt_channels WHERE id = $1 RETURNING id',
+  renameChannel: 'UPDATE forum.yt_channels SET title = $1 WHERE id = $2 RETURNING id',
+  tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
+    FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
+  task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
+    FROM forum.yt_tasks WHERE id = $1`,
+  insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_type, thumb_data, created_at, updated_at)
+    VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING id`,
+  updTask: `UPDATE forum.yt_tasks SET title = $1, script = $2, voice = $3, seo = $4, publish = $5, thumb_url = $6, updated_at = $7 WHERE id = $8`,
+  delTask: 'DELETE FROM forum.yt_tasks WHERE id = $1 RETURNING id',
+  stageIds: 'SELECT id FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $2 AND id <> $3 ORDER BY sort, id',
+  setPlace: 'UPDATE forum.yt_tasks SET stage = $1, sort = $2, updated_at = $3 WHERE id = $4',
+  setSort: 'UPDATE forum.yt_tasks SET sort = $1 WHERE id = $2',
+  thumb: 'SELECT thumb_type, thumb_data FROM forum.yt_tasks WHERE id = $1',
+  thumbCopy: 'SELECT thumb_type, thumb_data FROM forum.yt_tasks WHERE id = $1',
+  setThumb: 'UPDATE forum.yt_tasks SET thumb_type = $1, thumb_data = $2, updated_at = $3 WHERE id = $4',
+  counts: 'SELECT (SELECT COUNT(*)::int FROM forum.yt_channels) AS channels, (SELECT COUNT(*)::int FROM forum.yt_tasks WHERE stage <> \'published\') AS tasks',
+};
+const kJson = express.json({ limit: '300kb' });
+const kFail = (res, err) => {
+  if (err instanceof kanal.KanalError) return res.status(422).json({ error: err.message });
+  console.error('kanal:', err && err.message);
+  return res.status(500).json({ error: 'Beklenmeyen bir hata oldu. Biraz sonra tekrar dene.' });
+};
+const channelView = (c) => {
+  let counts = {};
+  try { counts = JSON.parse(c.counts || '{}') || {}; } catch { /* yoksay */ }
+  return { id: c.id, ytId: c.yt_id, title: c.title, thumb: c.thumb, subscribers: c.subscribers, counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+};
+async function loadTask(req, res, raw = req.params.tid) {
+  const id = toInt(raw);
+  const row = id && await one(kq.task, [id]);
+  if (!row) { res.status(404).json({ error: 'Kart bulunamadı. Sayfayı yenile.' }); return null; }
+  return row;
+}
+
+app.get('/kanallar', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const channels = (await all(kq.channels)).map(channelView);
+  await page(req, res, 'kanallar', { title: 'Kanallarım', channels, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
+});
+app.get('/kanallar/:id', requireAdmin, async (req, res) => {
+  const id = toInt(req.params.id);
+  const c = id && await one(kq.channel, [id]);
+  if (!c) return notFound(req, res);
+  res.set('Cache-Control', 'private, no-store');
+  const tasks = (await all(kq.tasks, [id])).map(kanal.card);
+  await page(req, res, 'kanal', {
+    title: c.title, channel: c, tasks, k: kanal, fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES,
+  }, null);
+});
+
+app.get('/api/kanal/ara', adminApi, async (req, res) => {
+  const qs = str(req.query.q).trim().slice(0, 100);
+  if (!postgen.youtubeOn()) return res.status(503).json({ error: 'Kanal araması için YOUTUBE_API_KEY tanımlı değil. Kanalı yalnızca adıyla ekleyebilirsin.' });
+  if (qs.length < 2) return res.json({ channels: [] });
+  if (tooMany('kna' + req.user.id, 40, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla arama yaptın. Biraz bekle.' });
+  try { res.json({ channels: await postgen.searchChannels(qs) }); } catch (err) { pgFail(res, err); }
+});
+
+app.post('/api/kanal/ekle', adminApi, kJson, async (req, res) => {
+  const b = req.body || {};
+  if (tooMany('kne' + req.user.id, 30, HOUR)) return res.status(429).json({ error: 'Çok fazla kanal ekledin. Biraz bekle.' });
+  let ytId = null; let title = kanal.cleanTitle(b.title); let thumbUrl = ''; let subs = null;
+  if (b.ytId) {
+    if (!/^UC[\w-]{22}$/.test(str(b.ytId))) return res.status(400).json({ error: 'Geçersiz kanal.' });
+    ytId = b.ytId;
+    if (await one(kq.channelByYt, [ytId])) return res.status(409).json({ error: 'Bu kanal zaten ekli.' });
+    try {
+      const info = await postgen.channelInfo(ytId);
+      if (info) { title = kanal.cleanTitle(info.title) || title; subs = info.subscribers; }
+    } catch { /* bilgi alınamazsa aramadaki adla devam edilir */ }
+    thumbUrl = kanal.cleanUrl(b.thumb);
+    if (thumbUrl && !/^https:\/\/[a-z0-9.-]*(ggpht|googleusercontent|ytimg)\.com\//.test(thumbUrl)) thumbUrl = '';
+  }
+  if (!title) return res.status(400).json({ error: 'Kanalın adını yaz.' });
+  const r = await one(kq.insChannel, [ytId, title, thumbUrl, subs, req.user.id, Date.now()]);
+  res.json({ id: r.id });
+});
+app.post('/api/kanal/:id/ad', adminApi, kJson, async (req, res) => {
+  const title = kanal.cleanTitle(req.body && req.body.title);
+  if (!title) return res.status(400).json({ error: 'Kanalın adını yaz.' });
+  const r = await one(kq.renameChannel, [title, toInt(req.params.id)]);
+  if (!r) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  res.json({ ok: true, title });
+});
+app.post('/api/kanal/:id/sil', adminApi, async (req, res) => {
+  const r = await one(kq.delChannel, [toInt(req.params.id)]);
+  if (!r) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  res.json({ ok: true });
+});
+
+app.get('/api/kanal/:id/kartlar', adminApi, async (req, res) => {
+  const id = toInt(req.params.id);
+  if (!id || !await one(kq.channel, [id])) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  res.json({ tasks: (await all(kq.tasks, [id])).map(kanal.card) });
+});
+app.post('/api/kanal/:id/kart', adminApi, kJson, async (req, res) => {
+  const id = toInt(req.params.id);
+  if (!id || !await one(kq.channel, [id])) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  const b = req.body || {};
+  const title = kanal.cleanTitle(b.title);
+  if (!title) return res.status(400).json({ error: 'Kartın başlığını (video adını) yaz.' });
+  const stage = kanal.STAGE_IDS.includes(b.stage) ? b.stage : 'script';
+  if (tooMany('knk' + req.user.id, 200, HOUR)) return res.status(429).json({ error: 'Çok fazla kart açtın. Biraz bekle.' });
+  const r = await one(kq.insTask, [id, title, stage, '', '{}', '{}', '{}', '', null, null, Date.now()]);
+  res.json({ task: kanal.card(await one(kq.task, [r.id])) });
+});
+
+// Kartın içeriğini kaydeder: yalnızca gönderilen alanlar değişir
+app.post('/api/kanal/kart/:tid', adminApi, kJson, async (req, res) => {
+  const row = await loadTask(req, res);
+  if (!row) return;
+  const t = kanal.card(row);
+  const b = req.body || {};
+  const title = b.title !== undefined ? kanal.cleanTitle(b.title) : t.title;
+  if (!title) return res.status(400).json({ error: 'Başlık boş olamaz.' });
+  const script = b.script !== undefined ? str(b.script).replace(/\r/g, '').slice(0, kanal.MAX.script) : t.script;
+  const voice = b.voice !== undefined ? kanal.cleanVoice({ ...t.voice, ...b.voice }) : t.voice;
+  const seo = b.seo !== undefined ? kanal.cleanSeo({ ...t.seo, ...b.seo }) : t.seo;
+  const publish = b.publish !== undefined ? kanal.cleanPublish({ ...t.publish, ...b.publish }) : t.publish;
+  const thumbUrl = b.thumbUrl !== undefined ? kanal.cleanUrl(b.thumbUrl) : t.thumbUrl;
+  if (b.thumbUrl && !thumbUrl) return res.status(400).json({ error: 'Görsel bağlantısı http:// ya da https:// ile başlamalı.' });
+  await all(kq.updTask, [title, script, JSON.stringify(voice), JSON.stringify(seo), JSON.stringify(publish), thumbUrl, Date.now(), t.id]);
+  res.json({ task: kanal.card(await one(kq.task, [t.id])) });
+});
+
+// Kartı bir sütuna ve sıraya taşır; sütundaki diğer kartların sırası yeniden yazılır
+app.post('/api/kanal/kart/:tid/tasi', adminApi, kJson, async (req, res) => {
+  const row = await loadTask(req, res);
+  if (!row) return;
+  const b = req.body || {};
+  if (!kanal.STAGE_IDS.includes(b.stage)) return res.status(400).json({ error: 'Geçersiz sütun.' });
+  await db.tx(async (c) => {
+    const ids = (await c.query(kq.stageIds, [row.channel_id, b.stage, row.id])).map((r) => r.id);
+    const at = Math.min(Math.max(0, Number.isInteger(b.index) ? b.index : ids.length), ids.length);
+    ids.splice(at, 0, row.id);
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] === row.id) await c.query(kq.setPlace, [b.stage, i + 1, Date.now(), row.id]);
+      else await c.query(kq.setSort, [i + 1, ids[i]]);
+    }
+  });
+  res.json({ task: kanal.card(await one(kq.task, [row.id])) });
+});
+
+app.post('/api/kanal/kart/:tid/kopyala', adminApi, async (req, res) => {
+  const row = await loadTask(req, res);
+  if (!row) return;
+  const img = await one(kq.thumbCopy, [row.id]);
+  const title = kanal.cleanTitle(row.title + ' (kopya)');
+  const r = await one(kq.insTask, [row.channel_id, title, row.stage, row.script, row.voice, row.seo, '{}', row.thumb_url, img.thumb_type, img.thumb_data, Date.now()]);
+  res.json({ task: kanal.card(await one(kq.task, [r.id])) });
+});
+app.post('/api/kanal/kart/:tid/sil', adminApi, async (req, res) => {
+  const r = await one(kq.delTask, [toInt(req.params.tid)]);
+  if (!r) return res.status(404).json({ error: 'Kart bulunamadı.' });
+  res.json({ ok: true });
+});
+
+// Kapak görseli: ham bayt olarak gelir, en fazla 2 MB JPG/PNG/WEBP
+app.post('/api/kanal/kart/:tid/kapak', adminApi, express.raw({ type: () => true, limit: kanal.THUMB_MAX }), async (req, res) => {
+  const row = await loadTask(req, res);
+  if (!row) return;
+  const type = kanal.imageType(req.body);
+  if (!type) return res.status(400).json({ error: 'Yalnızca JPG, PNG ya da WEBP görsel yükleyebilirsin.' });
+  await all(kq.setThumb, [type, req.body, Date.now(), row.id]);
+  res.json({ task: kanal.card(await one(kq.task, [row.id])) });
+});
+app.post('/api/kanal/kart/:tid/kapak-sil', adminApi, async (req, res) => {
+  const row = await loadTask(req, res);
+  if (!row) return;
+  await all(kq.setThumb, [null, null, Date.now(), row.id]);
+  await all('UPDATE forum.yt_tasks SET thumb_url = \'\' WHERE id = $1', [row.id]);
+  res.json({ task: kanal.card(await one(kq.task, [row.id])) });
+});
+app.get('/api/kanal/kart/:tid/kapak', adminApi, async (req, res) => {
+  const r = await one(kq.thumb, [toInt(req.params.tid)]);
+  if (!r || !r.thumb_data) return res.status(404).json({ error: 'Kapak yok.' });
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.type(r.thumb_type).send(Buffer.from(r.thumb_data));
+});
+
+// Anahtarsız yazım: claude.ai'ye yapıştırılacak komut ve geri yapıştırılan cevap
+app.post('/api/kanal/komut', adminApi, kJson, async (req, res) => {
+  const b = req.body || {};
+  const row = await loadTask(req, res, String(b.tid));
+  if (!row) return;
+  const t = kanal.card(row);
+  const c = await one(kq.channel, [row.channel_id]);
+  const o = b.options || {};
+  if (b.kind === 'script') return res.json({ prompt: kanal.scriptPrompt({ ...o, title: t.title, channel: c && c.title }) });
+  if (b.kind === 'seo') return res.json({ prompt: kanal.seoPrompt({ title: t.title, script: t.script, lang: o.lang }) });
+  if (b.kind === 'thumb') return res.json({ prompt: kanal.thumbPrompt({ title: t.title, extra: o.extra }) });
+  res.status(400).json({ error: 'Geçersiz komut türü.' });
+});
+app.post('/api/kanal/cevap', adminApi, kJson, (req, res) => {
+  const b = req.body || {};
+  try { res.json(kanal.parseReply(str(b.text).slice(0, 200000), b.kind === 'seo' ? 'seo' : 'script')); } catch (err) { kFail(res, err); }
 });
 
 // ---------- Çevrimiçi / üyeler / arama ----------

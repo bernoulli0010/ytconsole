@@ -1,0 +1,78 @@
+<%- include('partials/header') %>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Kanallarım</span></nav>
+
+<section class="kn-home" data-kn-home data-yt="<%= ytOn ? '1' : '' %>">
+  <div class="kn-head">
+    <div>
+      <h1>Kanallarım</h1>
+      <p class="muted">Her kanal bir düğüm. Düğüme tıkla, o kanalın video panosu açılsın: senaryodan yayına kadar her video bir kart.</p>
+    </div>
+    <button class="btn" type="button" data-kn-add-open>+ Kanal ekle</button>
+  </div>
+
+  <div class="kn-graph">
+    <div class="kn-hub">
+      <span class="kn-hub-dot" aria-hidden="true"></span>
+      <b>ytconsole</b>
+      <small><%= channels.length %> kanal</small>
+    </div>
+    <% if (!channels.length) { %>
+    <div class="kn-empty card">
+      <p><b>Henüz kanal yok.</b></p>
+      <p class="muted">"+ Kanal ekle" ile ilk kanalını ekle. YouTube'da arayabilir ya da yalnızca adını yazabilirsin.</p>
+    </div>
+    <% } else { %>
+    <ul class="kn-nodes">
+      <% channels.forEach(function (c) { %>
+      <li class="kn-node" data-kn-node="<%= c.id %>">
+        <a class="kn-node-in" href="/kanallar/<%= c.id %>">
+          <span class="kn-ava">
+            <% if (c.thumb) { %><img src="<%= c.thumb %>" alt="" loading="lazy" referrerpolicy="no-referrer"><% } else { %><%= c.title.slice(0, 1).toLocaleUpperCase('tr-TR') %><% } %>
+          </span>
+          <span class="kn-node-txt">
+            <b><%= c.title %></b>
+            <small><% if (c.subscribers !== null && c.subscribers !== undefined) { %><%= h.num(c.subscribers) %> abone · <% } %><%= c.total %> kart</small>
+          </span>
+          <span class="kn-conn off" title="Yayınlamak için kanal bağlantısı bir sonraki aşamada gelecek">Bağlı değil</span>
+          <span class="kn-bars" aria-label="Sütunlara göre kartlar">
+            <% stages.forEach(function (s) { var n = c.counts[s.id] || 0; %>
+            <span class="kn-bar" style="--c: <%= s.color %>" title="<%= s.name %>: <%= n %>"><i style="height: <%= Math.min(100, n * 20) %>%"></i><em><%= n %></em></span>
+            <% }) %>
+          </span>
+        </a>
+        <button class="kn-node-menu" type="button" aria-label="<%= c.title %> kanalını kaldır" title="Kanalı kaldır" data-kn-del="<%= c.id %>" data-name="<%= c.title %>">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </li>
+      <% }) %>
+    </ul>
+    <% } %>
+  </div>
+</section>
+
+<dialog class="kn-dialog" data-kn-add>
+  <form method="dialog" class="kn-dialog-in">
+    <h2>Kanal ekle</h2>
+    <% if (ytOn) { %>
+    <label class="kn-field">YouTube'da ara
+      <input type="search" maxlength="100" placeholder="Kanal adı" autocomplete="off" data-kn-q>
+    </label>
+    <ul class="kn-results" data-kn-results></ul>
+    <p class="hint">Bulamazsan aşağıya yalnızca adını yazarak da ekleyebilirsin.</p>
+    <% } else { %>
+    <p class="hint">YouTube'da arama için YOUTUBE_API_KEY tanımlı değil; kanalı adıyla ekleyebilirsin.</p>
+    <% } %>
+    <label class="kn-field">Kanal adı
+      <input type="text" maxlength="100" placeholder="Örn. Kahve Kanalı" data-kn-name>
+    </label>
+    <div class="alert" role="alert" data-kn-add-err hidden></div>
+    <div class="kn-dialog-bar">
+      <button class="btn ghost" value="cancel">Vazgeç</button>
+      <button class="btn" type="button" data-kn-add-go>Ekle</button>
+    </div>
+  </form>
+</dialog>
+
+<link rel="stylesheet" href="/static/kanal.css?v=5">
+<script src="/static/kanal.js?v=4" defer></script>
+<%- include('partials/footer') %>

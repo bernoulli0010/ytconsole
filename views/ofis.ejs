@@ -74,6 +74,15 @@
       <% }) %>
     </ol>
   </section>
+
+  <section class="card of-flow">
+    <h2>Bir videonun ofisteki yolculuğu</h2>
+    <ol>
+      <% videoFlow.forEach((f, i) => { const a = byId[f.agent]; %>
+        <li><button type="button" data-agent="<%= a.id %>"><%- person(a, 44) %><span><b><%= a.name %></b><small><%= f.text %></small></span></button></li>
+      <% }) %>
+    </ol>
+  </section>
 </section>
 
 <div class="of-drawer" data-of-drawer hidden>
