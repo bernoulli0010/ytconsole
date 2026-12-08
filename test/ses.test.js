@@ -200,3 +200,55 @@ test('ses: anahtar yoksa sayfa kurulum uyarısı gösterir, ofiste kurulum bekle
   } finally { process.env.FISH_API_KEY = 'sahte-fish-anahtari'; }
   assert.equal(fish.audioMime(MP3), 'audio/mpeg');
 });
+
+test('ses: kütüphane araması filtreleri Fish Audio\'ya doğru çevirir ve sonucu temizler', async () => {
+  calls.length = 0;
+  reply = () => new Response(JSON.stringify({ total: 30, has_more: false, items: [
+    { _id: 'c006808fee7148e5b7f8586f0a341ddf', type: 'tts', state: 'trained', title: 'Aylin', description: 'Sakin öğretmen sesi',
+      cover_image: 'coverimage/c006808fee7148e5b7f8586f0a341ddf/9972d22909', author: { nickname: 'Fish' },
+      samples: [{ text: 'Merhaba', audio: 'https://platform.r2.fish.audio/tasks/2026-10-12/89a2.mp3' }],
+      tags: ['female', 'bilinmeyen', 'narration'], languages: ['tr'], task_count: 1234, like_count: 5, licensed: true },
+    { _id: 'abcdef0123456789abcdef0123456789', type: 'tts', state: 'trained', title: 'Kötü', cover_image: 'javascript:alert(1)',
+      samples: [{ text: 'x', audio: 'https://kotu.example/a.mp3' }], tags: [] },
+    { _id: 'abcdef0123456789abcdef0123456780', type: 'svc', title: 'Ses dönüştürücü' },
+  ] }));
+  const res = await req('/api/ses/kesfet?q=anlat%C4%B1c%C4%B1&dil=tr&etiket=male,narration,hack&lisansli=1&sirala=populer&sayfa=2', admin);
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  const u = new URL(calls[0].url);
+  assert.equal(u.pathname, '/model');
+  assert.equal(u.searchParams.get('title'), 'anlatıcı');
+  assert.equal(u.searchParams.get('language'), 'tr');
+  assert.deepEqual(u.searchParams.getAll('tag'), ['male', 'narration']);   // listede olmayan etiket gönderilmez
+  assert.equal(u.searchParams.get('licensed'), 'true');
+  assert.equal(u.searchParams.get('sort_by'), 'task_count');
+  assert.equal(u.searchParams.get('page_number'), '2');
+  assert.equal(u.searchParams.get('self'), null);
+  assert.equal(j.voices.length, 2);   // ses dönüştürücü (svc) atlanır
+  assert.deepEqual(j.voices[0], {
+    id: 'c006808fee7148e5b7f8586f0a341ddf', title: 'Aylin', description: 'Sakin öğretmen sesi', author: 'Fish',
+    cover: 'https://public-platform.r2.fish.audio/coverimage/c006808fee7148e5b7f8586f0a341ddf/9972d22909',
+    sample: 'https://platform.r2.fish.audio/tasks/2026-10-12/89a2.mp3', sampleText: 'Merhaba',
+    tags: ['female', 'narration'], languages: ['tr'], uses: 1234, likes: 5, licensed: true,
+  });
+  assert.equal(j.voices[1].cover, '');    // güvensiz kapak adresi atılır
+  assert.equal(j.voices[1].sample, '');   // Fish dışı örnek ses atılır
+  assert.equal(j.more, false);            // 2. sayfada 48 ses gösterildi, toplam 30: devamı yok
+});
+
+test('ses: kütüphane varsayılanları ve tek ses bilgisi', async () => {
+  calls.length = 0;
+  reply = (url) => url.includes('/model/')
+    ? new Response(JSON.stringify({ _id: 'abcdef0123456789abcdef0123456789', type: 'tts', title: 'Tek ses', tags: ['deep'] }))
+    : new Response(JSON.stringify({ total: 0, items: [] }));
+  const j = await (await req('/api/ses/kesfet?dil=xx&sirala=pahali&sayfa=999', admin)).json();
+  assert.deepEqual(j, { voices: [], total: 0, more: false });
+  const u = new URL(calls[0].url);
+  assert.equal(u.searchParams.get('language'), null);
+  assert.equal(u.searchParams.get('sort_by'), 'score');
+  assert.equal(u.searchParams.get('page_number'), '40');
+  const v = await (await req('/api/ses/ses/abcdef0123456789abcdef0123456789', admin)).json();
+  assert.equal(v.voice.title, 'Tek ses');
+  assert.equal((await req('/api/ses/ses/kotu..id', admin)).status, 400);
+  assert.equal((await req('/api/ses/kesfet', member)).status, 404);
+});

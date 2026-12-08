@@ -149,9 +149,57 @@ async function design({ instruction, previewText }) {
   }).filter((c) => c.data);
 }
 
+// ---------- Ses kütüphanesi (Fish Audio'daki herkese açık sesler) ----------
+const LANGS = { tr: 'Türkçe', en: 'İngilizce', de: 'Almanca', es: 'İspanyolca', fr: 'Fransızca', ar: 'Arapça', ru: 'Rusça', ja: 'Japonca', '': 'Tüm diller' };
+// Fish etiketleri → Türkçe ad. Yalnızca bu listedekiler filtre olarak gönderilir.
+const TAGS = {
+  male: 'Erkek', female: 'Kadın', young: 'Genç', 'middle-aged': 'Orta yaş', old: 'Yaşlı',
+  narration: 'Anlatım', documentary: 'Belgesel', educational: 'Eğitici', 'social-media': 'Sosyal medya', 'character-voice': 'Karakter',
+  deep: 'Derin', calm: 'Sakin', energetic: 'Enerjik', dramatic: 'Dramatik', mysterious: 'Gizemli', professional: 'Profesyonel',
+  conversational: 'Sohbet', clear: 'Net', warm: 'Sıcak', authoritative: 'Otoriter', news: 'Haber', storytelling: 'Hikâye',
+};
+const SORTS = { score: 'score', populer: 'task_count', yeni: 'created_at' };
+const COVER_BASE = 'https://public-platform.r2.fish.audio/';
+const SAMPLE_URL = /^https:\/\/[a-z0-9.-]+\.fish\.audio\/[A-Za-z0-9/._-]+\.(mp3|wav|ogg|opus|m4a)$/;
+const PAGE_SIZE = 24;
+
+function cleanVoice(v) {
+  const s = (Array.isArray(v.samples) ? v.samples : []).find((x) => x && SAMPLE_URL.test(String(x.audio || '')));
+  const cover = String(v.cover_image || '');
+  const author = v.author || {};
+  return {
+    id: String(v._id || ''), title: String(v.title || 'Adsız ses').trim().slice(0, 80),
+    description: String(v.description || '').trim().slice(0, 240),
+    author: String(author.nickname || '').trim().slice(0, 40),
+    cover: /^[A-Za-z0-9/._-]+$/.test(cover) && cover ? COVER_BASE + cover : '',
+    sample: s ? s.audio : '', sampleText: s ? String(s.text || '').slice(0, 300) : '',
+    tags: (Array.isArray(v.tags) ? v.tags : []).map(String).filter((t) => TAGS[t]).slice(0, 6),
+    languages: (Array.isArray(v.languages) ? v.languages : []).map(String).slice(0, 4),
+    uses: Number(v.task_count) || 0, likes: Number(v.like_count) || 0, licensed: !!v.licensed,
+  };
+}
+
+async function explore({ q, lang, tags, licensed, sort, page }) {
+  const p = new URLSearchParams({ page_size: String(PAGE_SIZE), page_number: String(Math.min(40, Math.max(1, Number(page) || 1))), sort_by: SORTS[sort] || 'score' });
+  const text = String(q || '').trim().slice(0, 60);
+  if (text) p.set('title', text);
+  if (Object.prototype.hasOwnProperty.call(LANGS, lang) && lang) p.set('language', lang);
+  for (const t of (Array.isArray(tags) ? tags : []).filter((x) => Object.prototype.hasOwnProperty.call(TAGS, x)).slice(0, 6)) p.append('tag', t);
+  if (licensed) p.set('licensed', 'true');
+  const j = await (await call(`/model?${p}`)).json();
+  const items = (Array.isArray(j && j.items) ? j.items : []).filter((v) => v && v.type === 'tts' && v.state !== 'failed').map(cleanVoice).filter((v) => VOICE_ID.test(v.id));
+  const total = Number(j && j.total) || 0;
+  return { voices: items, total, more: !!(j && j.has_more) || (Number(page) || 1) * PAGE_SIZE < total };
+}
+
+async function voiceInfo(id) {
+  if (!VOICE_ID.test(String(id || ''))) throw new FishError('Geçersiz ses.', 400);
+  return cleanVoice(await (await call(`/model/${id}`)).json());
+}
+
 async function deleteVoice(id) {
   if (!VOICE_ID.test(String(id || ''))) throw new FishError('Geçersiz ses.', 400);
   await call(`/model/${id}`, { method: 'DELETE' });
 }
 
-module.exports = { MODELS, DEFAULT_MODEL, MAX_TTS_BYTES, MAX_AUDIO_BYTES, VOICE_ID, FishError, enabled, audioMime, tts, voices, createVoice, design, deleteVoice };
+module.exports = { LANGS, TAGS, SORTS, explore, voiceInfo, cleanVoice, MODELS, DEFAULT_MODEL, MAX_TTS_BYTES, MAX_AUDIO_BYTES, VOICE_ID, FishError, enabled, audioMime, tts, voices, createVoice, design, deleteVoice };

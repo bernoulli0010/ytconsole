@@ -832,7 +832,7 @@ app.post('/api/gonderi/cevap', adminApi, pgJson, (req, res) => {
 // Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
 app.get('/ses-studyo', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  await page(req, res, 'ses', { title: 'Ses Stüdyosu', fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES }, null);
+  await page(req, res, 'ses', { title: 'Ses Stüdyosu', fishOn: fish.enabled(), langs: fish.LANGS, tags: fish.TAGS, models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES }, null);
 });
 const sesFail = (res, err) => {
   if (err instanceof fish.FishError) {
@@ -848,6 +848,19 @@ const sesJson = express.json({ limit: '20kb' });
 app.get('/api/ses/sesler', adminApi, async (req, res) => {
   if (tooMany('sesl' + req.user.id, 60, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla istek. Biraz bekle.' });
   try { res.json({ voices: await fish.voices() }); } catch (err) { sesFail(res, err); }
+});
+
+// Fish Audio'daki herkese açık sesler: arama, dil, etiket, lisans ve sıralama
+app.get('/api/ses/kesfet', adminApi, async (req, res) => {
+  if (tooMany('sese' + req.user.id, 120, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla arama yaptın. Biraz bekle.' });
+  const tags = str(req.query.etiket).split(',').map((t) => t.trim()).filter(Boolean);
+  try {
+    res.json(await fish.explore({ q: str(req.query.q), lang: str(req.query.dil), tags, licensed: req.query.lisansli === '1', sort: str(req.query.sirala), page: req.query.sayfa }));
+  } catch (err) { sesFail(res, err); }
+});
+app.get('/api/ses/ses/:id', adminApi, async (req, res) => {
+  if (tooMany('sesi' + req.user.id, 120, HOUR / 6)) return res.status(429).json({ error: 'Çok fazla istek. Biraz bekle.' });
+  try { res.json({ voice: await fish.voiceInfo(req.params.id) }); } catch (err) { sesFail(res, err); }
 });
 
 app.post('/api/ses/seslendir', adminApi, sesJson, async (req, res) => {

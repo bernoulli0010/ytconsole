@@ -14,6 +14,7 @@
 
   <div class="ses-tabs" role="tablist" aria-label="Ses stüdyosu bölümleri">
     <button type="button" role="tab" id="ses-t-tts" aria-controls="ses-p-tts" aria-selected="true" data-ses-tab="tts">Seslendir</button>
+    <button type="button" role="tab" id="ses-t-lib" aria-controls="ses-p-lib" aria-selected="false" tabindex="-1" data-ses-tab="lib">Ses kütüphanesi</button>
     <button type="button" role="tab" id="ses-t-clone" aria-controls="ses-p-clone" aria-selected="false" tabindex="-1" data-ses-tab="clone">Ses klonla</button>
     <button type="button" role="tab" id="ses-t-design" aria-controls="ses-p-design" aria-selected="false" tabindex="-1" data-ses-tab="design">Ses tasarla</button>
     <button type="button" role="tab" id="ses-t-list" aria-controls="ses-p-list" aria-selected="false" tabindex="-1" data-ses-tab="list">Seslerim</button>
@@ -21,19 +22,24 @@
 
   <!-- Seslendir -->
   <div class="ses-panel" role="tabpanel" id="ses-p-tts" aria-labelledby="ses-t-tts" data-ses-panel="tts">
+    <div class="ses-field">
+      <span class="ses-label">Ses</span>
+      <div class="ses-pick">
+        <div class="ses-pick-card" data-ses-current></div>
+        <button class="btn ghost sm" type="button" data-ses-open-lib>Ses seç</button>
+        <button class="btn ghost sm" type="button" data-ses-reset hidden>Varsayılana dön</button>
+      </div>
+    </div>
     <div class="ses-grid">
-      <label>Ses
-        <select data-ses-voice autocomplete="off"><option value="">Varsayılan ses</option></select>
-      </label>
       <label>Model
         <select data-ses-model autocomplete="off">
           <% for (const [id, name] of Object.entries(models)) { %><option value="<%= id %>"<%= id === defModel ? ' selected' : '' %>><%= name %></option><% } %>
         </select>
       </label>
+      <label>Hız <span class="muted" data-ses-speed-val>1,0×</span>
+        <input type="range" min="0.5" max="2" step="0.1" value="1" data-ses-speed>
+      </label>
     </div>
-    <label class="ses-field">Hız <span class="muted" data-ses-speed-val>1,0×</span>
-      <input type="range" min="0.5" max="2" step="0.1" value="1" data-ses-speed>
-    </label>
     <label class="ses-field">Metin
       <textarea rows="8" maxlength="20000" placeholder="Seslendirilecek metni buraya yaz ya da yapıştır." data-ses-text></textarea>
     </label>
@@ -47,6 +53,49 @@
       <audio controls preload="none" data-ses-tts-audio></audio>
       <a class="btn ghost sm" download="seslendirme.mp3" data-ses-tts-dl>MP3 indir</a>
     </div>
+  </div>
+
+  <!-- Ses kütüphanesi -->
+  <div class="ses-panel" role="tabpanel" id="ses-p-lib" aria-labelledby="ses-t-lib" data-ses-panel="lib" hidden>
+    <div class="ses-lib-top">
+      <label class="ses-search"><span class="sr-only">Ses ara</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" maxlength="60" placeholder="Ses ara (örn. anlatıcı, belgesel)" data-ses-q>
+      </label>
+      <label><span class="sr-only">Dil</span>
+        <select data-ses-lang autocomplete="off">
+          <% for (const [id, name] of Object.entries(langs)) { %><option value="<%= id %>"<%= id === 'tr' ? ' selected' : '' %>><%= name %></option><% } %>
+        </select>
+      </label>
+      <label><span class="sr-only">Sıralama</span>
+        <select data-ses-sort autocomplete="off">
+          <option value="score">Önerilen</option>
+          <option value="populer">En çok kullanılan</option>
+          <option value="yeni">En yeni</option>
+        </select>
+      </label>
+    </div>
+    <div class="ses-filters" data-ses-filters>
+      <% const groups = [['Cinsiyet', 'one', ['male', 'female']], ['Yaş', 'one', ['young', 'middle-aged', 'old']], ['Tarz', 'many', ['narration', 'documentary', 'educational', 'social-media', 'news', 'storytelling', 'character-voice']], ['Ton', 'many', ['deep', 'calm', 'warm', 'energetic', 'dramatic', 'mysterious', 'authoritative', 'professional', 'conversational', 'clear']]]; %>
+      <% for (const [name, mode, list] of groups) { %>
+      <div class="ses-fgroup" role="group" aria-label="<%= name %>" data-mode="<%= mode %>">
+        <span class="ses-fname"><%= name %></span>
+        <% for (const t of list) { %><button type="button" class="ses-chip" aria-pressed="false" data-tag="<%= t %>"><%= tags[t] %></button><% } %>
+      </div>
+      <% } %>
+      <label class="ses-check ses-lic">
+        <input type="checkbox" data-ses-licensed>
+        <span>Yalnızca lisanslı sesler <span class="muted">(sahibinden izin alınmış)</span></span>
+      </label>
+    </div>
+    <p class="hint ses-warn">Ünlülerin, siyasetçilerin ya da başka gerçek kişilerin taklidi olan sesleri videolarında kullanma: kişilik haklarını ihlal eder, YouTube da yanıltıcı içerik sayabilir.</p>
+    <div class="ses-bar">
+      <span class="ses-status" role="status" data-ses-lib-status></span>
+      <button class="btn ghost sm" type="button" data-ses-clear hidden>Filtreleri temizle</button>
+    </div>
+    <div class="alert" role="alert" data-ses-lib-error hidden></div>
+    <div class="ses-cards" data-ses-cards></div>
+    <div class="ses-more"><button class="btn ghost" type="button" data-ses-more hidden>Daha fazla göster</button></div>
   </div>
 
   <!-- Ses klonla -->
@@ -110,11 +159,14 @@
       <span class="ses-status" role="status" data-ses-list-status></span>
     </div>
     <div class="alert" role="alert" data-ses-list-error hidden></div>
+    <h2 class="ses-h2">Kendi seslerin</h2>
     <ul class="ses-list" data-ses-list></ul>
+    <h2 class="ses-h2">Favorilerin</h2>
+    <div class="ses-cards" data-ses-favs></div>
   </div>
 
   <p class="muted small ses-foot">Metinler ve ses kayıtları Fish Audio'ya gönderilir. Yalnızca kendi sesini ya da kullanma iznin olan sesleri klonla. Ücretli model API kredisinden düşer: Türkçe metinde yaklaşık 1.000 karakter 1,7 sent tutar.</p>
 </section>
-<link rel="stylesheet" href="/static/ses.css?v=1">
-<script src="/static/ses.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/ses.css?v=2">
+<script src="/static/ses.js?v=2" defer></script>
 <%- include('partials/footer') %>
