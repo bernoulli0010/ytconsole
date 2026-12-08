@@ -1,0 +1,96 @@
+<%- include('partials/header') %>
+<section class="card form-card wide settings">
+  <h1>Ayarlar</h1>
+  <p class="muted">Hesabını yapay zekâ araçlarına bağla. <a href="/profil/duzenle">Profil ayarları</a> ayrı sayfada.</p>
+  <% if (error) { %><div class="alert"><%= error %></div><% } %>
+  <% if (notice) { %><div class="alert ok"><%= notice %></div><% } %>
+
+  <div class="mcp-box">
+    <div class="mcp-head">
+      <span class="mcp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+      <div>
+        <h2>Claude.ai'ye bağlan (Web) <span class="mcp-badge">Önerilen</span></h2>
+        <p class="muted">ytconsole'u tarayıcıdaki <b>claude.ai</b>'ye doğrudan bağla. Kişisel bir anahtar oluştur, adresini yapıştır; ayrıca giriş sayfası yok.</p>
+      </div>
+    </div>
+
+    <div class="mcp-step">
+      <h3>1. Adım: Kişisel bağlayıcı adresini oluştur</h3>
+      <form method="post" action="/ayarlar/mcp-anahtar" class="mcp-gen">
+        <input name="name" maxlength="60" value="Claude MCP Anahtarı" aria-label="Anahtarın adı">
+        <button class="btn" type="submit"<%- keys.length >= maxKeys ? ' disabled title="En fazla ' + maxKeys + ' anahtar"' : '' %>>Claude MCP anahtarı oluştur</button>
+      </form>
+      <% if (newUrl) { %>
+      <div class="mcp-once" role="status">
+        <b>⚠ Kişisel adresini şimdi kopyala, bir daha gösterilmeyecek</b>
+        <div class="mcp-url">
+          <input id="mcp-url" readonly value="<%= newUrl %>" aria-label="Kişisel bağlayıcı adresin" onfocus="this.select()">
+          <button class="btn sm" type="button" data-copy="#mcp-url">Adresi kopyala</button>
+        </div>
+        <p>Bu adresi şifre gibi sakla; anahtarın içinde gömülü. Aşağıdaki <b>Etkin anahtarlar</b> listesinden istediğin zaman iptal edip yenisini oluşturabilirsin.</p>
+      </div>
+      <% } %>
+    </div>
+
+    <div class="mcp-step">
+      <h3>Kurulum</h3>
+      <ol class="mcp-steps">
+        <li><b>Claude MCP anahtarı oluştur</b> düğmesine bas ve kişisel adresini kopyala.</li>
+        <li><b>Claude (web)</b> → <b>Ayarlar</b> → <b>Bağlayıcılar</b> (Settings → Connectors) → <b>Özel bağlayıcı ekle</b> (Add custom connector).</li>
+        <li>Ad: <code>ytconsole</code> · Uzak MCP sunucu adresi (Remote MCP server URL): 1. adımdaki kişisel adresin (anahtar dahil, tam adres).</li>
+        <li><b>Yeni bir sohbet</b> aç ve <i>"ytconsole, bağlı mıyız?"</i> yaz. Araçlar görünmezse sayfayı bir kez yenile (claude.ai'nin bilinen bir huyu; araçlar bir yenilemeden sonra gelir).</li>
+      </ol>
+    </div>
+
+    <div class="mcp-step">
+      <h3>Etkin anahtarlar <span class="muted">(<%= keys.length %>/<%= maxKeys %>)</span></h3>
+      <% if (!keys.length) { %>
+      <p class="muted">Henüz anahtar yok.</p>
+      <% } else { %>
+      <ul class="mcp-keys">
+        <% for (const k of keys) { %>
+        <li>
+          <div><b><%= k.name %></b> <code>ytc_<%= k.hint %>…</code>
+            <span class="muted">· oluşturuldu <%= h.timeAgo(k.created_at) %> · <%= k.last_used ? 'son kullanım ' + h.timeAgo(k.last_used) : 'hiç kullanılmadı' %></span></div>
+          <form method="post" action="/ayarlar/mcp-anahtar/<%= k.id %>/iptal" onsubmit="return confirm('Bu anahtar iptal edilsin mi? Onu kullanan bağlayıcı çalışmayı bırakır.')"><button class="btn danger sm" type="submit">İptal et</button></form>
+        </li>
+        <% } %>
+      </ul>
+      <% } %>
+    </div>
+
+    <details class="mcp-step mcp-tools">
+      <summary><h3>Claude'un kullanabileceği araçlar (<%= tools.length %>)</h3></summary>
+      <ul>
+        <% for (const t of tools) { %><li><code><%= t.name %></code> <span class="muted"><%= t.description %></span></li><% } %>
+      </ul>
+    </details>
+
+    <div class="mcp-help">
+      <b>⚠ Bağlantı çalışmıyor mu?</b>
+      <ol>
+        <li>claude.ai → Ayarlar → Bağlayıcılar sayfasına git.</li>
+        <li>ytconsole bağlayıcısını <b>tamamen kaldır</b>.</li>
+        <li>Yukarıdan yeni bir anahtar oluştur, bağlayıcıyı yeniden ekle ve <code>?token=</code> içeren tam adresi yapıştır.</li>
+        <li><b>Yeni bir sohbet</b> aç ve <i>"bağlı mıyız?"</i> diye sor. Araçlar görünmezse sayfayı bir kez yenile.</li>
+      </ol>
+      <p>Hâlâ olmuyorsa: hesabına bağlı tüm Claude anahtarlarını sil, sonra yukarıdan yeni anahtar oluşturup bağlayıcıyı yeni adresle ekle.</p>
+      <form method="post" action="/ayarlar/mcp-sifirla" onsubmit="return confirm('Tüm Claude anahtarların silinecek ve bağlayıcılar çalışmayı bırakacak. Devam edilsin mi?')"><button class="btn ghost sm" type="submit">Claude bağlantısını sıfırla</button></form>
+    </div>
+
+    <p class="mcp-foot"><a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">Claude.ai'yi aç</a> <span class="muted">· Her tarayıcıda çalışır, indirme gerekmez</span></p>
+  </div>
+</section>
+<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copy]');
+  if (!b) return;
+  var el = document.querySelector(b.getAttribute('data-copy'));
+  if (!el) return;
+  el.select();
+  var done = function () { var t = b.textContent; b.textContent = 'Kopyalandı ✓'; setTimeout(function () { b.textContent = t; }, 1800); };
+  if (navigator.clipboard) navigator.clipboard.writeText(el.value).then(done, function () { document.execCommand('copy'); done(); });
+  else { document.execCommand('copy'); done(); }
+});
+</script>
+<%- include('partials/footer') %>

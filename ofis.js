@@ -130,6 +130,12 @@ const AGENTS = [
     talks: ['melis', 'sevda', 'tuna', 'sinan'], link: '/kanallar', stat: 'ytTasks', statLabel: 'açık kart',
     lines: ['Senaryo hazır, sese geçelim.', 'Kapak eksik!', 'Cuma 18:00\'e zamanladım.'] },
 
+  { id: 'cem', name: 'Cem', title: 'Bağlantı Görevlisi', room: 'resepsiyon', routes: ['/ayarlar', '/mcp'], skin: '#e0aa80', shirt: '#d97757', hair: '#2d1c12',
+    job: 'Üyelerin Claude.ai bağlayıcısını kurar: kişisel anahtar verir, gelen MCP isteklerini forum ve kanal araçlarına yönlendirir.',
+    does: ['Kişisel MCP anahtarı üretir, yalnızca özetini saklar', 'Claude\'un forumda arama ve okuma isteklerini karşılar', 'Yöneticinin Claude\'uyla Kanallarım kartlarını günceller', 'İptal edilen anahtarı kapıda çevirir'],
+    talks: ['gul', 'kubra', 'kaya'], link: '/ayarlar', statLabel: '',
+    lines: ['Anahtarın hazır, kopyala!', 'Claude bağlandı.', 'Bu anahtar iptal edilmiş.'] },
+
   // Bodrum
   { id: 'veli', name: 'Veli', title: 'Veritabanı Bekçisi', room: 'bodrum', routes: ['/healthz'], skin: '#d4996b', shirt: '#c99a3c', hair: '#444',
     job: 'Tüm kayıtları Postgres\'te saklar; yerelde PGlite ile çalışır.',

@@ -13,6 +13,7 @@ const stil = require('./stil');
 const ofis = require('./ofis');
 const fish = require('./fish');
 const kanal = require('./kanal');
+const mcp = require('./mcp');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ONLINE_WINDOW = 5 * 60 * 1000;          // son 5 dk içinde aktif olan = çevrimiçi
@@ -39,6 +40,9 @@ app.get('/healthz', (req, res) => {
   const m = /@aws-\d+-([a-z]+-[a-z]+-\d)\.pooler\.supabase\.com/.exec(process.env.DATABASE_URL || '');
   res.type('text').send(`ok fn=${process.env.VERCEL_REGION || '-'} db=${m ? m[1] : '-'}`);
 });
+// Claude.ai bağlayıcısı (MCP): ortak ara katmandan önce durur; çerez yerine kişisel anahtarla çalışır.
+app.post('/mcp', express.text({ type: () => true, limit: '1mb' }), mcp.handler);
+app.all('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Yalnızca POST desteklenir.' } }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));
 app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
@@ -1112,6 +1116,32 @@ app.post('/api/kanal/komut', adminApi, kJson, async (req, res) => {
 app.post('/api/kanal/cevap', adminApi, kJson, (req, res) => {
   const b = req.body || {};
   try { res.json(kanal.parseReply(str(b.text).slice(0, 200000), b.kind === 'seo' ? 'seo' : 'script')); } catch (err) { kFail(res, err); }
+});
+
+// ---------- Ayarlar: Claude.ai bağlayıcısı ----------
+async function settingsPage(req, res, extra = {}) {
+  res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'same-origin' });
+  const keys = await mcp.listKeys(req.user.id);
+  await page(req, res, 'settings', {
+    title: 'Ayarlar', keys, maxKeys: mcp.MAX_KEYS, tools: mcp.toolsFor(req.user), newUrl: null, error: null, notice: null, ...extra,
+  }, null);
+}
+const SETTINGS_NOTICE = new Map([['iptal', 'Anahtar iptal edildi. O adresi kullanan bağlayıcı artık çalışmaz.'], ['sifirla', 'Tüm Claude anahtarların silindi. Yeni bir anahtar oluşturup bağlayıcıyı yeniden ekleyebilirsin.']]);
+app.get('/ayarlar', requireUser, (req, res) => settingsPage(req, res, { notice: SETTINGS_NOTICE.get(req.query.durum) || null }));
+app.post('/ayarlar/mcp-anahtar', requireUser, async (req, res) => {
+  if (tooMany('mcpk' + req.user.id, 10, HOUR)) { res.status(429); return settingsPage(req, res, { error: 'Çok fazla anahtar oluşturdun. Biraz bekle.' }); }
+  const key = await mcp.createKey(req.user.id, str(req.body.name));
+  if (!key) { res.status(400); return settingsPage(req, res, { error: `En fazla ${mcp.MAX_KEYS} etkin anahtarın olabilir. Kullanmadığın birini iptal et.` }); }
+  // Adres yalnızca bu yanıtta gösterilir; yönlendirme yapılmaz ki hiçbir yerde saklanmasın
+  await settingsPage(req, res, { newUrl: `${res.locals.siteUrl}/mcp?token=${key}` });
+});
+app.post('/ayarlar/mcp-anahtar/:id/iptal', requireUser, async (req, res) => {
+  await mcp.revokeKey(req.user.id, req.params.id);
+  res.redirect('/ayarlar?durum=iptal');
+});
+app.post('/ayarlar/mcp-sifirla', requireUser, async (req, res) => {
+  await mcp.revokeAll(req.user.id);
+  res.redirect('/ayarlar?durum=sifirla');
 });
 
 // ---------- Çevrimiçi / üyeler / arama ----------
