@@ -210,3 +210,24 @@ test('kanal: yardımcılar', () => {
   const many = Array.from({ length: 200 }, (_, i) => 'etiket' + i);
   assert.ok(kanal.cleanSeo({ tags: many }).tags.join(',').length <= 500);
 });
+
+test('kanal bilgi: çıkış oranı ve süre hesabı', () => {
+  const kanalyt = require('../kanalyt');
+  assert.equal(kanalyt.seconds('PT10M6S'), 606);
+  assert.equal(kanalyt.seconds('PT1H2M3S'), 3723);
+  assert.equal(kanalyt.seconds('bozuk'), null);
+  assert.equal(kanalyt.outlier([{ views: 10 }, { views: 20 }]), null);
+  assert.equal(kanalyt.outlier([{ views: 113 }, { views: 92 }, { views: 70 }, { views: 63 }, { views: 40 }]), 1.6);
+  assert.equal(kanalyt.outlier([{ views: 0 }, { views: 0 }, { views: 5 }]), null);
+  assert.equal(kanalyt.parse('{"videos":"x"}'), null);
+  assert.deepEqual(kanalyt.parse('{"videos":[]}'), { videos: [] });
+});
+
+test('kanal bilgi: yalnızca yönetici yeniler; YouTube\'dan eklenmeyen kanal reddedilir', async () => {
+  const add = await postJson('/api/kanal/ekle', admin, { title: 'Elle eklenen' });
+  const { id } = await add.json();
+  assert.equal((await postJson(`/api/kanal/${id}/bilgi`, member)).status, 404);
+  assert.equal((await postJson(`/api/kanal/${id}/bilgi`, admin)).status, 400);
+  assert.equal((await postJson('/api/kanal/999999/bilgi', admin)).status, 404);
+  await postJson(`/api/kanal/${id}/sil`, admin);
+});

@@ -202,6 +202,87 @@
   const MAX_BYTES = Number(board.dataset.max) || 2000;
   let tasks = boot.tasks;
   const cols = board.querySelector('[data-kn-cols]');
+
+  // ---------- Kanal bilgi kartı (YouTube'dan) ----------
+  const info = board.querySelector('[data-kn-info]');
+  if (info) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const icon = (d) => { const v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); v.append(p); return v; };
+    const I = {
+      cal: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4', users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 0 0 0-6M22 21c0-3-2-5-5-5',
+      eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', vid: 'M3 6h13v12H3zM16 10l5-3v10l-5-3',
+      flame: 'M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-5 5-5 8-1-1-2-2-2-4-2 2-2 5-2 8 0 4 3 7 7 7z', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+      sync: 'M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2M20 20v-4h-4',
+    };
+    const short = (n) => (n === null || n === undefined ? '–' : Number(n).toLocaleString('tr-TR', n >= 10000 ? { notation: 'compact', maximumFractionDigits: 1 } : {}));
+    const dur = (sec) => { if (sec === null || sec === undefined) return ''; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = String(sec % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${String(m).padStart(2, '0')}:${x}`; };
+    const day = (ms) => new Date(ms).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+    const ago = (ms) => { const d = Math.floor((Date.now() - ms) / 86400000); return d < 1 ? 'bugün' : d < 365 ? `${d} gün önce` : `${d} gün önce (${Math.floor(d / 365)} yıl)`; };
+    const COUNTRY = (() => { try { return new Intl.DisplayNames(['tr'], { type: 'region' }); } catch { return null; } })();
+    let stats = boot.stats; let at = boot.statsAt || 0; let mode = 'pop'; let busy = false;
+
+    function stat(ic, cls, value, label) { const s = el('span', 'kn-i-stat ' + cls); s.append(icon(ic), el('b', '', value), document.createTextNode(' ' + label)); return s; }
+    function video(v) {
+      const a = el('a', 'kn-i-vid'); a.href = 'https://www.youtube.com/watch?v=' + v.id; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const th = el('span', 'kn-i-th'); const im = el('img'); im.src = v.thumb; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; th.append(im);
+      if (v.duration !== null && v.duration !== undefined) th.append(el('em', '', dur(v.duration)));
+      const meta = el('small');
+      const vw = el('span'); vw.append(icon(I.eye), document.createTextNode(` ${short(v.views)} İzlenme`)); meta.append(vw);
+      if (v.publishedAt) meta.append(el('span', '', '· ' + day(v.publishedAt)));
+      a.append(th, el('b', '', v.title), meta);
+      return a;
+    }
+    function render(msg) {
+      info.removeAttribute('aria-busy');
+      if (!stats) { info.replaceChildren(el('p', 'muted small kn-info-wait', msg || 'Kanal bilgileri henüz çekilmedi.')); return; }
+      const top = el('div', 'kn-i-top');
+      const x = el('span', 'kn-i-x'); x.title = 'Çıkış oranı: son videolarda en çok izlenenin, ortanca izlenmeye oranı';
+      const ring = el('span', 'kn-i-ring'); ring.append(icon(I.flame));
+      x.append(ring, el('b', '', stats.outlier ? String(stats.outlier).replace('.', ',') : '–'), el('small', '', 'x'));
+      const btns = el('div', 'kn-i-btns');
+      const re = el('button', 'kn-i-btn'); re.type = 'button'; re.title = at ? 'Yenile · son çekilme: ' + new Date(at).toLocaleString('tr-TR') : 'Yenile'; re.setAttribute('aria-label', 'Bilgileri yenile');
+      re.append(icon(I.sync)); re.disabled = busy; re.classList.toggle('spin', busy); re.addEventListener('click', () => refresh());
+      const yt = el('a', 'kn-i-btn'); yt.href = 'https://www.youtube.com/channel/' + stats.id; yt.target = '_blank'; yt.rel = 'noopener noreferrer'; yt.title = "YouTube'da aç"; yt.setAttribute('aria-label', "Kanalı YouTube'da aç"); yt.append(icon(I.out));
+      btns.append(re, yt); top.append(x, btns);
+
+      const prof = el('div', 'kn-i-prof');
+      const av = el('span', 'kn-i-ava');
+      if (stats.avatar) { const im = el('img'); im.src = stats.avatar; im.alt = ''; im.referrerPolicy = 'no-referrer'; av.append(im); } else av.textContent = (stats.title || '?').slice(0, 1).toLocaleUpperCase('tr-TR');
+      const txt = el('div', 'kn-i-txt');
+      const nameRow = el('div', 'kn-i-name'); nameRow.append(el('b', '', stats.title));
+      if (stats.country) { const c = el('span', 'kn-i-cc', stats.country); c.title = COUNTRY ? COUNTRY.of(stats.country) : stats.country; nameRow.append(c); }
+      const sub = el('div', 'kn-i-sub');
+      if (stats.handle) sub.append(el('span', '', stats.handle));
+      if (stats.createdAt) { const s = el('span'); s.title = 'Kanalın açıldığı tarih: ' + day(stats.createdAt); s.append(icon(I.cal), document.createTextNode(' ' + ago(stats.createdAt))); sub.append(s); }
+      const row = el('div', 'kn-i-stats');
+      const has = (n) => n !== null && n !== undefined;
+      if (has(stats.subscribers)) row.append(stat(I.users, 'c1', short(stats.subscribers), 'Abone'));
+      if (has(stats.views)) row.append(stat(I.eye, 'c2', short(stats.views), 'İzlenme'));
+      if (has(stats.videoCount)) row.append(stat(I.vid, 'c3', short(stats.videoCount), 'Video'));
+      txt.append(nameRow, sub);
+      if (row.childNodes.length) txt.append(row); prof.append(av, txt);
+
+      const vh = el('div', 'kn-i-vh');
+      const lab = el('span', 'kn-i-lab'); lab.append(icon(I.vid), document.createTextNode(' Videolar'));
+      const sw = el('div', 'kn-i-sw');
+      [['pop', 'Popüler'], ['new', 'En yeni']].forEach(([k, t]) => { const b = el('button', k === mode ? 'on' : '', t); b.type = 'button'; b.addEventListener('click', () => { mode = k; render(); }); sw.append(b); });
+      vh.append(lab, sw);
+      const list = [...stats.videos].sort((a, b) => (mode === 'pop' ? (b.views || 0) - (a.views || 0) : (b.publishedAt || 0) - (a.publishedAt || 0))).slice(0, 4);
+      const grid = el('div', 'kn-i-grid'); grid.append(...list.map(video));
+      if (!list.length) grid.append(el('p', 'muted small', 'Kanalda video bulunamadı.'));
+
+      const kids = [top, prof, vh, grid];
+      if (stats.source === 'rss') kids.push(el('p', 'hint kn-i-note', "YOUTUBE_API_KEY tanımlı olmadığı için abone, toplam izlenme, ülke ve süre bilgisi gösterilemiyor."));
+      if (msg) kids.push(el('p', 'kn-i-err', msg));
+      info.replaceChildren(...kids);
+    }
+    async function refresh() {
+      if (busy) return; busy = true; if (stats) render();
+      try { const j = await post(`/api/kanal/${CH}/bilgi`); stats = j.stats; at = stats.at; busy = false; render(); } catch (e) { busy = false; render(e.message); }
+    }
+    render();
+    if (!stats || Date.now() - at > 6 * 3600 * 1000) refresh();
+  }
   const STEP = [['script', 'Senaryo'], ['voice', 'Ses'], ['thumbnail', 'Kapak'], ['seo', 'SEO']];
   const whenText = (ms) => new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'long', weekday: 'short', hour: '2-digit', minute: '2-digit' });
   let slimOpen = false;

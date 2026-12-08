@@ -13,6 +13,7 @@ const stil = require('./stil');
 const ofis = require('./ofis');
 const fish = require('./fish');
 const kanal = require('./kanal');
+const kanalyt = require('./kanalyt');
 const mcp = require('./mcp');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -920,6 +921,8 @@ const kq = {
   delChannel: 'DELETE FROM forum.yt_channels WHERE id = $1 RETURNING id',
   renameChannel: 'UPDATE forum.yt_channels SET title = $1 WHERE id = $2 RETURNING id',
   moveChannel: 'UPDATE forum.yt_channels SET pos_x = $1, pos_y = $2 WHERE id = $3 RETURNING id',
+  setStats: `UPDATE forum.yt_channels SET stats = $1, stats_at = $2, subscribers = COALESCE($3, subscribers),
+    thumb = CASE WHEN $4 <> '' THEN $4 ELSE thumb END WHERE id = $5`,
   tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
     FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
   task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
@@ -945,8 +948,19 @@ const kFail = (res, err) => {
 const channelView = (c) => {
   let counts = {};
   try { counts = JSON.parse(c.counts || '{}') || {}; } catch { /* yoksay */ }
-  return { id: c.id, ytId: c.yt_id, title: c.title, thumb: c.thumb, subscribers: c.subscribers, x: c.pos_x, y: c.pos_y, counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+  const st = kanalyt.parse(c.stats);
+  return {
+    id: c.id, ytId: c.yt_id, title: c.title, thumb: c.thumb, subscribers: c.subscribers, x: c.pos_x, y: c.pos_y, counts, total: Object.values(counts).reduce((a, b) => a + b, 0),
+    handle: st ? st.handle : '', views: st ? st.views : null, videoCount: st ? st.videoCount : null, outlier: st ? st.outlier : null,
+  };
 };
+// Kanalın YouTube bilgilerini çekip kaydeder; çekilemezse null
+async function refreshStats(c) {
+  const st = await kanalyt.fetchStats(c.yt_id);
+  if (!st) return null;
+  await all(kq.setStats, [JSON.stringify(st), st.at, st.subscribers, st.avatar || '', c.id]);
+  return st;
+}
 async function loadTask(req, res, raw = req.params.tid) {
   const id = toInt(raw);
   const row = id && await one(kq.task, [id]);
@@ -970,7 +984,7 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const tasks = (await all(kq.tasks, [id])).map(kanal.card);
   await page(req, res, 'kanal', {
-    title: c.title, channel: c, tasks, k: kanal, fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES,
+    title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES,
   }, null);
 });
 
@@ -1000,7 +1014,23 @@ app.post('/api/kanal/ekle', adminApi, kJson, async (req, res) => {
   if (!title) return res.status(400).json({ error: 'Kanalın adını yaz.' });
   const hub = (toInt(b.hubId) && await one(kq.hub, [toInt(b.hubId)])) || await one(kq.firstHub);
   const r = await one(kq.insChannel, [ytId, title, thumbUrl, subs, req.user.id, Date.now(), hub ? hub.id : null]);
+  if (ytId) { try { await refreshStats({ id: r.id, yt_id: ytId }); } catch { /* kart sayfada yeniden denenir */ } }
   res.json({ id: r.id });
+});
+// Kanalın YouTube bilgi kartını yeniler (abone, izlenme, son videolar)
+app.post('/api/kanal/:id/bilgi', adminApi, async (req, res) => {
+  const c = await one(kq.channel, [toInt(req.params.id)]);
+  if (!c) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  if (!c.yt_id) return res.status(400).json({ error: "Bu kanal YouTube'dan eklenmedi; bilgileri çekilemez." });
+  if (tooMany('knb' + req.user.id, 60, HOUR)) return res.status(429).json({ error: 'Çok sık yeniledin. Biraz bekle.' });
+  try {
+    const st = await refreshStats(c);
+    if (!st) return res.status(404).json({ error: "Kanal YouTube'da bulunamadı." });
+    res.json({ stats: st });
+  } catch (err) {
+    console.error('kanal bilgi:', err && err.message);
+    res.status(502).json({ error: "YouTube'dan bilgi alınamadı. Biraz sonra tekrar dene." });
+  }
 });
 app.post('/api/kanal/:id/ad', adminApi, kJson, async (req, res) => {
   const title = kanal.cleanTitle(req.body && req.body.title);

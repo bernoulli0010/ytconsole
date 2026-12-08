@@ -51,7 +51,8 @@
           </span>
           <span class="kn-node-txt">
             <b><%= c.title %></b>
-            <small><% if (c.subscribers !== null && c.subscribers !== undefined) { %><%= h.num(c.subscribers) %> abone · <% } %><%= c.total %> kart</small>
+            <% if (c.handle) { %><small class="kn-handle"><%= c.handle %></small><% } %>
+            <small><% if (c.outlier) { %><em class="kn-x" title="Çıkış oranı: son videolarda en çok izlenenin, ortanca izlenmeye oranı"><%= String(c.outlier).replace('.', ',') %>x</em> <% } %><% if (c.subscribers !== null && c.subscribers !== undefined) { %><%= h.num(c.subscribers) %> abone · <% } %><% if (c.views !== null && c.views !== undefined) { %><%= h.num(c.views) %> izlenme · <% } %><% if (c.videoCount !== null && c.videoCount !== undefined) { %><%= h.num(c.videoCount) %> video · <% } %><%= c.total %> kart</small>
           </span>
           <span class="kn-conn off" title="Yayınlamak için kanal bağlantısı bir sonraki aşamada gelecek">Bağlı değil</span>
           <span class="kn-bars" aria-label="Sütunlara göre kartlar">
@@ -93,6 +94,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=10">
-<script src="/static/kanal.js?v=9" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=14">
+<script src="/static/kanal.js?v=12" defer></script>
 <%- include('partials/footer') %>
