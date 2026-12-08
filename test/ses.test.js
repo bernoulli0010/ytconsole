@@ -68,6 +68,9 @@ test('ses: yönetici sayfayı, menüyü ve dosyaları görür', async () => {
   assert.match(html, /href="\/ses-studyo"/);
   assert.match(html, /data-on="1"/);
   assert.match(html, /<option value="s3-pro-free" selected>/);
+  assert.match(html, /data-cue="laughing"/);
+  assert.match(html, /data-wrap="whisper"/);
+  assert.match(html, /data-cue="long pause"/);
   for (const f of ['/static/ses.css', '/static/ses.js']) assert.equal((await req(f)).status, 200);
 });
 

@@ -87,3 +87,13 @@
   .ses-search { grid-column: 1 / -1; }
   .ses-fname { width: 100%; }
 }
+
+/* Duygu ve efekt etiketleri */
+.ses-tagbar { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
+.ses-tagbar summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.ses-tagbar .hint { margin: 8px 0 10px; }
+.ses-tagrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.ses-tagrow .ses-chip { background: var(--surface); }
+.ses-tagrow [data-wrap] { font-style: italic; }
+.ses-custom input { flex: 1 1 200px; min-width: 0; height: 36px; }
+.ses-tagbar + textarea { width: 100%; }

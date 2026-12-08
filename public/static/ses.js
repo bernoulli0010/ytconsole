@@ -308,6 +308,50 @@
   model.addEventListener('change', updateCount);
   speed.addEventListener('input', () => { speedVal.textContent = `${Number(speed.value).toLocaleString('tr-TR', { minimumFractionDigits: 1 })}×`; });
 
+  // ---------- Duygu ve efekt etiketleri ----------
+  // [yönerge] imlecin olduğu yere eklenir; <etiket>…</etiket> seçili kelimeleri sarar.
+  function insertAt(str, caretOffset) {
+    const a = text.selectionStart, b = text.selectionEnd;
+    text.focus();
+    text.setRangeText(str, a, b, 'end');
+    if (caretOffset != null) text.setSelectionRange(a + caretOffset, a + caretOffset);
+    text.dispatchEvent(new Event('input'));
+  }
+  function addCue(cue) {
+    const c = cue.replace(/[\[\]<>]/g, '').trim();
+    if (!c) return;
+    const a = text.selectionStart, v = text.value;
+    const before = a > 0 && !/\s$/.test(v.slice(0, a)) ? ' ' : '';
+    const after = /^\s/.test(v.slice(text.selectionEnd)) ? '' : ' ';
+    insertAt(`${before}[${c}]${after}`);
+  }
+  function wrap(tag) {
+    const a = text.selectionStart, b = text.selectionEnd, sel = text.value.slice(a, b);
+    if (sel) insertAt(`<${tag}>${sel}</${tag}>`);
+    else insertAt(`<${tag}></${tag}>`, tag.length + 2);   // imleç etiketin içine
+  }
+  for (const btn of root.querySelectorAll('[data-cue]')) btn.addEventListener('click', () => addCue(btn.dataset.cue));
+  for (const btn of root.querySelectorAll('[data-wrap]')) btn.addEventListener('click', () => wrap(btn.dataset.wrap));
+  const cueText = $('[data-ses-cue-text]');
+  const addCustom = () => { addCue(cueText.value); cueText.value = ''; };
+  $('[data-ses-cue-add]').addEventListener('click', addCustom);
+  cueText.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
+
+  // Parçalara bölünürken açık kalan <etiket> parçanın sonunda kapatılır, sonrakinde yeniden açılır.
+  const SCOPED = /<(\/?)(whisper|emphasis|soft|fast|slow|stress|forceful)>/g;
+  function balance(parts) {
+    let carry = [];
+    return parts.map((part) => {
+      const open = [...carry];
+      const fixed = open.map((t) => `<${t}>`).join('') + part;
+      for (const m of part.matchAll(SCOPED)) {
+        if (m[1]) { const i = open.lastIndexOf(m[2]); if (i !== -1) open.splice(i, 1); } else open.push(m[2]);
+      }
+      carry = open;
+      return fixed + [...open].reverse().map((t) => `</${t}>`).join('');
+    });
+  }
+
   // Uzun metni cümle sınırlarından, her biri PART_BYTES'ı aşmayan parçalara böler.
   function split(t) {
     const sentences = t.replace(/\r/g, '').match(/[^.!?…\n]+[.!?…]*["'”’)]*\s*|\n+/g) || [t];
@@ -324,7 +368,7 @@
       }
     }
     push();
-    return parts;
+    return balance(parts);
   }
 
   speakBtn.addEventListener('click', async () => {

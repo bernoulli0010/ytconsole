@@ -40,9 +40,36 @@
         <input type="range" min="0.5" max="2" step="0.1" value="1" data-ses-speed>
       </label>
     </div>
-    <label class="ses-field">Metin
-      <textarea rows="8" maxlength="20000" placeholder="Seslendirilecek metni buraya yaz ya da yapıştır." data-ses-text></textarea>
-    </label>
+    <%
+      const scoped = [['whisper', 'Fısıltı'], ['emphasis', 'Vurgu'], ['soft', 'Yumuşak'], ['fast', 'Hızlı'], ['slow', 'Yavaş'], ['stress', 'Bastırarak'], ['forceful', 'Sert']];
+      const moods = [['angry', 'Kızgın'], ['sad', 'Üzgün'], ['embarrassed', 'Mahcup'], ['emphasis', 'Vurgulu'], ['whispering', 'Fısıldayarak'], ['soft', 'Yumuşak'], ['breathy', 'Nefesli'], ['excited', 'Heyecanlı']];
+      const fx = [['laughing', 'Gülme'], ['chuckling', 'Kıkırdama'], ['sighing', 'İç çekme'], ['clear throat', 'Boğaz temizleme'], ['sobbing', 'Hıçkırarak ağlama'], ['crying loudly', 'Yüksek sesle ağlama'], ['panting', 'Nefes nefese'], ['groaning', 'İnleme'], ['moaning', 'Sızlanma'], ['crowd laughing', 'Kalabalık gülüyor'], ['background laughter', 'Arkada gülüşme'], ['audience laughing', 'Seyirci gülüyor'], ['pause', 'Kısa duraklama'], ['long pause', 'Uzun duraklama']];
+    %>
+    <div class="ses-field">
+      <label for="ses-text" class="ses-label">Metin</label>
+      <details class="ses-tagbar" open>
+        <summary>Duygu ve efekt etiketleri</summary>
+        <p class="hint">Duygu ve efekt etiketleri imlecin olduğu yere eklenir ve o noktadan sonrasını etkiler. Söyleyiş etiketleri yalnızca seçtiğin kelimelere uygulanır; seçim yoksa boş bir etiket çifti eklenir.</p>
+        <div class="ses-tagrow" role="group" aria-label="Söyleyiş: seçili kelimelere">
+          <span class="ses-fname">Söyleyiş</span>
+          <% for (const [t, n] of scoped) { %><button type="button" class="ses-chip" data-wrap="<%= t %>" title="&lt;<%= t %>&gt;…&lt;/<%= t %>&gt;"><%= n %></button><% } %>
+        </div>
+        <div class="ses-tagrow" role="group" aria-label="Duygu">
+          <span class="ses-fname">Duygu</span>
+          <% for (const [t, n] of moods) { %><button type="button" class="ses-chip" data-cue="<%= t %>" title="[<%= t %>]"><%= n %></button><% } %>
+        </div>
+        <div class="ses-tagrow" role="group" aria-label="Ses efekti">
+          <span class="ses-fname">Efekt</span>
+          <% for (const [t, n] of fx) { %><button type="button" class="ses-chip" data-cue="<%= t %>" title="[<%= t %>]"><%= n %></button><% } %>
+        </div>
+        <div class="ses-tagrow ses-custom">
+          <span class="ses-fname">Kendi</span>
+          <input type="text" maxlength="60" placeholder="Örn. whispers sweetly, laughing nervously" aria-label="Kendi yönergen (İngilizce önerilir)" data-ses-cue-text>
+          <button class="btn ghost sm" type="button" data-ses-cue-add>Ekle</button>
+        </div>
+      </details>
+      <textarea id="ses-text" rows="8" maxlength="20000" placeholder="Seslendirilecek metni buraya yaz ya da yapıştır. Örn: [excited] Kanala tekrar hoş geldiniz! [whispering] Bugün size küçük bir sır vereceğim… [laughing] Ne kadar kolay olduğuna inanamayacaksınız." data-ses-text></textarea>
+    </div>
     <p class="hint ses-count" data-ses-count>0 karakter</p>
     <div class="ses-bar">
       <button class="btn" type="button" data-ses-speak>Seslendir</button>
@@ -167,6 +194,6 @@
 
   <p class="muted small ses-foot">Metinler ve ses kayıtları Fish Audio'ya gönderilir. Yalnızca kendi sesini ya da kullanma iznin olan sesleri klonla. Ücretli model API kredisinden düşer: Türkçe metinde yaklaşık 1.000 karakter 1,7 sent tutar.</p>
 </section>
-<link rel="stylesheet" href="/static/ses.css?v=3">
-<script src="/static/ses.js?v=3" defer></script>
+<link rel="stylesheet" href="/static/ses.css?v=4">
+<script src="/static/ses.js?v=4" defer></script>
 <%- include('partials/footer') %>
