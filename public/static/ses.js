@@ -6,7 +6,9 @@
   const $ = (s) => root.querySelector(s);
   const on = root.dataset.on === '1';
   const MAX_BYTES = Number(root.dataset.max) || 2000;
-  const PART_BYTES = Math.min(1500, MAX_BYTES - 100);
+  // Küçük parçalar: Fish her isteği sunucunun 55 sn sınırından çok önce bitirsin.
+  const PART_BYTES = Math.min(600, MAX_BYTES - 100);
+  const MIN_PART_BYTES = 150;
   const CLIP_SEC = 60;
   const enc = new TextEncoder();
   const bytes = (s) => enc.encode(s).length;
@@ -23,7 +25,7 @@
   async function api(url, opts) {
     let res;
     try { res = await fetch(url, opts); } catch { throw new Error('Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.'); }
-    if (!res.ok) throw new Error(await errorOf(res));
+    if (!res.ok) { const e = new Error(await errorOf(res)); e.status = res.status; throw e; }
     return res;
   }
   const busy = (btn, yes) => { btn.disabled = yes; };
@@ -353,17 +355,17 @@
   }
 
   // Uzun metni cümle sınırlarından, her biri PART_BYTES'ı aşmayan parçalara böler.
-  function split(t) {
+  function split(t, limit = PART_BYTES) {
     const sentences = t.replace(/\r/g, '').match(/[^.!?…\n]+[.!?…]*["'”’)]*\s*|\n+/g) || [t];
     const parts = [];
     let cur = '';
     const push = () => { if (cur.trim()) parts.push(cur.trim()); cur = ''; };
     for (const s of sentences) {
-      if (bytes(cur + s) <= PART_BYTES) { cur += s; continue; }
+      if (bytes(cur + s) <= limit) { cur += s; continue; }
       push();
-      if (bytes(s) <= PART_BYTES) { cur = s; continue; }
+      if (bytes(s) <= limit) { cur = s; continue; }
       for (const w of s.split(/(\s+)/)) {          // tek cümle çok uzunsa kelimelerden böl
-        if (bytes(cur + w) > PART_BYTES) push();
+        if (bytes(cur + w) > limit) push();
         cur += w;
       }
     }
@@ -381,10 +383,23 @@
     try {
       for (let i = 0; i < parts.length; i++) {
         ttsStatus.textContent = parts.length > 1 ? `Seslendiriliyor… ${i + 1}/${parts.length}` : 'Seslendiriliyor…';
-        const res = await api('/api/ses/seslendir', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: parts[i], voiceId: current ? current.id : '', model: model.value, speed: Number(speed.value) }),
-        });
+        let res;
+        try {
+          res = await api('/api/ses/seslendir', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: parts[i], voiceId: current ? current.id : '', model: model.value, speed: Number(speed.value) }),
+          });
+        } catch (e) {
+          // Zaman aşımında parçayı yarıya bölüp yeniden dene.
+          const half = Math.floor(bytes(parts[i]) / 2);
+          const late = e.status === 502 || e.status === 504;
+          if (!late || half < MIN_PART_BYTES) throw e;
+          const smaller = split(parts[i], half);
+          if (smaller.length < 2) throw e;
+          parts.splice(i, 1, ...smaller);
+          i--;
+          continue;
+        }
         blobs.push(await res.blob());
       }
       if (ttsUrl) URL.revokeObjectURL(ttsUrl);

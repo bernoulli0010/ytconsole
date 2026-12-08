@@ -93,7 +93,7 @@ async function tts({ text, voiceId, model, speed }) {
   if (Buffer.byteLength(t) > MAX_TTS_BYTES) throw new FishError('Metin parçası çok uzun.', 400);
   if (voiceId && !VOICE_ID.test(voiceId)) throw new FishError('Geçersiz ses.', 400);
   const sp = Math.min(2, Math.max(0.5, Number(speed) || 1));
-  const body = { text: t, format: 'mp3', mp3_bitrate: 128, normalize: true, language: 'tr', latency: 'normal', prosody: { speed: sp } };
+  const body = { text: t, format: 'mp3', mp3_bitrate: 128, normalize: true, language: 'tr', latency: 'balanced', prosody: { speed: sp } };
   if (voiceId) body.reference_id = voiceId;
   const m = Object.prototype.hasOwnProperty.call(MODELS, model) ? model : DEFAULT_MODEL;
   const res = await call('/v1/tts', { method: 'POST', headers: { 'Content-Type': 'application/json', model: m }, body: JSON.stringify(body) });
