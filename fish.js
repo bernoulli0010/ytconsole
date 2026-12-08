@@ -20,7 +20,12 @@ class FishError extends Error {
 }
 
 // Panelden yapıştırırken anahtarın başına/sonuna boşluk, satır sonu ya da tırnak karışabilir.
-const apiKey = () => String(process.env.FISH_API_KEY || '').replace(/^[\s"']+|[\s"']+$/g, '').replace(/^Bearer\s+/i, '');
+// Değere yanlışlıkla bütün bir curl satırı yapıştırılmışsa içindeki sk-fish-… anahtarı alınır.
+function apiKey() {
+  const raw = String(process.env.FISH_API_KEY || '');
+  const m = raw.match(/sk-fish-[A-Za-z0-9_-]+/);
+  return m ? m[0] : raw.replace(/^[\s"']+|[\s"']+$/g, '').replace(/^Bearer\s+/i, '');
+}
 const enabled = () => !!apiKey();
 
 // Fish Audio'nun hata yanıtını Türkçe ve anlaşılır bir mesaja çevirir.
@@ -35,17 +40,25 @@ function explain(status, detail) {
 
 async function call(path, { method = 'GET', headers = {}, body } = {}) {
   if (!enabled()) throw new FishError('Ses stüdyosu için FISH_API_KEY tanımlı değil.', 503);
+  const key = apiKey();
+  // Anahtarı göstermeden biçimini denetle: yalnızca harf, rakam, - ve _ olmalı.
+  if (!/^[A-Za-z0-9_-]+$/.test(key)) {
+    const bad = [...key].filter((ch) => !/[A-Za-z0-9_-]/.test(ch));
+    const kinds = [...new Set(bad.map((ch) => (/\s/.test(ch) ? 'boşluk/satır sonu' : ch.charCodeAt(0) > 126 ? 'Türkçe ya da görünmez karakter' : `"${ch}"`)))];
+    throw new FishError(`Vercel'deki FISH_API_KEY değeri hatalı: ${key.length} karakter, içinde ${kinds.join(', ')} var. Değere yalnızca fish.audio'dan kopyaladığın anahtarı (sk-fish-… ile başlayan) yapıştır, ardından Redeploy yap.`, 503);
+  }
   let res;
   try {
     res = await fetch(API + path, {
       method, body,
-      headers: { Authorization: `Bearer ${apiKey()}`, ...headers },
+      headers: { Authorization: `Bearer ${key}`, ...headers },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
-    console.error('fish fetch:', err && err.name, err && err.message, err && err.cause && (err.cause.code || err.cause.message));
+    const code = err && err.cause && (err.cause.code || err.cause.name);
+    console.error('fish fetch:', err && err.name, code);
     const late = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    throw new FishError(late ? 'Fish Audio zamanında yanıt vermedi. Metni kısaltıp tekrar dene.' : 'Fish Audio\'ya ulaşılamadı.', 502);
+    throw new FishError(late ? 'Fish Audio zamanında yanıt vermedi. Metni kısaltıp tekrar dene.' : `Fish Audio'ya ulaşılamadı${code ? ` (${String(code).slice(0, 40)})` : ''}.`, 502);
   }
   if (!res.ok) {
     let detail = '';

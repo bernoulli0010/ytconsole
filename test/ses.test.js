@@ -165,6 +165,20 @@ test('ses: anahtarın etrafındaki boşluk, tırnak ve satır sonu temizlenir', 
   try {
     assert.equal((await postJson('/api/ses/seslendir', admin, { text: 'Merhaba' })).status, 200);
     assert.equal(calls[0].opts.headers.Authorization, 'Bearer sahte-fish-anahtari');
+    // Bütün curl satırı yapıştırılmışsa içindeki anahtar alınır
+    process.env.FISH_API_KEY = 'curl https://api.fish.audio/v1/tts -H "Authorization: Bearer sk-fish-Abc_123-x"';
+    await postJson('/api/ses/seslendir', admin, { text: 'Merhaba' });
+    assert.equal(calls[1].opts.headers.Authorization, 'Bearer sk-fish-Abc_123-x');
+    // Geçersiz karakterli anahtar, anahtarı göstermeden anlaşılır hata verir
+    process.env.FISH_API_KEY = 'gizli anahtarı';
+    const res = await postJson('/api/ses/seslendir', admin, { text: 'Merhaba' });
+    assert.equal(res.status, 503);
+    const msg = (await res.json()).error;
+    assert.match(msg, /FISH_API_KEY değeri hatalı: 14 karakter/);
+    assert.match(msg, /boşluk/);
+    assert.match(msg, /Türkçe ya da görünmez/);
+    assert.doesNotMatch(msg, /gizli/);
+    assert.equal(calls.length, 2);
   } finally { process.env.FISH_API_KEY = 'sahte-fish-anahtari'; }
 });
 
