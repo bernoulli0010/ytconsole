@@ -220,7 +220,7 @@
       if (page === 1) cardsBox.replaceChildren();
       cardsBox.append(...(j.voices || []).map(voiceCard));
       if (!cardsBox.childNodes.length) cardsBox.append(el('p', 'muted', 'Bu filtrelere uyan ses bulunamadı. Filtreleri azaltmayı dene.'));
-      libStatus.textContent = j.total ? `${fmt(j.total)}${j.total >= 1000 ? '+' : ''} ses bulundu` : '';
+      libStatus.textContent = j.total ? `${fmt(j.total)} ses bulundu` : '';
       more.hidden = !j.more;
     } catch (e) {
       if (seq !== libSeq) return;

@@ -44,6 +44,7 @@
 }
 
 /* Ses seçici ve kütüphane */
+.ses [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ses-label { font-weight: 700; font-size: 14px; }
 .ses-grid label > span.muted { font-weight: 600; }
