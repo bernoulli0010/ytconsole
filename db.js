@@ -239,6 +239,27 @@ CREATE TABLE IF NOT EXISTS forum.yt_tasks (
   updated_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_yt_tasks_channel ON forum.yt_tasks (channel_id, stage, sort);
+-- videoHatti bağlantısı: kanalın yerel hat anahtarı (prime, desk…), kartın yerel klasörü ve hat durumu (JSON: istek, durum, soru, cevap, günlük)
+ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS hatti_key TEXT;
+ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti_folder TEXT NOT NULL DEFAULT '';
+ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti TEXT NOT NULL DEFAULT '{}';
+-- Hatta gönderilen seslendirme: parça parça yüklenir (tek istek en fazla ~3 MB), videoHatti imzalı bağlantıyla indirir
+CREATE TABLE IF NOT EXISTS forum.yt_audio (
+  task_id INTEGER PRIMARY KEY REFERENCES forum.yt_tasks(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '',
+  parts INTEGER NOT NULL,
+  size BIGINT NOT NULL DEFAULT 0,
+  complete BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS forum.yt_audio_parts (
+  task_id INTEGER NOT NULL REFERENCES forum.yt_tasks(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  data BYTEA NOT NULL,
+  PRIMARY KEY (task_id, idx)
+);
+ALTER TABLE forum.yt_audio ENABLE ROW LEVEL SECURITY;
+ALTER TABLE forum.yt_audio_parts ENABLE ROW LEVEL SECURITY;
 
 -- Claude.ai bağlayıcısı (MCP) için kişisel anahtarlar. Anahtarın kendisi değil, özeti saklanır.
 CREATE TABLE IF NOT EXISTS forum.mcp_keys (

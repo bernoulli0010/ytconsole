@@ -42,7 +42,23 @@ app.get('/healthz', (req, res) => {
   res.type('text').send(`ok fn=${process.env.VERCEL_REGION || '-'} db=${m ? m[1] : '-'}`);
 });
 // Claude.ai bağlayıcısı (MCP): ortak ara katmandan önce durur; çerez yerine kişisel anahtarla çalışır.
-app.post('/mcp', express.text({ type: () => true, limit: '1mb' }), mcp.handler);
+// 4 MB: kart_kapak_yukle aracı 2 MB'lık kapağı base64 olarak (~2,7 MB) gönderir; Vercel'in sınırı 4,5 MB.
+app.post('/mcp', express.text({ type: () => true, limit: '4mb' }), mcp.handler);
+// videoHatti: hatta gönderilen seslendirmenin bir parçası; imzalı ve 30 dakika geçerli bağlantıyla (kart_ses_baglantisi)
+app.get('/hat/ses/:tid/:idx', async (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  try {
+    await db.init();
+    if (!await mcp.audioLinkOk(req.params.tid, req.params.idx, req.query.bitis, req.query.imza)) return res.status(403).json({ error: 'Bağlantının süresi dolmuş ya da geçersiz.' });
+    const r = await db.one(`SELECT p.data FROM forum.yt_audio a JOIN forum.yt_audio_parts p ON p.task_id = a.task_id
+      WHERE a.task_id = $1 AND a.complete AND p.idx = $2`, [Number(req.params.tid), Number(req.params.idx)]);
+    if (!r) return res.status(404).json({ error: 'Ses bulunamadı.' });
+    res.type('application/octet-stream').send(Buffer.from(r.data));
+  } catch (err) {
+    console.error('hat ses:', err && err.message);
+    res.status(500).json({ error: 'Sunucu hatası.' });
+  }
+});
 app.all('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Yalnızca POST desteklenir.' } }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));
 app.use(express.urlencoded({ extended: false, limit: '100kb' }));
@@ -927,9 +943,11 @@ const kq = {
   ytIds: 'SELECT id, yt_id FROM forum.yt_channels WHERE yt_id = ANY($1)',
   setStats: `UPDATE forum.yt_channels SET stats = $1, stats_at = $2, subscribers = COALESCE($3, subscribers),
     thumb = CASE WHEN $4 <> '' THEN $4 ELSE thumb END WHERE id = $5`,
-  tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
+  tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
-  task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
+  task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE id = $1`,
   insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_type, thumb_data, created_at, updated_at)
     VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING id`,
@@ -1245,6 +1263,67 @@ app.post('/api/kanal/komut', adminApi, kJson, async (req, res) => {
 app.post('/api/kanal/cevap', adminApi, kJson, (req, res) => {
   const b = req.body || {};
   try { res.json(kanal.parseReply(str(b.text).slice(0, 200000), b.kind === 'seo' ? 'seo' : 'script')); } catch (err) { kFail(res, err); }
+});
+
+// ---------- videoHatti: kart penceresinden iş isteği, soru-cevap, iptal ----------
+async function hatChange(req, res, fn) {
+  const id = toInt(req.params.tid);
+  try {
+    const t = await mcp.changeHat(id, fn);
+    res.json({ task: t });
+  } catch (err) {
+    if (err instanceof mcp.ToolError) return res.status(/bulunamadı/.test(err.message) ? 404 : 422).json({ error: err.message });
+    kFail(res, err);
+  }
+}
+app.post('/api/kanal/kart/:tid/hat', adminApi, kJson, (req, res) => {
+  const b = req.body || {};
+  if (tooMany('knh' + req.user.id, 120, HOUR)) return res.status(429).json({ error: 'Çok fazla istek gönderdin. Biraz bekle.' });
+  hatChange(req, res, async (h, now, row, c) => {
+    if (b.adim === 'ses') {
+      const [a] = await c.query('SELECT complete FROM forum.yt_audio WHERE task_id = $1', [row.id]);
+      if (!a || !a.complete) throw new kanal.KanalError('Önce seslendirmeyi hatta gönder.');
+    }
+    kanal.hatRequest(h, b.adim, b.not, now, mcp.publishAt(row));
+  });
+});
+app.post('/api/kanal/kart/:tid/hat-cevap', adminApi, kJson, (req, res) => hatChange(req, res, (h, now) => kanal.hatAnswer(h, str((req.body || {}).cevap), now)));
+app.post('/api/kanal/kart/:tid/hat-iptal', adminApi, (req, res) => hatChange(req, res, (h, now) => kanal.hatCancel(h, now)));
+
+// Seslendirme hatta gönderilir: tarayıcı sesi ~3 MB'lık parçalar hâlinde sırayla yollar (?i=0&n=4&ad=...)
+const AUDIO_MAGIC = (b) => b.length >= 4 && (b.subarray(0, 3).toString('latin1') === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)
+  || b.subarray(0, 4).toString('latin1') === 'RIFF' || b.subarray(0, 4).toString('latin1') === 'OggS' || b.subarray(4, 8).toString('latin1') === 'ftyp');
+app.post('/api/kanal/kart/:tid/ses-parca', adminApi, express.raw({ type: () => true, limit: kanal.AUDIO_PART }), async (req, res) => {
+  const row = await loadTask(req, res);
+  if (!row) return;
+  const n = Number(req.query.n); const i = Number(req.query.i);
+  const maxParts = Math.ceil(kanal.AUDIO_MAX / kanal.AUDIO_PART);
+  if (!Number.isInteger(n) || n < 1 || n > maxParts) return res.status(413).json({ error: `Ses en fazla ${kanal.AUDIO_MAX / 1048576} MB olabilir.` });
+  if (!Number.isInteger(i) || i < 0 || i >= n) return res.status(400).json({ error: 'Geçersiz parça.' });
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!buf.length) return res.status(400).json({ error: 'Boş parça.' });
+  if (i === 0 && !AUDIO_MAGIC(buf)) return res.status(400).json({ error: 'Yalnızca ses dosyası (MP3, WAV, OGG, M4A) gönderilebilir.' });
+  if (i === 0 && tooMany('kns' + req.user.id, 40, HOUR)) return res.status(429).json({ error: 'Çok sık ses gönderdin. Biraz bekle.' });
+  const name = str(req.query.ad).replace(/[^\w.\- ]/g, '').trim().slice(0, 80) || 'seslendirme.mp3';
+  try {
+    const out = await db.tx(async (c) => {
+      if (i === 0) {
+        await c.query('DELETE FROM forum.yt_audio_parts WHERE task_id = $1', [row.id]);
+        await c.query(`INSERT INTO forum.yt_audio(task_id, name, parts, size, complete, updated_at) VALUES($1,$2,$3,0,FALSE,$4)
+          ON CONFLICT (task_id) DO UPDATE SET name = EXCLUDED.name, parts = EXCLUDED.parts, size = 0, complete = FALSE, updated_at = EXCLUDED.updated_at`, [row.id, name, n, Date.now()]);
+      } else {
+        const [a] = await c.query('SELECT parts, complete FROM forum.yt_audio WHERE task_id = $1 FOR UPDATE', [row.id]);
+        if (!a || a.parts !== n || a.complete) throw new kanal.KanalError('Ses gönderimi yarıda kalmış. Baştan gönder.');
+      }
+      await c.query('INSERT INTO forum.yt_audio_parts(task_id, idx, data) VALUES($1,$2,$3) ON CONFLICT (task_id, idx) DO UPDATE SET data = EXCLUDED.data', [row.id, i, buf]);
+      if (i < n - 1) return { done: false };
+      const [s] = await c.query('SELECT COUNT(*)::int AS k, COALESCE(SUM(length(data)), 0)::bigint AS size FROM forum.yt_audio_parts WHERE task_id = $1', [row.id]);
+      if (s.k !== n) throw new kanal.KanalError('Bazı parçalar eksik. Baştan gönder.');
+      await c.query('UPDATE forum.yt_audio SET complete = TRUE, size = $1, updated_at = $2 WHERE task_id = $3', [s.size, Date.now(), row.id]);
+      return { done: true, size: Number(s.size) };
+    });
+    res.json(out.done ? { ...out, task: kanal.card(await one(kq.task, [row.id])) } : out);
+  } catch (err) { kFail(res, err); }
 });
 
 // ---------- Ayarlar: Claude.ai bağlayıcısı ----------

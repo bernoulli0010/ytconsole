@@ -148,6 +148,170 @@ test('mcp: yönetici Kanallarım kartlarını okur ve günceller', async () => {
   assert.ok((await call(adminUrl, 'kart_oku', { kart_id: 999999 })).isError);
 });
 
+test('mcp: videoHatti kuyruğu, soru-cevap, kapak ve kanal eşlemesi', async () => {
+  const add = await fetch(base + '/api/kanal/ekle', { method: 'POST', headers: { Cookie: admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Hat Kanalı' }) });
+  const chId = (await add.json()).id;
+  // Kanal eşlemesi: anahtar biçimi ve tekillik
+  assert.ok((await call(adminUrl, 'kanal_hat_bagla', { kanal_id: chId, anahtar: 'Desk Body!' })).isError);
+  assert.equal((await call(adminUrl, 'kanal_hat_bagla', { kanal_id: chId, anahtar: 'desk' })).data.hat_anahtari, 'desk');
+  const list = await call(adminUrl, 'kanal_listesi');
+  assert.equal(list.data.kanallar.find((c) => c.id === chId).hat_anahtari, 'desk');
+  assert.ok(list.data.asamalar.some((s) => s.id === 'ideas' && s.ad === 'Başlıklar'));
+  const other = (await (await fetch(base + '/api/kanal/ekle', { method: 'POST', headers: { Cookie: admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Öteki' }) })).json()).id;
+  assert.match((await call(adminUrl, 'kanal_hat_bagla', { kanal_id: other, anahtar: 'desk' })).text, /zaten/);
+
+  // Başlıklar sütununa fikir kartı
+  const card = await call(adminUrl, 'kart_olustur', { kanal_id: chId, baslik: 'Tech Neck Explained', asama: 'ideas' });
+  assert.equal(card.data.asama, 'ideas');
+  assert.equal(card.data.hat, null);
+  const id = card.data.id;
+  assert.equal((await call(adminUrl, 'hat_kuyrugu')).data.isler.filter((x) => x.kart_id === id).length, 0);
+
+  // İstek → kuyruk
+  assert.ok((await call(adminUrl, 'hat_soru_sor', { kart_id: id, soru: 'Hangisi?' })).isError); // istek yokken soru yok
+  let r = await call(adminUrl, 'hat_istek_ver', { kart_id: id, adim: 'senaryo', not: 'iskelet G' });
+  assert.equal(r.data.hat.durum, 'bekliyor');
+  assert.equal(r.data.hat.istek.adim, 'senaryo');
+  assert.ok((await call(adminUrl, 'hat_istek_ver', { kart_id: id, adim: 'yok' })).isError);
+  let q = await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId });
+  assert.equal(q.data.isler.length, 1);
+  assert.equal(q.data.isler[0].hat_anahtari, 'desk');
+
+  // Oturum çalışmaya başlar, klasörü yazar, soru sorar → kuyruktan çıkar
+  r = await call(adminUrl, 'hat_durum_yaz', { kart_id: id, durum: 'calisiyor', klasor: 'Tech Neck: Explained - 2026-12-10' });
+  assert.equal(r.data.klasor, 'Tech Neck Explained - 2026-12-10');
+  r = await call(adminUrl, 'hat_soru_sor', { kart_id: id, soru: 'Hangi yapı?', secenekler: ['A', 'B'] });
+  assert.equal(r.data.hat.durum, 'soru');
+  assert.deepEqual(r.data.hat.soru.secenekler, ['A', 'B']);
+  assert.equal((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId })).data.isler.length, 0);
+  assert.equal((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId, tumu: true })).data.isler.length, 1);
+
+  // Cevap → yeniden kuyrukta; devam edince soru-cevap günlüğe geçer
+  r = await call(adminUrl, 'hat_cevapla', { kart_id: id, cevap: 'B' });
+  assert.equal(r.data.hat.cevap.metin, 'B');
+  assert.equal((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId })).data.isler[0].cevap.metin, 'B');
+  r = await call(adminUrl, 'hat_durum_yaz', { kart_id: id, durum: 'bitti', mesaj: '1.689 kelime' });
+  assert.equal(r.data.hat.durum, 'bitti');
+  assert.equal(r.data.hat.istek, null);
+  assert.equal(r.data.hat.soru, null);
+  assert.equal(r.data.klasor, 'Tech Neck Explained - 2026-12-10'); // klasör verilmeyince korunur
+  const log = r.data.hat.gunluk.map((g) => g.metin).join('\n');
+  assert.match(log, /İstek: Senaryo yaz/);
+  assert.match(log, /Soru: Hangi yapı\?/);
+  assert.match(log, /Cevap: B/);
+  assert.match(log, /bitti · 1\.689 kelime/);
+  assert.ok((await call(adminUrl, 'hat_cevapla', { kart_id: id, cevap: 'geç' })).isError);
+  assert.equal((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId })).data.isler.length, 0);
+
+  // Kapak: geçerli PNG yüklenir, görsel olmayan reddedilir
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4b30000000049454e44ae426082', 'hex');
+  r = await call(adminUrl, 'kart_kapak_yukle', { kart_id: id, gorsel_base64: png.toString('base64') });
+  assert.equal(r.data.kapak, 'yüklü görsel');
+  assert.equal(r.data.biten.thumbnail, true);
+  assert.ok((await call(adminUrl, 'kart_kapak_yukle', { kart_id: id, gorsel_base64: Buffer.from('merhaba dünya, görsel değil').toString('base64') })).isError);
+
+  // Panodaki kart hat durumunu taşır
+  const board = await (await fetch(base + `/api/kanal/${chId}/kartlar`, { headers: { Cookie: admin } })).json();
+  const t = board.tasks.find((x) => x.id === id);
+  assert.equal(t.stage, 'ideas');
+  assert.equal(t.hat.durum, 'bitti');
+  assert.equal(t.folder, 'Tech Neck Explained - 2026-12-10');
+  // Üye hat araçlarını göremez
+  const tools = (await rpc(memberUrl, 'tools/list', {})).body.result.tools.map((x) => x.name);
+  assert.ok(!tools.includes('hat_kuyrugu'));
+});
+
+test('hat: kart penceresinden istek, cevap, iptal ve sesin hatta gönderilmesi', async () => {
+  const jpost = (url, body, cookie = admin) => fetch(base + url, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const chId = (await (await jpost('/api/kanal/ekle', { title: 'Pencere Kanalı' })).json()).id;
+  const tid = (await (await jpost(`/api/kanal/${chId}/kart`, { title: 'Ses denemesi', stage: 'script' })).json()).task.id;
+  // Üye kullanamaz
+  assert.ok([403, 404].includes((await jpost(`/api/kanal/kart/${tid}/hat`, { adim: 'senaryo' }, member)).status));
+  let r = await jpost(`/api/kanal/kart/${tid}/hat`, { adim: 'senaryo', not: 'iskelet G' });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).task.hat.durum, 'bekliyor');
+  // Başlamış iş varken başka iş verilemez; sıradaki iş değiştirilebilir
+  await call(adminUrl, 'hat_durum_yaz', { kart_id: tid, durum: 'calisiyor' });
+  r = await jpost(`/api/kanal/kart/${tid}/hat`, { adim: 'kapak' });
+  assert.equal(r.status, 422);
+  assert.match((await r.json()).error, /çalışıyor/);
+  await call(adminUrl, 'hat_soru_sor', { kart_id: tid, soru: 'Yapı?', secenekler: ['A', 'B'] });
+  assert.equal((await jpost(`/api/kanal/kart/${tid}/hat-cevap`, { cevap: '' })).status, 422);
+  r = await jpost(`/api/kanal/kart/${tid}/hat-cevap`, { cevap: 'A' });
+  assert.equal((await r.json()).task.hat.cevap.metin, 'A');
+  r = await jpost(`/api/kanal/kart/${tid}/hat-iptal`);
+  assert.equal((await r.json()).task.hat.istek, null);
+  assert.equal((await jpost(`/api/kanal/kart/${tid}/hat-iptal`)).status, 422);
+
+  // Ses: ses yokken iş açılmaz
+  assert.equal((await jpost(`/api/kanal/kart/${tid}/hat`, { adim: 'ses' })).status, 422);
+  const raw = (url, buf) => fetch(base + url, { method: 'POST', headers: { Cookie: admin, 'Content-Type': 'application/octet-stream' }, body: buf });
+  assert.equal((await raw(`/api/kanal/kart/${tid}/ses-parca?i=0&n=2`, Buffer.from('bu bir ses değil'))).status, 400);
+  const p1 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(5000, 7)]); const p2 = Buffer.alloc(3000, 9);
+  r = await raw(`/api/kanal/kart/${tid}/ses-parca?i=0&n=2&ad=ses.mp3`, p1);
+  assert.deepEqual(await r.json(), { done: false });
+  assert.equal((await jpost(`/api/kanal/kart/${tid}/hat`, { adim: 'ses' })).status, 422); // yarım ses sayılmaz
+  r = await raw(`/api/kanal/kart/${tid}/ses-parca?i=1&n=2`, p2);
+  const done = await r.json();
+  assert.equal(done.done, true);
+  assert.equal(done.task.audioSize, 8003);
+  assert.equal((await jpost(`/api/kanal/kart/${tid}/hat`, { adim: 'ses' })).status, 200);
+  // videoHatti imzalı parçaları indirir
+  const link = await call(adminUrl, 'kart_ses_baglantisi', { kart_id: tid });
+  assert.equal(link.data.parcalar.length, 2);
+  const got = Buffer.concat(await Promise.all(link.data.parcalar.map(async (u) => Buffer.from(await (await fetch(u.replace(/^https?:\/\/[^/]+/, base))).arrayBuffer()))));
+  assert.ok(got.equals(Buffer.concat([p1, p2])));
+  const bad = link.data.parcalar[0].replace(/imza=[a-f0-9]{4}/, 'imza=0000').replace(/^https?:\/\/[^/]+/, base);
+  assert.equal((await fetch(bad)).status, 403);
+  assert.equal((await fetch(base + `/hat/ses/${tid}/0?bitis=1&imza=${'a'.repeat(64)}`)).status, 403);
+});
+
+test('hat: kademeli yayın gizli → 1 saat → liste dışı → 2 saat → herkese açık', async () => {
+  const jpost = (url, body) => fetch(base + url, { method: 'POST', headers: { Cookie: admin, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const chId = (await (await jpost('/api/kanal/ekle', { title: 'Yayın Kanalı' })).json()).id;
+  const tid = (await (await jpost(`/api/kanal/${chId}/kart`, { title: 'Yayın denemesi', stage: 'editing' })).json()).task.id;
+  const H = 3600 * 1000;
+  // Takvimde 10 saat sonra: yükleme 7 saat sonra başlar
+  const at = Date.now() + 10 * H;
+  await jpost(`/api/kanal/kart/${tid}`, { publish: { at } });
+  let r = await (await jpost(`/api/kanal/kart/${tid}/hat`, { adim: 'yukle' })).json();
+  const y = r.task.hat.yayin;
+  assert.equal(y.plan.acik, at);
+  assert.equal(y.plan.gizli, y.plan.acik - 3 * H);
+  assert.equal(y.plan.liste_disi, y.plan.gizli + H);
+  // Vakti gelmediği için kuyrukta yok, "tumu" ile görünür
+  assert.equal((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId })).data.isler.length, 0);
+  const all = await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId, tumu: true });
+  assert.equal(all.data.isler[0].yayin.sonraki.asama, 'gizli');
+  assert.equal(all.data.isler[0].yayin.sonraki.vakti_geldi, false);
+  // Sıra dışı adım ve video kimliksiz gizli reddedilir
+  assert.ok((await call(adminUrl, 'hat_yayin_yaz', { kart_id: tid, asama: 'liste_disi' })).isError);
+  assert.ok((await call(adminUrl, 'hat_yayin_yaz', { kart_id: tid, asama: 'gizli' })).isError);
+  assert.ok((await call(adminUrl, 'hat_durum_yaz', { kart_id: tid, durum: 'bitti' })).isError);
+
+  // Takvimsiz kart: yükleme hemen kuyrukta
+  const t2 = (await (await jpost(`/api/kanal/${chId}/kart`, { title: 'Hemen', stage: 'editing' })).json()).task.id;
+  await jpost(`/api/kanal/kart/${t2}/hat`, { adim: 'yukle' });
+  let q = await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId });
+  assert.deepEqual(q.data.isler.map((x) => x.kart_id), [t2]);
+  r = await call(adminUrl, 'hat_yayin_yaz', { kart_id: t2, asama: 'gizli', video_id: 'abcDEF12345' });
+  assert.equal(r.data.hat.yayin.asama, 'gizli');
+  assert.equal(r.data.hat.durum, 'calisiyor');
+  const gap = Date.parse(r.data.hat.yayin.plan.liste_disi) - Date.now();
+  assert.ok(gap > 0.95 * H && gap <= H, 'liste dışı en az 1 saat sonra');
+  // Gizli yüklendi: 1 saat dolmadan kuyrukta yok; iptal edilemez, yeni yükleme açılamaz
+  assert.equal((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId })).data.isler.length, 0);
+  assert.equal((await jpost(`/api/kanal/kart/${t2}/hat`, { adim: 'yukle' })).status, 422);
+  r = await call(adminUrl, 'hat_yayin_yaz', { kart_id: t2, asama: 'liste_disi' });
+  assert.ok(Date.parse(r.data.hat.yayin.plan.acik) - Date.now() > 1.95 * H);
+  r = await call(adminUrl, 'hat_yayin_yaz', { kart_id: t2, asama: 'acik' });
+  assert.equal(r.data.hat.durum, 'bitti');
+  assert.equal(r.data.hat.istek, null);
+  assert.equal(r.data.asama, 'published');
+  assert.equal(r.data.yayin.video, 'https://youtu.be/abcDEF12345');
+  assert.ok((await call(adminUrl, 'hat_yayin_yaz', { kart_id: t2, asama: 'acik' })).isError);
+});
+
 test('mcp: iptal ve sıfırlama anahtarı hemen geçersiz kılar', async () => {
   const html = await (await req('/ayarlar', member)).text();
   const id = /\/ayarlar\/mcp-anahtar\/(\d+)\/iptal/.exec(html)[1];

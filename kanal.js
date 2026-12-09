@@ -1,9 +1,11 @@
 'use strict';
 // Kanallarım (yalnızca yönetici): her YouTube kanalının iş panosu.
-// Bir kart bir videodur; Senaryo → Ses → Thumbnail → SEO → Kurgu → Yayında sütunlarından geçer.
+// Bir kart bir videodur; Başlıklar → Senaryo → Ses → Thumbnail → SEO → Kurgu → Yayında sütunlarından geçer.
+// Başlıklar sütunu henüz işe başlanmamış başlık fikirleridir.
 // Yazı işleri anahtarsız: komut claude.ai'ye kopyalanır, cevap geri yapıştırılır.
 
 const STAGES = [
+  { id: 'ideas', name: 'Başlıklar', color: '#f472b6' },
   { id: 'script', name: 'Senaryo', color: '#38bdf8' },
   { id: 'voice', name: 'Ses', color: '#fbbf24' },
   { id: 'thumbnail', name: 'Thumbnail', color: '#c084fc' },
@@ -36,6 +38,20 @@ const DELIVERY = {
 const MAX = { title: 100, script: 60000, desc: 5000, tags: 500, hashtag: 15, url: 500 };
 const THUMB_MAX = 2 * 1024 * 1024; // YouTube kapak sınırı
 const THUMB_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+// videoHatti (yerel üretim hattı) adımları ve durumları. Site isteği yazar, yerel oturum işi yapıp durumu geri yazar.
+const HAT_STEPS = {
+  senaryo: 'Senaryo yaz', ses: 'Sesi hatta al', taslak: 'Taslak al', final: 'Final al', kapak: 'Kapak üret', paket: 'YouTube paketi', yukle: 'Kademeli yayın',
+};
+const HAT_STATES = { bekliyor: 'Sırada', calisiyor: 'Çalışıyor', soru: 'Cevap bekliyor', bitti: 'Bitti', hata: 'Hata' };
+const HAT_LOG = 40;
+const HAT_KEY_RE = /^[a-z0-9-]{1,30}$/;
+// Kademeli yayın: önce gizli yüklenir, 1 saat sonra liste dışı, 2 saat sonra herkese açık olur
+const HOUR = 60 * 60 * 1000;
+const YAYIN = { gizli: 'Gizli', liste_disi: 'Liste dışı', acik: 'Herkese açık' };
+const YAYIN_ARA = { liste_disi: HOUR, acik: 2 * HOUR };
+const AUDIO_MAX = 40 * 1024 * 1024;   // hatta gönderilen seslendirme
+const AUDIO_PART = 3 * 1024 * 1024;   // tek istekte gelen parça (Vercel sınırı 4,5 MB)
 
 class KanalError extends Error {}
 
@@ -105,12 +121,105 @@ function cleanPublish(v) {
   };
 }
 
+const when = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < 8.64e15 ? Math.floor(n) : 0; };
+const line = (v, max) => str(v).replace(/\r/g, '').trim().slice(0, max);
+// Kartın hat durumu (JSON sütunu). Bozuk ya da bilinmeyen alanlar atılır.
+function cleanHat(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  const istek = o.istek && typeof o.istek === 'object' && HAT_STEPS[o.istek.adim]
+    ? { adim: o.istek.adim, not: line(o.istek.not, 1000), at: when(o.istek.at) } : null;
+  const soru = o.soru && typeof o.soru === 'object' && line(o.soru.metin, 4000)
+    ? { metin: line(o.soru.metin, 4000), secenekler: (Array.isArray(o.soru.secenekler) ? o.soru.secenekler : []).map((x) => line(x, 300)).filter(Boolean).slice(0, 8), at: when(o.soru.at) } : null;
+  const cevap = o.cevap && typeof o.cevap === 'object' && line(o.cevap.metin, 4000) ? { metin: line(o.cevap.metin, 4000), at: when(o.cevap.at) } : null;
+  return {
+    istek,
+    durum: pick(o.durum, HAT_STATES, ''),
+    adim: pick(o.adim, HAT_STEPS, ''),
+    mesaj: line(o.mesaj, 500),
+    soru,
+    cevap: soru ? cevap : null,
+    gunluk: (Array.isArray(o.gunluk) ? o.gunluk : []).filter((g) => g && typeof g === 'object' && line(g.metin, 300))
+      .map((g) => ({ at: when(g.at), metin: line(g.metin, 300) })).slice(-HAT_LOG),
+    yayin: cleanYayin(o.yayin),
+    at: when(o.at),
+  };
+}
+function cleanYayin(v) {
+  if (!v || typeof v !== 'object' || !v.plan || typeof v.plan !== 'object') return null;
+  const plan = { gizli: when(v.plan.gizli), liste_disi: when(v.plan.liste_disi), acik: when(v.plan.acik) };
+  if (!plan.gizli || !plan.liste_disi || !plan.acik) return null;
+  return {
+    plan,
+    asama: pick(v.asama, YAYIN, ''),
+    videoId: /^[A-Za-z0-9_-]{6,20}$/.test(str(v.videoId)) ? v.videoId : '',
+    oldu: { gizli: when(v.oldu && v.oldu.gizli), liste_disi: when(v.oldu && v.oldu.liste_disi), acik: when(v.oldu && v.oldu.acik) },
+  };
+}
+// Yayın planı: takvimde seçilen zaman herkese açık olma anıdır; yükleme 3 saat önce başlar.
+// Seçilen zaman yoksa ya da 3 saatten yakınsa yükleme hemen başlar.
+function yayinPlan(publishAt, now) {
+  const total = YAYIN_ARA.liste_disi + YAYIN_ARA.acik;
+  const start = publishAt && publishAt - total > now ? publishAt - total : now;
+  return { plan: { gizli: start, liste_disi: start + YAYIN_ARA.liste_disi, acik: start + total }, asama: '', videoId: '', oldu: { gizli: 0, liste_disi: 0, acik: 0 } };
+}
+// Sıradaki yayın adımı ve zamanı; bittiyse null
+function yayinSonraki(y) {
+  if (!y || y.asama === 'acik') return null;
+  const asama = !y.asama ? 'gizli' : y.asama === 'gizli' ? 'liste_disi' : 'acik';
+  return { asama, zaman: y.plan[asama] };
+}
+// Bir yayın adımı gerçekleşti: sonraki adımlar en az bekleme süresi kadar ileri kayar
+function yayinIlerle(y, asama, now, videoId) {
+  y.asama = asama; y.oldu[asama] = now;
+  if (videoId) y.videoId = videoId;
+  if (asama === 'gizli') {
+    y.plan.liste_disi = Math.max(y.plan.liste_disi, now + YAYIN_ARA.liste_disi);
+    y.plan.acik = Math.max(y.plan.acik, y.plan.liste_disi + YAYIN_ARA.acik);
+  }
+  if (asama === 'liste_disi') y.plan.acik = Math.max(y.plan.acik, now + YAYIN_ARA.acik);
+  return y;
+}
+// Kart iş istekleri (site ve MCP aynı kuralı kullanır)
+function hatRequest(h, adim, not, now, publishAt) {
+  if (!HAT_STEPS[adim]) throw new KanalError('Geçersiz adım.');
+  // Kartta aynı anda tek iş: sıradaki iş değiştirilebilir, başlamış iş önce biter ya da iptal edilir
+  if (h.istek && h.durum !== 'bekliyor') throw new KanalError(`videoHatti bu kartta "${HAT_STEPS[h.istek.adim]}" üzerinde çalışıyor. Bitmesini bekle ya da iptal et.`);
+  if (adim === 'yukle' && h.yayin && h.yayin.asama && h.yayin.asama !== 'acik') throw new KanalError('Bu video yayın sürecinde; önce süreci bitir ya da iptal et.');
+  h.istek = { adim, not: line(not, 1000), at: now };
+  Object.assign(h, { durum: 'bekliyor', adim, mesaj: '', soru: null, cevap: null });
+  if (adim === 'yukle') h.yayin = yayinPlan(publishAt, now);
+  hatLog(h, `İstek: ${HAT_STEPS[adim]}${line(not, 200) ? ' (' + line(not, 200) + ')' : ''}`, now);
+}
+function hatAnswer(h, cevap, now) {
+  if (h.durum !== 'soru' || !h.soru) throw new KanalError('Bu kartta cevap bekleyen bir soru yok.');
+  if (!line(cevap, 4000)) throw new KanalError('Cevabı yaz.');
+  h.cevap = { metin: line(cevap, 4000), at: now };
+}
+function hatCancel(h, now) {
+  if (!h.istek) throw new KanalError('Bu kartta açık bir istek yok.');
+  hatLog(h, `${HAT_STEPS[h.istek.adim]}: iptal edildi`, now);
+  if (h.yayin && !h.yayin.asama) h.yayin = null;
+  Object.assign(h, { istek: null, durum: '', mesaj: '', soru: null, cevap: null });
+}
+// Kuyruğa girer mi: iş bekliyor ya da sorusu cevaplandı; kademeli yayında sıradaki adımın vakti gelmiş olmalı
+function hatDue(h, now) {
+  if (!h.istek || !(h.durum === 'bekliyor' || h.durum === 'calisiyor' || (h.durum === 'soru' && !!h.cevap))) return false;
+  if (h.istek.adim !== 'yukle') return true;
+  const n = yayinSonraki(h.yayin);
+  return !n || n.zaman <= now;
+}
+const hatLog = (h, metin, at) => { h.gunluk = [...h.gunluk, { at, metin: line(metin, 300) }].slice(-HAT_LOG); };
+// Yerel klasör adı: yalnızca tek klasör adı (yol ayırıcı ve Windows'un kabul etmediği karakterler yok)
+const cleanFolder = (v) => str(v).replace(/[\\/:*?"<>|\r\n\t]/g, '').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 200);
+const cleanHatKey = (v) => { const s = str(v).trim().toLowerCase(); return HAT_KEY_RE.test(s) ? s : ''; };
+
 // Veritabanı satırını tarayıcıya gidecek karta çevirir
 function card(row) {
   const t = {
     id: row.id, channelId: row.channel_id, title: row.title, stage: pick(row.stage, Object.fromEntries(STAGE_IDS.map((s) => [s, 1])), 'script'),
     sort: row.sort, script: row.script || '', voice: cleanVoice(json(row.voice)), seo: cleanSeo(json(row.seo)), publish: cleanPublish(json(row.publish)),
     thumbUrl: row.thumb_url || '', hasThumb: !!row.has_thumb, updatedAt: row.updated_at,
+    folder: row.hatti_folder || '', hat: cleanHat(json(row.hatti)), audioSize: Number(row.audio_size) || 0,
   };
   t.done = progress(t);
   return t;
@@ -229,7 +338,8 @@ function youtubeText(t) {
 }
 
 module.exports = {
-  STAGES, STAGE_IDS, STYLES, AUDIENCES, LENGTHS, LANGS, DELIVERY, MAX, THUMB_MAX, THUMB_TYPES, KanalError,
-  cleanTitle, cleanUrl, cleanVoice, cleanSeo, cleanPublish, cleanHashtags, card, progress, imageType,
+  STAGES, STAGE_IDS, HAT_STEPS, HAT_STATES, YAYIN, YAYIN_ARA, AUDIO_MAX, AUDIO_PART, STYLES,
+  yayinPlan, yayinSonraki, yayinIlerle, hatRequest, hatAnswer, hatCancel, hatDue, AUDIENCES, LENGTHS, LANGS, DELIVERY, MAX, THUMB_MAX, THUMB_TYPES, KanalError,
+  cleanTitle, cleanUrl, cleanHat, hatLog, cleanFolder, cleanHatKey, cleanVoice, cleanSeo, cleanPublish, cleanHashtags, card, progress, imageType,
   scriptPrompt, seoPrompt, thumbPrompt, parseReply, youtubeText,
 };

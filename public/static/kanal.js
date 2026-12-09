@@ -440,17 +440,31 @@
 
   function nextStep(t) { const n = STEP.find(([k]) => !t.done[k]); return n ? n[0] : null; }
   function cardSub(t) {
+    if (t.stage === 'ideas') return t.done.script ? 'Başlık fikri · senaryo taslağı var' : 'Başlık fikri';
     if (!t.done.script) return 'Henüz senaryo yok';
     const words = t.script.trim().split(/\s+/).length;
     return `${fmt(words)} kelime · ~${Math.max(1, Math.round(words / 150))} dk`;
+  }
+
+  // videoHatti durumu: kartın üstünde küçük rozet (yerel oturum işi yaparken ya da soru sorduğunda)
+  const HAT = boot.hat || { steps: {}, states: {} };
+  function hatChip(t) {
+    const h = t.hat; if (!h || !h.durum) return null;
+    const step = HAT.steps[h.adim] || '';
+    const label = h.durum === 'soru' && h.cevap ? 'Cevaplandı, sırada' : HAT.states[h.durum] || h.durum;
+    const c = el('p', 'kn-hat ' + h.durum, `${h.durum === 'soru' ? '❓' : h.durum === 'hata' ? '⚠' : h.durum === 'bitti' ? '✓' : '⚙'} ${step ? step + ' · ' : ''}${label}`);
+    c.title = [h.mesaj, h.soru && !h.cevap ? 'Soru: ' + h.soru.metin : ''].filter(Boolean).join(' · ') || 'videoHatti';
+    return c;
   }
 
   function renderCard(t, color) {
     const c = el('article', 'kn-card'); c.draggable = true; c.tabIndex = 0; c.dataset.id = t.id; c.style.setProperty('--c', color);
     c.append(el('h3', '', t.title), el('p', 'kn-card-sub', cardSub(t)));
     if (t.publish.at) c.append(el('p', 'kn-card-when', '🗓 ' + whenText(t.publish.at)));
+    const hat = hatChip(t); if (hat) c.append(hat);
     const steps = el('div', 'kn-steps'); const nx = nextStep(t);
     for (const [k, n] of STEP) steps.append(el('span', t.done[k] ? 'ok' : k === nx ? 'next' : '', n));
+    if (t.stage === 'ideas') steps.hidden = true;
     const bar = el('div', 'kn-card-bar');
     const edit = el('button', 'kn-mini', 'Düzenle'); edit.type = 'button'; edit.addEventListener('click', () => openEditor(t.id));
     const menu = el('div', 'kn-menu'); const more = el('button', 'kn-mini', '⋯'); more.type = 'button'; more.setAttribute('aria-label', 'Diğer işlemler');
@@ -654,10 +668,10 @@
     $$('[data-kn-err]').forEach((b) => show(b, ''));
     $$('.kn-manual').forEach((m) => { m.hidden = true; m.value = ''; });
     setState('', 'Kaydedildi');
-    loadVoiceUi(); loadAudio(); thumbUi();
+    loadVoiceUi(); loadAudio(); thumbUi(); renderHat();
     calMonth = cur.publish.at ? new Date(cur.publish.at) : new Date(); calMonth.setDate(1);
     if (cur.publish.at) { const d = new Date(cur.publish.at); $('[data-kn-time]').value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
-    const first = { script: 'script', voice: 'voice', thumbnail: 'thumbnail', seo: 'seo' }[cur.stage] || (cur.stage === 'editing' || cur.stage === 'published' ? 'publish' : 'script');
+    const first = { ideas: 'script', script: 'script', voice: 'voice', thumbnail: 'thumbnail', seo: 'seo' }[cur.stage] || (cur.stage === 'editing' || cur.stage === 'published' ? 'publish' : 'script');
     refresh();
     openTab(first);
     if (!ed.open) ed.showModal();
@@ -935,6 +949,193 @@
     } finally { speakBtn.disabled = false; }
   });
 
+  // =====================================================================
+  // videoHatti: her sekmedeki "hatta gönder" kutusu. Site isteği yazar, yerel oturum işi yapıp durumu geri yazar.
+  // =====================================================================
+  const HATINFO = {
+    senaryo: { motor: 'staged-narration-writer', desc: 'Üç aşamalı yazım: yönelim ve sorular → bilgi bankası ve yapı seçenekleri → metin ve denetim. Sorular burada çıkar, cevapladıkça devam eder. Bitince metin bu karta yazılır.', note: 'Yönerge (isteğe bağlı), örn. iskelet G, 5 hareket', btn: 'Hatta yazdır' },
+    ses: { motor: 'ytconsole seslendirmesi', desc: 'Yukarıda ürettiğin ya da yüklediğin ses hatta gönderilir. videoHatti indirip videonun seslendirme klasörüne koyar ve metne hizalar.', btn: 'Sesi hatta gönder' },
+    kapak: { motor: 'thumbnail-ozel', desc: 'Kanalın kapak skilleriyle seçenekler üretilir; seçilen kapak bu karta yüklenir.', note: 'Yönerge (isteğe bağlı), örn. kıyas + kırmızı ok', btn: 'Kapak ürettir' },
+    paket: { motor: 'YouTube paketi', desc: 'Yayın başlığı, açıklama, etiketler, hashtagler ve müzik kredisi (youtube.md) yazılır; SEO alanlarına aktarılır.', note: 'Yönerge (isteğe bağlı)', btn: 'Paketi hazırlat' },
+    yukle: { motor: 'Kademeli yayın', desc: 'Gizli yüklenir → 1 saat sonra liste dışı → 2 saat sonra herkese açık.', btn: 'Kademeli yayını başlat' },
+  };
+  const YAYIN_ROWS = [['gizli', 'Gizli yükle'], ['liste_disi', 'Liste dışı'], ['acik', 'Herkese açık']];
+  const H1 = 3600 * 1000;
+  const hatActive = (h) => !!(h && h.istek && ['bekliyor', 'calisiyor', 'soru'].includes(h.durum));
+  const timeShort = (ms) => new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function planPreview() {
+    const now = Date.now(); const at = cur.publish.at;
+    const start = at && at - 3 * H1 > now ? at - 3 * H1 : now;
+    return { plan: { gizli: start, liste_disi: start + H1, acik: start + 3 * H1 }, asama: '', oldu: {} };
+  }
+  function hatSetErr(box, msg) { const e = box.querySelector('.kn-hat-err'); if (e) { e.textContent = msg || ''; e.hidden = !msg; } }
+  async function hatSend(step, box, extra) {
+    hatSetErr(box, '');
+    const btns = [...box.querySelectorAll('button')]; btns.forEach((b) => { b.disabled = true; });
+    try {
+      await save();
+      const j = await post(`/api/kanal/kart/${cur.id}/hat`, { adim: step, not: extra || '' });
+      hatUpdate(j.task);
+    } catch (e) { hatSetErr(box, e.message); btns.forEach((b) => { b.disabled = false; }); }
+  }
+  function hatUpdate(t) { put(t); if (cur && cur.id === t.id) { cur.hat = t.hat; cur.folder = t.folder; cur.audioSize = t.audioSize; } renderHat(); poll.kick(); }
+
+  // Sesi ~3 MB'lık parçalar hâlinde sunucuya yollar, sonra hatta iş açar
+  async function sendAudio(box, status) {
+    hatSetErr(box, '');
+    const blob = cur.voice.ready ? await audioGet(cur.id) : null;
+    if (!blob) { hatSetErr(box, cur.voice.audioUrl ? 'Bağlantı olarak eklenen ses hatta gönderilemez; dosyayı yükle ya da seslendir.' : 'Önce seslendir ya da bir ses dosyası yükle.'); return; }
+    if (blob.size > 40 * 1048576) { hatSetErr(box, 'Ses 40 MB\'tan büyük; hatta gönderilemez.'); return; }
+    const PARTB = 3 * 1048576 - 4096; const n = Math.max(1, Math.ceil(blob.size / PARTB)); const id = cur.id;
+    const btns = [...box.querySelectorAll('button')]; btns.forEach((b) => { b.disabled = true; });
+    try {
+      await save();
+      for (let i = 0; i < n; i++) {
+        status.textContent = `Ses gönderiliyor… ${i + 1}/${n}`;
+        const qs = new URLSearchParams({ i, n, ad: cur.voice.audioName || 'seslendirme.mp3' });
+        await api(`/api/kanal/kart/${id}/ses-parca?${qs}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob.slice(i * PARTB, (i + 1) * PARTB) });
+      }
+      status.textContent = 'Ses sunucuda. İş açılıyor…';
+      const j = await post(`/api/kanal/kart/${id}/hat`, { adim: 'ses' });
+      hatUpdate(j.task);
+    } catch (e) { status.textContent = ''; hatSetErr(box, e.message); btns.forEach((b) => { b.disabled = false; }); }
+  }
+
+  function renderHat() {
+    if (!cur) return;
+    const h = cur.hat || {};
+    for (const box of $$('[data-kn-hat]')) {
+      const step = box.dataset.knHat; const info = HATINFO[step];
+      const mine = !!(h.adim === step && h.durum);
+      const open = mine && hatActive(h);
+      const busyOther = hatActive(h) && h.istek && h.istek.adim !== step && h.durum !== 'bekliyor';
+      const kids = [];
+      const head = el('div', 'kn-side-h'); head.append(el('h2', 'c-hat', '⚙ videoHatti'), el('small', '', info.motor)); kids.push(head);
+      kids.push(el('p', 'hint', info.desc));
+
+      if (step === 'yukle') {
+        const y = h.yayin || planPreview(); const done = y.oldu || {};
+        const tl = el('ol', 'kn-yayin');
+        YAYIN_ROWS.forEach(([k, name], i) => {
+          const li = el('li', done[k] ? 'ok' : y.asama && !done[k] && (i === 0 || done[YAYIN_ROWS[i - 1][0]]) ? 'next' : '');
+          li.append(el('i', '', done[k] ? '✓' : String(i + 1)), el('b', '', name), el('small', '', done[k] ? timeShort(done[k]) : (h.yayin ? '' : '~') + timeShort(y.plan[k])));
+          tl.append(li);
+          if (i < 2) tl.append(el('li', 'kn-yayin-gap', i === 0 ? '1 saat bekle' : '2 saat bekle'));
+        });
+        kids.push(tl);
+        if (h.yayin && h.yayin.videoId) { const a = el('a', 'kn-link', `youtu.be/${h.yayin.videoId} ↗`); a.href = `https://youtu.be/${h.yayin.videoId}`; a.target = '_blank'; a.rel = 'noopener'; kids.push(a); }
+        const ready = liveDone(); const miss = [['script', 'senaryo'], ['voice', 'ses'], ['thumbnail', 'kapak'], ['seo', 'SEO']].filter(([k]) => !ready[k]).map(([, n]) => n);
+        if (!open && miss.length) kids.push(el('p', 'kn-warn', `Eksik: ${miss.join(', ')}. Yine de başlatabilirsin; videoHatti eksik olanı tamamlamaya çalışır.`));
+        // Kurgu: videonun kendisi (taslak / final)
+        const vid = el('div', 'kn-hat-row'); vid.append(el('small', '', 'Video:'));
+        for (const [k, n] of [['taslak', 'Taslak al'], ['final', 'Final al']]) {
+          const b = el('button', 'btn ghost sm', n); b.type = 'button'; b.disabled = hatActive(h) && h.durum !== 'bekliyor';
+          b.addEventListener('click', () => hatSend(k, box)); vid.append(b);
+        }
+        kids.push(vid);
+      }
+
+      if (step === 'ses') kids.push(el('p', 'kn-hat-audio', cur.audioSize ? `Hattaki ses: ${(cur.audioSize / 1048576).toFixed(1)} MB` : 'Hatta henüz ses gönderilmedi.'));
+
+      // Durum ve soru
+      if (mine) {
+        const label = h.durum === 'soru' && h.cevap ? 'Cevaplandı, sırada' : HAT.states[h.durum] || h.durum;
+        kids.push(el('p', 'kn-hat ' + h.durum, `${label}${h.mesaj ? ' · ' + h.mesaj : ''}`));
+      } else if (busyOther) {
+        kids.push(el('p', 'hint', `Hat bu kartta şu an "${HAT.steps[h.istek.adim]}" üzerinde.`));
+      }
+      if (mine && h.durum === 'soru' && h.soru) {
+        const q = el('div', 'kn-hat-q'); q.append(el('b', '', 'Soru'), el('p', '', h.soru.metin));
+        if (h.cevap) q.append(el('p', 'kn-hat-ans', 'Cevabın gönderildi: ' + h.cevap.metin));
+        else {
+          const opts = el('div', 'kn-hat-opts');
+          const answer = async (text) => {
+            hatSetErr(box, '');
+            try { const j = await post(`/api/kanal/kart/${cur.id}/hat-cevap`, { cevap: text }); hatUpdate(j.task); } catch (e) { hatSetErr(box, e.message); }
+          };
+          for (const o of h.soru.secenekler || []) { const b = el('button', 'btn ghost sm', o); b.type = 'button'; b.addEventListener('click', () => answer(o)); opts.append(b); }
+          const ta = el('textarea'); ta.rows = 3; ta.maxLength = 4000; ta.placeholder = 'Cevabını yaz…';
+          const send = el('button', 'btn kn-grad', 'Cevapla'); send.type = 'button';
+          send.addEventListener('click', () => { if (ta.value.trim()) answer(ta.value.trim()); });
+          q.append(opts, ta, send);
+        }
+        kids.push(q);
+      }
+
+      // Gönder / iptal
+      const status = el('p', 'hint'); status.setAttribute('role', 'status');
+      if (open) {
+        const c = el('button', 'btn ghost sm', step === 'yukle' && h.yayin && h.yayin.asama ? 'Yayın sürüyor' : 'İptal et'); c.type = 'button';
+        c.disabled = step === 'yukle' && !!(h.yayin && h.yayin.asama);
+        c.addEventListener('click', async () => {
+          if (!confirm('Bu iş iptal edilsin mi?')) return;
+          try { const j = await post(`/api/kanal/kart/${cur.id}/hat-iptal`); hatUpdate(j.task); } catch (e) { hatSetErr(box, e.message); }
+        });
+        kids.push(c);
+      } else if (step === 'yukle' && h.yayin && h.yayin.asama === 'acik') {
+        kids.push(el('p', 'kn-hat bitti', 'Video herkese açık.'));
+      } else {
+        let ta = null;
+        if (info.note) { ta = el('textarea'); ta.rows = 2; ta.maxLength = 1000; ta.placeholder = info.note; kids.push(ta); }
+        const b = el('button', 'btn kn-hatbtn', mine && h.durum === 'bitti' ? info.btn + ' (yeniden)' : info.btn); b.type = 'button';
+        b.disabled = busyOther;
+        b.addEventListener('click', () => {
+          if (step === 'ses') return sendAudio(box, status);
+          if (step === 'yukle' && !confirm('Video gizli yüklenecek, 1 saat sonra liste dışı, 2 saat sonra herkese açık olacak. Başlatılsın mı?')) return null;
+          return hatSend(step, box, ta ? ta.value.trim() : '');
+        });
+        kids.push(b);
+      }
+      kids.push(status);
+      const err = el('div', 'alert kn-hat-err'); err.setAttribute('role', 'alert'); err.hidden = true; kids.push(err);
+      // Son günlük satırları (yalnızca bu adımın kutusunda)
+      if (mine && h.gunluk && h.gunluk.length) {
+        const log = el('ul', 'kn-hat-log');
+        for (const g of h.gunluk.slice(-4)) log.append(el('li', '', `${g.at ? timeShort(g.at) + ' · ' : ''}${g.metin}`));
+        kids.push(log);
+      }
+      box.replaceChildren(...kids);
+    }
+  }
+
+  // Hat çalışırken pano ve açık kart kendiliğinden yenilenir
+  const poll = (() => {
+    let timer = null;
+    const need = () => tasks.some((t) => hatActive(t.hat));
+    async function tick() {
+      timer = null;
+      if (!need()) return;
+      if (!document.hidden) {
+        try {
+          const j = await (await api(`/api/kanal/${CH}/kartlar`)).json();
+          tasks = j.tasks; render();
+          const t = cur && tasks.find((x) => x.id === cur.id);
+          if (t) merge(t);
+        } catch { /* sonraki turda yeniden denenir */ }
+      }
+      timer = setTimeout(tick, 15000);
+    }
+    return { kick() { if (!timer) timer = setTimeout(tick, 15000); } };
+  })();
+  // Sunucudaki kart değiştiyse (hat yazdıysa) açık pencereye işlenir; kaydedilmemiş değişiklik varsa yalnızca hat durumu alınır
+  function merge(t) {
+    const changed = JSON.stringify(cur.hat) !== JSON.stringify(t.hat) || cur.audioSize !== t.audioSize;
+    cur.hat = t.hat; cur.folder = t.folder; cur.audioSize = t.audioSize;
+    if (!dirty && !saving && t.updatedAt !== cur.updatedAt) {
+      if (t.script !== f('script').value) f('script').value = t.script;
+      if (t.title !== f('title').value) f('title').value = t.title;
+      if (t.seo.description !== f('description').value) f('description').value = t.seo.description;
+      chips.hashtags = [...t.seo.hashtags]; chips.tags = [...t.seo.tags]; renderChips();
+      Object.assign(cur, { title: t.title, script: t.script, seo: t.seo, stage: t.stage, publish: t.publish, hasThumb: t.hasThumb, thumbUrl: t.thumbUrl, updatedAt: t.updatedAt, done: t.done });
+      f('videoUrl').value = t.publish.videoUrl || '';
+      thumbUi(); preview(); refresh();
+      if (!$('[data-kn-pane="publish"]').hidden) { readiness(); calendar(); }
+    }
+    // Yazılan cevap ya da not silinmesin: kutular yalnızca hat durumu değişince yeniden çizilir
+    if (changed) renderHat();
+  }
+  poll.kick();
+
   // ---------- Yayınla: hazırlık ve takvim ----------
   function readiness() {
     const d = liveDone();
@@ -990,10 +1191,10 @@
   function schedule(day) {
     const [hh, mm] = ($('[data-kn-time]').value || '18:00').split(':').map(Number);
     const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh || 0, mm || 0);
-    cur.publish.at = at.getTime(); markDirty(); calendar(); readiness();
+    cur.publish.at = at.getTime(); markDirty(); calendar(); readiness(); renderHat();
   }
   $('[data-kn-time]').addEventListener('change', () => { if (cur && cur.publish.at) schedule(new Date(cur.publish.at)); });
-  $('[data-kn-unschedule]').addEventListener('click', () => { cur.publish.at = null; markDirty(); calendar(); readiness(); });
+  $('[data-kn-unschedule]').addEventListener('click', () => { cur.publish.at = null; markDirty(); calendar(); readiness(); renderHat(); });
 
   // Adres #kart-12 ise o kart açılır
   const m = /^#kart-(\d+)$/.exec(location.hash);

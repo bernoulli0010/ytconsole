@@ -115,13 +115,27 @@ function cleanBody(v) {
 
 // ---------- Kanallarım sorguları ----------
 const yq = {
-  channels: `SELECT c.id, c.title, c.yt_id, c.subscribers, (SELECT COALESCE(json_object_agg(stage, n), '{}')::text FROM
+  channels: `SELECT c.id, c.title, c.yt_id, c.subscribers, c.hatti_key, (SELECT COALESCE(json_object_agg(stage, n), '{}')::text FROM
       (SELECT stage, COUNT(*)::int AS n FROM forum.yt_tasks WHERE channel_id = c.id GROUP BY stage) z) AS counts
     FROM forum.yt_channels c ORDER BY c.sort, c.id`,
-  channel: 'SELECT id, title FROM forum.yt_channels WHERE id = $1',
-  tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
+  channel: 'SELECT id, title, hatti_key FROM forum.yt_channels WHERE id = $1',
+  setHatKey: 'UPDATE forum.yt_channels SET hatti_key = $1 WHERE id = $2',
+  hatKeyUsed: 'SELECT id, title FROM forum.yt_channels WHERE hatti_key = $1 AND id <> $2',
+  // Hat durumu olan kartlar (kuyruk JS tarafında süzülür; kart sayısı küçük)
+  hatTasks: `SELECT t.id, t.channel_id, t.title, t.stage, t.hatti_folder, t.hatti, c.title AS channel_title, c.hatti_key
+    FROM forum.yt_tasks t JOIN forum.yt_channels c ON c.id = t.channel_id
+    WHERE t.hatti <> '{}' AND ($1::int IS NULL OR t.channel_id = $1) ORDER BY t.updated_at, t.id`,
+  lockHat: 'SELECT id, channel_id, hatti, hatti_folder, publish FROM forum.yt_tasks WHERE id = $1 FOR UPDATE',
+  setHat: 'UPDATE forum.yt_tasks SET hatti = $1, hatti_folder = $2, updated_at = $3 WHERE id = $4',
+  setThumb: 'UPDATE forum.yt_tasks SET thumb_type = $1, thumb_data = $2, updated_at = $3 WHERE id = $4',
+  audio: 'SELECT name, size, parts, complete FROM forum.yt_audio WHERE task_id = $1',
+  published: `UPDATE forum.yt_tasks SET publish = $1, stage = 'published',
+    sort = (SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $2 AND stage = 'published' AND id <> $3) WHERE id = $3`,
+  tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
-  task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
+  task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE id = $1`,
   insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, created_at, updated_at)
     VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$4) RETURNING id`,
@@ -138,12 +152,88 @@ const cardFull = (t, base) => ({
   ses: { hazir: t.voice.ready || !!t.voice.audioUrl, ses_adi: t.voice.voiceName || null },
   kapak: t.hasThumb || t.thumbUrl ? (t.thumbUrl || 'yüklü görsel') : null,
   yayin: { video: t.publish.videoUrl || null, tarih: iso(t.publish.at) },
+  klasor: t.folder || null,
+  hat: hatOut(t.hat),
   pano: `${base}/kanallar/${t.channelId}`,
 });
 async function loadCard(raw) {
   const row = toInt(raw) && await db.one(yq.task, [toInt(raw)]);
   if (!row) throw new ToolError('Kart bulunamadı. Kart numarasını kanal_panosu aracıyla kontrol et.');
   return kanal.card(row);
+}
+
+// ---------- videoHatti ----------
+const HAT_STEP_HELP = Object.entries(kanal.HAT_STEPS).map(([k, v]) => `${k} (${v})`).join(', ');
+function hatOut(h) {
+  if (!h || (!h.durum && !h.istek)) return null;
+  return {
+    durum: h.durum || null, durum_adi: kanal.HAT_STATES[h.durum] || null, adim: h.adim || null,
+    istek: h.istek ? { adim: h.istek.adim, adim_adi: kanal.HAT_STEPS[h.istek.adim], not: h.istek.not || null, tarih: iso(h.istek.at) } : null,
+    mesaj: h.mesaj || null,
+    soru: h.soru ? { metin: h.soru.metin, secenekler: h.soru.secenekler, tarih: iso(h.soru.at) } : null,
+    cevap: h.cevap ? { metin: h.cevap.metin, tarih: iso(h.cevap.at) } : null,
+    gunluk: h.gunluk.slice(-10).map((g) => ({ tarih: iso(g.at), metin: g.metin })),
+    yayin: yayinOut(h.yayin),
+  };
+}
+function yayinOut(y) {
+  if (!y) return null;
+  const n = kanal.yayinSonraki(y);
+  return {
+    asama: y.asama || null, asama_adi: kanal.YAYIN[y.asama] || 'Yüklenmedi', video_id: y.videoId || null,
+    plan: { gizli: iso(y.plan.gizli), liste_disi: iso(y.plan.liste_disi), acik: iso(y.plan.acik) },
+    sonraki: n ? { asama: n.asama, asama_adi: kanal.YAYIN[n.asama], zaman: iso(n.zaman), vakti_geldi: n.zaman <= Date.now() } : null,
+  };
+}
+// Kartın hat durumunu kilitleyerek değiştirir: fn(h, now, row) durumu yerinde düzenler, klasör adı dönebilir.
+// Kural hataları (KanalError) araç hatasına çevrilir.
+async function changeHat(raw, fn) {
+  const id = toInt(raw);
+  if (!id) throw new ToolError('Kart bulunamadı. Kart numarasını kanal_panosu aracıyla kontrol et.');
+  await db.tx(async (c) => {
+    const [row] = await c.query(yq.lockHat, [id]);
+    if (!row) throw new ToolError('Kart bulunamadı. Kart numarasını kanal_panosu aracıyla kontrol et.');
+    let h = {};
+    try { h = JSON.parse(row.hatti || '{}'); } catch { /* bozuksa sıfırdan */ }
+    h = kanal.cleanHat(h);
+    const now = Date.now();
+    let folder;
+    try { folder = await fn(h, now, row, c); } catch (e) {
+      if (e instanceof kanal.KanalError) throw new ToolError(e.message);
+      throw e;
+    }
+    h.at = now;
+    await c.query(yq.setHat, [JSON.stringify(kanal.cleanHat(h)), folder === undefined ? row.hatti_folder : folder, now, id]);
+  });
+  return loadCard(id);
+}
+const publishAt = (row) => { try { return Number(JSON.parse(row.publish || '{}').at) || 0; } catch { return 0; } };
+
+// Hatta gönderilen sesin imzalı indirme bağlantısı (anahtar gerektirmez, 30 dakika geçerli)
+const AUDIO_LINK_MS = 30 * 60 * 1000;
+let secret = null;
+async function linkSecret() {
+  if (secret) return secret;
+  let s = await db.getMeta('hat_secret');
+  if (!s) {
+    // Aynı anda iki sunucu üretirse ilk yazılan kalır
+    await db.query('INSERT INTO forum.meta(k, v) VALUES($1, $2) ON CONFLICT (k) DO NOTHING', ['hat_secret', crypto.randomBytes(32).toString('hex')]);
+    s = await db.getMeta('hat_secret');
+  }
+  secret = s;
+  return s;
+}
+// Ses parça parça indirilir: Vercel tek yanıtta en fazla 4,5 MB gönderir. Her parçanın kendi imzası var.
+const sign = (s, tid, idx, exp) => crypto.createHmac('sha256', s).update(`ses:${tid}:${idx}:${exp}`).digest('hex');
+async function audioLinks(base, tid, parts) {
+  const s = await linkSecret();
+  const exp = Date.now() + AUDIO_LINK_MS;
+  return Array.from({ length: parts }, (_, i) => `${base}/hat/ses/${tid}/${i}?bitis=${exp}&imza=${sign(s, tid, i, exp)}`);
+}
+async function audioLinkOk(tid, idx, exp, sig) {
+  const e = Number(exp); const i = Number(idx);
+  if (!toInt(tid) || !Number.isInteger(i) || i < 0 || i > 100 || !Number.isFinite(e) || e < Date.now() || e > Date.now() + AUDIO_LINK_MS + 60000 || !/^[a-f0-9]{64}$/.test(str(sig))) return false;
+  return crypto.timingSafeEqual(Buffer.from(sign(await linkSecret(), toInt(tid), i, e)), Buffer.from(sig));
 }
 
 // ---------- Araçlar ----------
@@ -278,7 +368,7 @@ const TOOLS = [
       kanallar: (await db.query(yq.channels)).map((c) => {
         let counts = {};
         try { counts = JSON.parse(c.counts) || {}; } catch { /* yoksay */ }
-        return { id: c.id, ad: c.title, youtube_id: c.yt_id, abone: c.subscribers, kartlar: counts, pano: `${ctx.base}/kanallar/${c.id}` };
+        return { id: c.id, ad: c.title, youtube_id: c.yt_id, abone: c.subscribers, hat_anahtari: c.hatti_key || null, kartlar: counts, pano: `${ctx.base}/kanallar/${c.id}` };
       }),
     }),
   },
@@ -352,6 +442,188 @@ const TOOLS = [
       return cardFull(kanal.card(await db.one(yq.task, [t.id])), ctx.base);
     },
   },
+  {
+    name: 'kart_kapak_yukle', title: 'Karta kapak yükle', admin: true, annotations: WRITE,
+    description: 'Kartın kapak görselini (thumbnail) yükler; eskisinin yerine geçer. JPG, PNG ya da WEBP, en fazla 2 MB, base64 olarak.',
+    inputSchema: S({
+      kart_id: { type: 'integer', minimum: 1 },
+      gorsel_base64: { type: 'string', minLength: 16, description: 'Görselin baytları, base64 (data: öneki olmadan).' },
+    }, ['kart_id', 'gorsel_base64']),
+    run: async (u, a, ctx) => {
+      const t = await loadCard(a.kart_id);
+      const b64 = str(a.gorsel_base64).replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+      if (!/^[A-Za-z0-9+/]+=*$/.test(b64)) throw new ToolError('Görsel base64 biçiminde değil.');
+      const buf = Buffer.from(b64, 'base64');
+      if (buf.length > kanal.THUMB_MAX) throw new ToolError('Kapak en fazla 2 MB olabilir. Görseli JPG olarak küçült.');
+      const type = kanal.imageType(buf);
+      if (!type) throw new ToolError('Yalnızca JPG, PNG ya da WEBP görsel yüklenebilir.');
+      await db.query(yq.setThumb, [type, buf, Date.now(), t.id]);
+      return cardFull(await loadCard(t.id), ctx.base);
+    },
+  },
+
+  // videoHatti: site istek yazar, yerel Claude Code oturumu işi yapıp durumu geri yazar
+  {
+    name: 'kanal_hat_bagla', title: 'Kanalı videoHatti kanalına bağla', admin: true, annotations: WRITE,
+    description: 'Bir kanalı videoHatti\'deki kanal anahtarına (ör. prime, her, desk, couch, forty) bağlar. Boş anahtar bağlantıyı kaldırır.',
+    inputSchema: S({
+      kanal_id: { type: 'integer', minimum: 1 },
+      anahtar: { type: 'string', maxLength: 30, description: 'videoHatti kanal anahtarı: küçük harf, rakam ve tire.' },
+    }, ['kanal_id', 'anahtar']),
+    run: async (u, a) => {
+      const c = toInt(a.kanal_id) && await db.one(yq.channel, [toInt(a.kanal_id)]);
+      if (!c) throw new ToolError('Kanal bulunamadı. kanal_listesi aracıyla numaraları gör.');
+      const key = kanal.cleanHatKey(a.anahtar);
+      if (str(a.anahtar).trim() && !key) throw new ToolError('Anahtar yalnızca küçük harf, rakam ve tire içerebilir (en fazla 30).');
+      if (key) {
+        const other = await db.one(yq.hatKeyUsed, [key, c.id]);
+        if (other) throw new ToolError(`"${key}" anahtarı zaten "${other.title}" kanalına bağlı.`);
+      }
+      await db.query(yq.setHatKey, [key || null, c.id]);
+      return { kanal: { id: c.id, ad: c.title }, hat_anahtari: key || null };
+    },
+  },
+  {
+    name: 'hat_kuyrugu', title: 'videoHatti iş kuyruğu', admin: true, annotations: READ,
+    description: 'videoHatti\'nin yapması gereken işleri en eskisinden başlayarak listeler: istek bekleyen, çalışan ya da sorusu cevaplanmış kartlar. '
+      + '"tumu" true ise soru bekleyen ve bitmiş kartlar da gelir.',
+    inputSchema: S({ kanal_id: { type: 'integer', minimum: 1 }, tumu: { type: 'boolean' } }),
+    run: async (u, a) => {
+      const rows = await db.query(yq.hatTasks, [toInt(a.kanal_id) || null]);
+      const list = rows.map((r) => ({ r, h: kanal.cleanHat((() => { try { return JSON.parse(r.hatti); } catch { return {}; } })()) }))
+        .filter(({ h }) => (a.tumu ? !!(h.durum || h.istek) : kanal.hatDue(h, Date.now())));
+      return {
+        adimlar: kanal.HAT_STEPS,
+        isler: list.map(({ r, h }) => ({
+          kart_id: r.id, baslik: r.title, asama: r.stage, kanal_id: r.channel_id, kanal: r.channel_title,
+          hat_anahtari: r.hatti_key || null, klasor: r.hatti_folder || null, ...hatOut(h),
+        })),
+      };
+    },
+  },
+  {
+    name: 'hat_istek_ver', title: 'videoHatti\'ne iş ver', admin: true, annotations: WRITE,
+    description: `Karta videoHatti için bir iş isteği yazar; kart kuyruğa girer. Adımlar: ${HAT_STEP_HELP}. Bekleyen soru ve cevap temizlenir. `
+      + 'yukle (kademeli yayın): gizli yükle → 1 saat sonra liste dışı → 2 saat sonra herkese açık; takvimdeki yayın zamanı herkese açık olma anıdır.',
+    inputSchema: S({
+      kart_id: { type: 'integer', minimum: 1 },
+      adim: { type: 'string', enum: Object.keys(kanal.HAT_STEPS) },
+      not: { type: 'string', maxLength: 1000, description: 'İsteğe bağlı yönerge (ör. "açı 3\'ü kullan").' },
+    }, ['kart_id', 'adim']),
+    run: async (u, a, ctx) => {
+      if (!kanal.HAT_STEPS[a.adim]) throw new ToolError('Geçersiz adım. Şunlardan biri olmalı: ' + Object.keys(kanal.HAT_STEPS).join(', '));
+      return cardFull(await changeHat(a.kart_id, (h, now, row) => { kanal.hatRequest(h, a.adim, a.not, now, publishAt(row)); }), ctx.base);
+    },
+  },
+  {
+    name: 'hat_durum_yaz', title: 'videoHatti durumunu yaz', admin: true, annotations: WRITE,
+    description: 'videoHatti oturumu işin durumunu karta yazar. calisiyor: işe başlandı (soru ve cevap günlüğe geçer); '
+      + 'bitti ya da hata: istek kapanır. "klasor" verilirse kartın yerel klasörü (videolar altındaki tam klasör adı) kaydedilir.',
+    inputSchema: S({
+      kart_id: { type: 'integer', minimum: 1 },
+      durum: { type: 'string', enum: ['calisiyor', 'bitti', 'hata'] },
+      mesaj: { type: 'string', maxLength: 500, description: 'Kısa durum ya da sonuç (ör. "taslak.mp4 hazır, 9:48, 54 blok").' },
+      klasor: { type: 'string', maxLength: 200, description: 'Videonun klasör adı, ör. "Tech Neck Explained - 2026-12-10".' },
+    }, ['kart_id', 'durum']),
+    run: async (u, a, ctx) => {
+      if (!['calisiyor', 'bitti', 'hata'].includes(a.durum)) throw new ToolError('Durum calisiyor, bitti ya da hata olmalı.');
+      return cardFull(await changeHat(a.kart_id, (h, now) => {
+        if (a.durum === 'bitti' && h.istek && h.istek.adim === 'yukle' && (!h.yayin || h.yayin.asama !== 'acik')) {
+          throw new ToolError('Kademeli yayın adımlarını hat_yayin_yaz ile bildir; yayın herkese açık olunca istek kendiliğinden kapanır.');
+        }
+        if (h.soru) {
+          kanal.hatLog(h, 'Soru: ' + h.soru.metin.slice(0, 280), h.soru.at || now);
+          if (h.cevap) kanal.hatLog(h, 'Cevap: ' + h.cevap.metin.slice(0, 280), h.cevap.at || now);
+        }
+        const step = kanal.HAT_STEPS[h.adim] || 'İş';
+        const msg = str(a.mesaj).trim();
+        Object.assign(h, { durum: a.durum, mesaj: msg, soru: null, cevap: null });
+        if (a.durum !== 'calisiyor') h.istek = null;
+        kanal.hatLog(h, `${step}: ${kanal.HAT_STATES[a.durum].toLocaleLowerCase('tr-TR')}${msg ? ' · ' + msg : ''}`, now);
+        if (a.klasor !== undefined) {
+          const f = kanal.cleanFolder(a.klasor);
+          if (str(a.klasor).trim() && !f) throw new ToolError('Klasör adı geçersiz.');
+          return f;
+        }
+        return undefined;
+      }), ctx.base);
+    },
+  },
+  {
+    name: 'hat_soru_sor', title: 'Kullanıcıya soru sor (kart üstünden)', admin: true, annotations: WRITE,
+    description: 'videoHatti oturumu bir karar için durduğunda (ör. staged-narration-writer 1. ve 2. aşama) soruyu ve seçenekleri karta yazar; '
+      + 'kart "Cevap bekliyor" olur. Kullanıcı sitede ya da hat_cevapla ile cevaplayınca kart yeniden kuyruğa girer.',
+    inputSchema: S({
+      kart_id: { type: 'integer', minimum: 1 },
+      soru: { type: 'string', minLength: 1, maxLength: 4000 },
+      secenekler: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 }, description: 'İsteğe bağlı hazır cevaplar (ör. yapı seçenekleri).' },
+    }, ['kart_id', 'soru']),
+    run: async (u, a, ctx) => {
+      if (!str(a.soru).trim()) throw new ToolError('Soruyu yaz.');
+      return cardFull(await changeHat(a.kart_id, (h, now) => {
+        if (!h.istek) throw new ToolError('Bu kartta açık bir istek yok. Önce hat_istek_ver ile iş ver.');
+        Object.assign(h, { durum: 'soru', soru: { metin: str(a.soru), secenekler: Array.isArray(a.secenekler) ? a.secenekler : [], at: now }, cevap: null });
+      }), ctx.base);
+    },
+  },
+  {
+    name: 'hat_cevapla', title: 'Karttaki soruyu cevapla', admin: true, annotations: WRITE,
+    description: 'Kartta bekleyen videoHatti sorusunu cevaplar; kart yeniden kuyruğa girer.',
+    inputSchema: S({ kart_id: { type: 'integer', minimum: 1 }, cevap: { type: 'string', minLength: 1, maxLength: 4000 } }, ['kart_id', 'cevap']),
+    run: async (u, a, ctx) => {
+      if (!str(a.cevap).trim()) throw new ToolError('Cevabı yaz.');
+      return cardFull(await changeHat(a.kart_id, (h, now) => { kanal.hatAnswer(h, a.cevap, now); }), ctx.base);
+    },
+  },
+  {
+    name: 'kart_ses_baglantisi', title: 'Kartın seslendirmesini indirme bağlantısı', admin: true, annotations: READ,
+    description: 'Sitede seslendirilip hatta gönderilen ses dosyasının (MP3) 30 dakika geçerli indirme adresini döner. '
+      + 'videoHatti bu adresi curl ile indirip videonun kaynak/seslendirme/ klasörüne koyar.',
+    inputSchema: S({ kart_id: { type: 'integer', minimum: 1 } }, ['kart_id']),
+    run: async (u, a, ctx) => {
+      const t = await loadCard(a.kart_id);
+      const row = await db.one(yq.audio, [t.id]);
+      if (!row || !row.complete) throw new ToolError('Bu kartın hatta gönderilmiş bir seslendirmesi yok. Kullanıcı Ses sekmesinde "Sesi hatta gönder"e basmalı.');
+      const parcalar = await audioLinks(ctx.base, t.id, row.parts);
+      return {
+        kart_id: t.id, dosya: row.name || 'seslendirme.mp3', boyut: Number(row.size), gecerlilik_dk: AUDIO_LINK_MS / 60000, parcalar,
+        nasil: 'Parçaları sırayla indirip uç uca ekle: curl -sf "<1. adres>" "<2. adres>" ... > "kaynak/seslendirme/01.mp3"',
+      };
+    },
+  },
+  {
+    name: 'hat_yayin_yaz', title: 'Kademeli yayın adımını bildir', admin: true, annotations: WRITE,
+    description: 'Kademeli yayının bir adımı YouTube\'da yapıldığında karta yazar: gizli (video yüklendi, video_id zorunlu), liste_disi, acik. '
+      + 'Sonraki adımların zamanı en az bekleme süresine (1 saat / 2 saat) göre kayar; hat_kuyrugu vakti gelince kartı yeniden verir. '
+      + 'acik olunca istek kapanır, kart Yayında sütununa geçer ve video bağlantısı yazılır.',
+    inputSchema: S({
+      kart_id: { type: 'integer', minimum: 1 },
+      asama: { type: 'string', enum: Object.keys(kanal.YAYIN) },
+      video_id: { type: 'string', maxLength: 20, description: 'YouTube video kimliği (gizli adımında zorunlu).' },
+    }, ['kart_id', 'asama']),
+    run: async (u, a, ctx) => {
+      if (!kanal.YAYIN[a.asama]) throw new ToolError('Aşama gizli, liste_disi ya da acik olmalı.');
+      return cardFull(await changeHat(a.kart_id, async (h, now, row, c) => {
+        if (!h.istek || h.istek.adim !== 'yukle' || !h.yayin) throw new ToolError('Bu kartta açık bir kademeli yayın isteği yok.');
+        const n = kanal.yayinSonraki(h.yayin);
+        if (!n || n.asama !== a.asama) throw new ToolError(`Sıradaki yayın adımı ${n ? n.asama : 'yok'}; ${a.asama} yazılamaz.`);
+        const vid = str(a.video_id).trim();
+        if (a.asama === 'gizli' && !/^[A-Za-z0-9_-]{6,20}$/.test(vid)) throw new ToolError('Gizli yüklemede geçerli bir video_id ver.');
+        kanal.yayinIlerle(h.yayin, a.asama, now, vid);
+        const after = kanal.yayinSonraki(h.yayin);
+        h.durum = a.asama === 'acik' ? 'bitti' : 'calisiyor';
+        h.mesaj = after ? `${kanal.YAYIN[a.asama]} · ${kanal.YAYIN[after.asama].toLocaleLowerCase('tr-TR')} olacağı an: ${new Date(after.zaman).toISOString()}` : 'Herkese açık';
+        kanal.hatLog(h, `Yayın: ${kanal.YAYIN[a.asama]}${a.asama === 'gizli' ? ' yüklendi (' + h.yayin.videoId + ')' : ''}`, now);
+        if (a.asama === 'acik') {
+          h.istek = null;
+          let pub = {};
+          try { pub = JSON.parse(row.publish || '{}') || {}; } catch { /* yoksay */ }
+          const publish = kanal.cleanPublish({ ...pub, videoUrl: `https://youtu.be/${h.yayin.videoId}`, at: pub.at || now });
+          await c.query(yq.published, [JSON.stringify(publish), row.channel_id, row.id]);
+        }
+      }), ctx.base);
+    },
+  },
 ];
 
 const toolsFor = (u) => TOOLS.filter((t) => !t.admin || isAdmin(u));
@@ -386,7 +658,8 @@ async function handleOne(msg, u, ctx) {
         serverInfo: SERVER_INFO,
         instructions: `ytconsole, YouTube içerik üreticilerinin Türkçe forumu. Bağlı üye: ${u.username} (${u.role}). `
           + 'Forumu okumak ve aramak serbesttir; konu açmadan ya da cevap yazmadan önce metni kullanıcıya göster ve onayını al.'
-          + (isAdmin(u) ? ' Yönetici olduğu için Kanallarım panolarındaki video kartlarını da okuyup güncelleyebilirsin.' : ''),
+          + (isAdmin(u) ? ' Yönetici olduğu için Kanallarım panolarındaki video kartlarını da okuyup güncelleyebilirsin.'
+            + ' Site bir kumanda panelidir: videoHatti (yerel üretim hattı) işleri hat_kuyrugu ile alır, durumu hat_durum_yaz ile, kararları hat_soru_sor ile karta yazar.' : ''),
       });
     }
     case 'ping': return ok(msg.id, {});
@@ -440,4 +713,4 @@ async function serve(req, res) {
   return out ? res.json(out) : res.status(202).end();
 }
 
-module.exports = { handler, createKey, listKeys, revokeKey, revokeAll, TOOLS, toolsFor, MAX_KEYS, PREFIX };
+module.exports = { handler, createKey, listKeys, revokeKey, revokeAll, TOOLS, toolsFor, MAX_KEYS, PREFIX, changeHat, publishAt, audioLinkOk, ToolError };

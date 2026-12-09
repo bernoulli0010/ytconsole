@@ -3,7 +3,7 @@
 
 <%
   const opts = (map, sel) => Object.entries(map).map(([id, v]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${h.esc(typeof v === 'string' ? v : v.name)}</option>`).join('');
-  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, tasks, stages: k.STAGES, stats: stats || null, others: others, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, tasks, stages: k.STAGES, hat: { steps: k.HAT_STEPS, states: k.HAT_STATES }, stats: stats || null, others: others, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
 %>
 <section class="kn-board-page" data-kn-board data-channel="<%= channel.id %>" data-fish="<%= fishOn ? '1' : '' %>" data-max="<%= maxBytes %>">
   <div class="kn-bhead">
@@ -58,7 +58,9 @@
         </div>
       </div>
       <aside class="kn-side">
-        <div class="kn-side-h"><h2 class="c-purple">✦ Oluştur</h2><small>Claude başlığından yazar</small></div>
+        <div class="kn-hatbox" data-kn-hat="senaryo"></div>
+        <details class="kn-alt">
+        <summary>Elle: claude.ai ile yaz</summary>
         <label class="kn-lbl">Tarz<select data-kn-o="style"><%- opts(k.STYLES, 'belgesel') %></select></label>
         <label class="kn-lbl">Kitle<select data-kn-o="audience"><%- opts(k.AUDIENCES, 'bilgi') %></select></label>
         <label class="kn-lbl">Uzunluk<select data-kn-o="length"><%- opts(k.LENGTHS, 'orta') %></select></label>
@@ -69,6 +71,7 @@
         <button class="btn kn-orange" type="button" data-kn-paste="script">2 · Cevabı yapıştır</button>
         <p class="hint">Komutu claude.ai'ye yapıştır, cevabın tamamını kopyalayıp buraya geri yapıştır. Senaryo ile birlikte SEO paketi de dolar. Ücretsiz.</p>
         <textarea class="kn-manual" rows="4" placeholder="Pano izni yoksa cevabı buraya yapıştır, sonra 2'ye bas." data-kn-manual="script" hidden></textarea>
+        </details>
         <div class="alert" role="alert" data-kn-err="script" hidden></div>
       </aside>
     </div>
@@ -127,6 +130,7 @@
         <p class="hint" data-kn-speak-status role="status"></p>
         <div class="alert" role="alert" data-kn-err="voice" hidden></div>
         <p class="hint">Fish Audio hesabını kullanır. Ücretsiz modelde ücret yok.</p>
+        <div class="kn-hatbox" data-kn-hat="ses"></div>
       </aside>
     </div>
 
@@ -145,10 +149,13 @@
         <p class="hint">JPG, PNG ya da WEBP · en fazla 2 MB · 1280×720 önerilir.</p>
       </div>
       <aside class="kn-side">
-        <div class="kn-side-h"><h2 class="c-purple">🖼 Oluştur</h2><small>Başlığından kapak komutu</small></div>
+        <div class="kn-hatbox" data-kn-hat="kapak"></div>
+        <details class="kn-alt">
+        <summary>Elle: görsel komutu</summary>
         <label class="kn-lbl">Ek yönerge <span class="opt">isteğe bağlı</span><textarea rows="3" maxlength="500" placeholder="Örn. şaşkın bir yüz, kırmızı arka plan" data-kn-o="extra"></textarea></label>
         <button class="btn kn-grad" type="button" data-kn-prompt="thumb">Görsel komutunu kopyala</button>
         <p class="hint">Komutu Flow, ChatGPT ya da başka bir görsel aracına yapıştır, çıkan görseli soldan yükle.</p>
+        </details>
         <a class="btn ghost sm" href="/thumbnail-analiz" target="_blank" rel="noopener">Thumbnail analizinde incele ↗</a>
         <div class="alert" role="alert" data-kn-err="thumbnail" hidden></div>
       </aside>
@@ -183,6 +190,7 @@
         <div class="alert" role="alert" data-kn-err="seo" hidden></div>
       </div>
       <aside class="kn-side kn-side-card">
+        <div class="kn-hatbox" data-kn-hat="paket"></div>
         <div class="kn-prev">
           <div class="kn-prev-h"><b>YouTube'da nasıl görünür</b><small>canlı önizleme</small></div>
           <div class="kn-prev-img" data-kn-prev-img><span>Henüz kapak yok, Thumbnail sekmesinden ekle</span></div>
@@ -206,9 +214,10 @@
           </div>
           <div class="kn-ready-grid" data-kn-ready-list></div>
         </div>
-        <p class="hint kn-pubnote">Kanala doğrudan yükleme, kanal bağlantısı kurulunca bu sekmeye eklenecek. Şimdilik yayın tarihini planla ve kartı "Yayında" sütununa taşı.</p>
+        <p class="hint kn-pubnote">Yüklemeyi videoHatti yapar: önce gizli yükler, 1 saat sonra liste dışına, 2 saat sonra herkese açığa alır. Takvimde seçtiğin saat herkese açık olma anıdır; seçmezsen yükleme hemen başlar.</p>
       </div>
       <aside class="kn-side">
+        <div class="kn-hatbox" data-kn-hat="yukle"></div>
         <div class="kn-side-h"><h2 class="c-green">🗓 Takvim</h2><small>isteğe bağlı</small></div>
         <div class="kn-cal" data-kn-cal></div>
         <label class="kn-lbl">Saat<input type="time" value="18:00" data-kn-time></label>
@@ -230,6 +239,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=19">
-<script src="/static/kanal.js?v=16" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=20">
+<script src="/static/kanal.js?v=17" defer></script>
 <%- include('partials/footer') %>
