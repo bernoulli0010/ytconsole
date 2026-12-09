@@ -239,3 +239,29 @@ test('kanal bilgi: yalnızca yönetici yeniler; YouTube\'dan eklenmeyen kanal re
   assert.equal((await postJson('/api/kanal/999999/bilgi', admin)).status, 404);
   await postJson(`/api/kanal/${id}/sil`, admin);
 });
+
+test('kanal bilgi: benzer kanallar YouTube aramasından derlenir', async () => {
+  const kanalyt = require('../kanalyt');
+  const real = global.fetch;
+  const A = 'UC' + 'a'.repeat(22), B = 'UC' + 'b'.repeat(22), SELF = 'UC' + 's'.repeat(22);
+  const calls = [];
+  global.fetch = async (url) => {
+    const u = new URL(url); calls.push(u.pathname.split('/').pop() + ':' + (u.searchParams.get('q') || u.searchParams.get('id') || u.searchParams.get('playlistId') || ''));
+    const ok = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname.endsWith('/search')) return ok({ items: [A, B, A, SELF].map((channelId) => ({ snippet: { channelId } })) });
+    if (u.pathname.endsWith('/channels')) {
+      const id = u.searchParams.get('id');
+      return ok({ items: [{ id, snippet: { title: 'Kanal ' + id.slice(2, 3), customUrl: '@k' + id.slice(2, 3), publishedAt: '2025-01-01T00:00:00Z', thumbnails: {} }, statistics: { subscriberCount: id === A ? '500' : '90000', viewCount: '1000', videoCount: '3' }, contentDetails: {} }] });
+    }
+    return ok({ items: [] });
+  };
+  process.env.YOUTUBE_API_KEY = 'sahte';
+  try {
+    const r = await kanalyt.similarChannels({ id: SELF, keywords: ['fitness', 'over 60'], videos: [] });
+    assert.equal(r.query, 'fitness over 60');
+    assert.deepEqual(r.channels.map((c) => [c.id, c.hits]), [[A, 2], [B, 1]]);
+    assert.equal(r.channels[0].handle, '@ka');
+    assert.ok(!calls.some((c) => c.includes(SELF.slice(0, 10)) && c.startsWith('channels')));
+  } finally { global.fetch = real; delete process.env.YOUTUBE_API_KEY; }
+  await assert.rejects(kanalyt.similarChannels({ id: SELF, videos: [] }), /YOUTUBE_API_KEY/);
+});

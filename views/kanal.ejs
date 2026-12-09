@@ -3,7 +3,7 @@
 
 <%
   const opts = (map, sel) => Object.entries(map).map(([id, v]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${h.esc(typeof v === 'string' ? v : v.name)}</option>`).join('');
-  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, tasks, stages: k.STAGES, stats: stats || null, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, tasks, stages: k.STAGES, stats: stats || null, others: others, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
 %>
 <section class="kn-board-page" data-kn-board data-channel="<%= channel.id %>" data-fish="<%= fishOn ? '1' : '' %>" data-max="<%= maxBytes %>">
   <div class="kn-bhead">
@@ -230,6 +230,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=15">
-<script src="/static/kanal.js?v=14" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=19">
+<script src="/static/kanal.js?v=16" defer></script>
 <%- include('partials/footer') %>

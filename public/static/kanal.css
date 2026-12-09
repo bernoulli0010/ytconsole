@@ -356,7 +356,7 @@
   background: linear-gradient(160deg, rgba(190, 18, 60, .16), transparent 45%), var(--surface); color: var(--text);
 }
 .kn-info-wait { margin: 0; grid-column: 1 / -1; }
-.kn-info svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kn-info svg, .kn-i-modal svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .kn-i-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kn-i-x { display: flex; align-items: baseline; gap: 2px; cursor: help; }
 .kn-i-x b { font-size: 26px; font-weight: 800; margin-left: 10px; }
@@ -408,3 +408,62 @@
 .kn-i-link p { margin: 0; }
 .kn-i-link-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .kn-i-link-row input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--kn-card); color: var(--text); font: inherit; }
+/* Kart düğmeleri: üzerine gelince bordo ipucu balonu */
+.kn-i-btn { position: relative; border-color: rgba(184, 50, 90, .4); background: rgba(15, 15, 15, .9); box-shadow: 0 4px 16px rgba(184, 50, 90, .15), inset 0 1px 0 rgba(255, 255, 255, .08); transition: transform .2s, border-color .2s, box-shadow .2s; color: #fff; }
+.kn-i-btn:hover { transform: translateY(-1px); border-color: rgba(184, 50, 90, .7); box-shadow: 0 6px 24px rgba(184, 50, 90, .25); }
+.kn-i-btn[data-tip]::after, .kn-i-btn[data-tip]::before { position: absolute; left: 50%; pointer-events: none; opacity: 0; transition: opacity .15s, transform .15s; z-index: 5; }
+.kn-i-btn[data-tip]::after { content: attr(data-tip); bottom: calc(100% + 10px); transform: translate(-50%, 4px); white-space: nowrap; background: #8f2f45; color: #fff; font-size: 13px; font-weight: 500; padding: 7px 12px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+.kn-i-btn[data-tip]::before { content: ''; bottom: calc(100% + 4px); transform: translate(-50%, 4px); border: 6px solid transparent; border-top-color: #8f2f45; border-bottom: 0; }
+.kn-i-btn[data-tip]:hover::after, .kn-i-btn[data-tip]:hover::before, .kn-i-btn[data-tip]:focus-visible::after, .kn-i-btn[data-tip]:focus-visible::before { opacity: 1; transform: translate(-50%, 0); }
+:root[data-theme="light"] .kn-i-btn { background: #fff; color: var(--text); }
+/* Pencereler */
+.kn-i-modal { width: min(640px, 94vw); max-height: 86vh; }
+.kn-i-mh { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.kn-i-mh h2 { margin: 0; font-size: 17px; }
+.kn-i-mb { padding: 16px 20px 20px; overflow: auto; max-height: calc(86vh - 60px); display: grid; gap: 12px; }
+.kn-i-mb h3 { margin: 6px 0 0; font-size: 14px; }
+.kn-i-mb p { margin: 0; }
+.kn-i-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.kn-i-facts dt { grid-column: auto; color: var(--muted); font-size: 12px; }
+.kn-i-facts { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.kn-i-facts dt, .kn-i-facts dd { margin: 0; }
+.kn-i-facts dd { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
+.kn-i-facts dt { order: 0; }
+.kn-i-desc { white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+.kn-i-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.kn-i-tags span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--kn-card); border: 1px solid var(--border); }
+.kn-i-simh { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kn-i-sim { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.kn-i-sim li { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--kn-card); }
+.kn-i-ava.sm { width: 44px; height: 44px; font-size: 18px; border-width: 1px; }
+.kn-i-simt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.kn-i-simt a { font-weight: 700; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kn-i-simt a:hover { text-decoration: underline; }
+.kn-i-simt small { color: var(--muted); font-size: 12px; }
+.kn-i-simact .btn { white-space: nowrap; }
+.kn-i-sel { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--kn-card); color: var(--text); font: inherit; }
+.kn-i-cmp { width: 100%; border-collapse: collapse; font-size: 14px; }
+.kn-i-cmp th, .kn-i-cmp td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.kn-i-cmp tr:first-child th { font-size: 13px; }
+.kn-i-cmp th { color: var(--muted); font-weight: 500; }
+.kn-i-cmp td { font-weight: 700; }
+.kn-i-cmp td.win { color: #4ade80; }
+/* Benzer kanallar: geniş pencere, filtreler ve kart duvarı */
+.kn-i-modal.wide { width: min(1500px, 96vw); max-height: 92vh; }
+.kn-i-modal.wide .kn-i-mb { max-height: calc(92vh - 60px); }
+.kn-i-fbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.kn-i-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kn-i-chips button { border: 1px solid var(--border); background: var(--kn-card); color: var(--text); font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+.kn-i-chips button.on { background: #8f2f45; border-color: #b8325a; color: #fff; }
+.kn-i-fright { display: flex; gap: 8px; align-items: center; }
+.kn-i-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.kn-i-card { display: grid; gap: 12px; align-content: start; padding: 14px; border-radius: 16px; border: 1px solid var(--border); background: linear-gradient(170deg, rgba(190, 18, 60, .16), transparent 40%), var(--kn-card); }
+.kn-i-card:hover { border-color: rgba(184, 50, 90, .6); }
+.kn-i-card .kn-i-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kn-i-card .kn-i-ava { width: 48px; height: 48px; }
+.kn-i-card .kn-i-name b { font-size: 15px; }
+.kn-i-card .kn-i-x b { font-size: 20px; }
+.kn-i-card .kn-i-ring { width: 32px; height: 32px; }
+.kn-i-card .kn-i-btn { width: 30px; height: 30px; }
+.kn-i-plus { font-size: 18px; font-weight: 700; line-height: 1; }
+.kn-i-card > * { grid-area: auto; min-width: 0; }

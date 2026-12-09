@@ -922,6 +922,9 @@ const kq = {
   renameChannel: 'UPDATE forum.yt_channels SET title = $1 WHERE id = $2 RETURNING id',
   moveChannel: 'UPDATE forum.yt_channels SET pos_x = $1, pos_y = $2 WHERE id = $3 RETURNING id',
   setYt: 'UPDATE forum.yt_channels SET yt_id = $1 WHERE id = $2',
+  setSimilar: 'UPDATE forum.yt_channels SET similar_json = $1 WHERE id = $2',
+  others: 'SELECT id, title, yt_id, stats FROM forum.yt_channels WHERE id <> $1 AND stats IS NOT NULL ORDER BY sort, id',
+  ytIds: 'SELECT id, yt_id FROM forum.yt_channels WHERE yt_id = ANY($1)',
   setStats: `UPDATE forum.yt_channels SET stats = $1, stats_at = $2, subscribers = COALESCE($3, subscribers),
     thumb = CASE WHEN $4 <> '' THEN $4 ELSE thumb END WHERE id = $5`,
   tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
@@ -984,8 +987,10 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   if (!c) return notFound(req, res);
   res.set('Cache-Control', 'private, no-store');
   const tasks = (await all(kq.tasks, [id])).map(kanal.card);
+  // Karşılaştırma için bilgisi çekilmiş diğer kanallar
+  const others = (await all(kq.others, [id])).map((o) => ({ id: o.id, title: o.title, stats: kanalyt.parse(o.stats) })).filter((o) => o.stats);
   await page(req, res, 'kanal', {
-    title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES,
+    title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), others, ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES,
   }, null);
 });
 
@@ -1060,6 +1065,28 @@ app.post('/api/kanal/:id/bilgi', adminApi, kJson, async (req, res) => {
     console.error('kanal bilgi:', err && err.message);
     res.status(502).json({ error: "YouTube'dan bilgi alınamadı. Biraz sonra tekrar dene." });
   }
+});
+// Benzer kanallar: aynı konuda video yükleyen kanallar (24 saat saklanır)
+app.post('/api/kanal/:id/benzer', adminApi, kJson, async (req, res) => {
+  const c = await one(kq.channel, [toInt(req.params.id)]);
+  if (!c) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  const st = kanalyt.parse(c.stats);
+  if (!c.yt_id || !st) return res.status(400).json({ error: "Önce kanalı YouTube'a bağla." });
+  let sim = null;
+  try { sim = JSON.parse(c.similar_json || 'null'); } catch { /* yoksay */ }
+  const fresh = sim && Array.isArray(sim.channels) && Date.now() - sim.at < 24 * HOUR;
+  if (!fresh || (req.body && req.body.yenile)) {
+    if (tooMany('kbz' + req.user.id, 20, HOUR)) return res.status(429).json({ error: 'Çok sık aradın. Biraz bekle.' });
+    try { sim = await kanalyt.similarChannels(st); } catch (err) {
+      if (err.noKey) return res.status(503).json({ error: err.message });
+      console.error('kanal benzer:', err && err.message);
+      return res.status(502).json({ error: "YouTube'dan benzer kanallar alınamadı. Biraz sonra tekrar dene." });
+    }
+    await all(kq.setSimilar, [JSON.stringify(sim), c.id]);
+  }
+  const ids = sim.channels.map((x) => x.id);
+  const added = new Map((ids.length ? await all(kq.ytIds, [ids]) : []).map((r) => [r.yt_id, r.id]));
+  res.json({ ...sim, channels: sim.channels.map((x) => ({ ...x, added: added.get(x.id) || null })), hubId: c.hub_id });
 });
 app.post('/api/kanal/:id/ad', adminApi, kJson, async (req, res) => {
   const title = kanal.cleanTitle(req.body && req.body.title);

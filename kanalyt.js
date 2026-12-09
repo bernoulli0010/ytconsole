@@ -44,8 +44,19 @@ function finish(o) {
   return o;
 }
 
+// Kanalın anahtar kelimeleri: 'a b "c d"' → ['a', 'b', 'c d']
+function keywordList(s) {
+  const out = [];
+  for (const m of String(s).matchAll(/"([^"]+)"|(\S+)/g)) {
+    const w = text(m[1] || m[2], 40);
+    if (w && !out.includes(w)) out.push(w);
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
 async function fromApi(id) {
-  const d = await yt('channels', { part: 'snippet,statistics,contentDetails', id });
+  const d = await yt('channels', { part: 'snippet,statistics,contentDetails,brandingSettings', id });
   const c = d.items && d.items[0];
   if (!c) return null;
   const sn = c.snippet || {}; const st = c.statistics || {}; const th = sn.thumbnails || {};
@@ -54,6 +65,8 @@ async function fromApi(id) {
     avatar: img((th.medium || th.high || th.default || {}).url), country: /^[A-Z]{2}$/.test(sn.country || '') ? sn.country : '',
     createdAt: time(sn.publishedAt), subscribers: st.hiddenSubscriberCount ? null : int(st.subscriberCount),
     views: int(st.viewCount), videoCount: int(st.videoCount), videos: [],
+    description: String(sn.description || '').replace(/\r/g, '').trim().slice(0, 1500),
+    keywords: keywordList((c.brandingSettings && c.brandingSettings.channel && c.brandingSettings.channel.keywords) || ''),
   };
   const uploads = c.contentDetails && c.contentDetails.relatedPlaylists && c.contentDetails.relatedPlaylists.uploads;
   if (uploads) {
@@ -86,7 +99,7 @@ async function fromRss(id) {
   const entries = xml.split('<entry>').slice(1);
   const o = {
     source: 'rss', id, title: text(tag(head, 'title'), 100), handle: '', avatar: '', country: '',
-    createdAt: time(tag(head, 'published')), subscribers: null, views: null, videoCount: null,
+    createdAt: time(tag(head, 'published')), subscribers: null, views: null, videoCount: null, description: '', keywords: [],
     videos: entries.map((e) => {
       const vid = tag(e, 'yt:videoId');
       const views = /<media:statistics[^>]*views="(\d+)"/.exec(e);
@@ -139,6 +152,47 @@ async function resolveChannel(input) {
   return m ? m[1] : null;
 }
 
+// ---------- Benzer kanallar ----------
+const STOP = new Set(('the and for you your with from that this what how why when are was were not but all can will just have has into over after '
+  + 'before about more most than then them they their there here out get gets got off still does doing without with even ever never every really its it\'s one two three four five six seven eight nine ten '
+  + 'bir ve ile için bu şu çok daha nasıl neden ne gibi kadar sonra önce olan oldu var yok her ama veya de da mi mı mu mü').split(' '));
+
+// Kanalın konusunu anlatan arama: önce kanal anahtar kelimeleri, yoksa video başlıklarındaki sık kelimeler
+function topicQuery(st) {
+  if (st.keywords && st.keywords.length) return st.keywords.slice(0, 4).join(' ');
+  const count = new Map();
+  for (const v of st.videos || []) {
+    const seen = new Set();
+    for (const raw of String(v.title || '').toLocaleLowerCase('en').split(/[^\p{L}\p{N}]+/u)) {
+      if ((raw.length < 3 && !/^\d\d$/.test(raw)) || /^\d{3,}$/.test(raw) || STOP.has(raw) || seen.has(raw)) continue;
+      seen.add(raw); count.set(raw, (count.get(raw) || 0) + 1);
+    }
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w]) => w).join(' ');
+}
+
+// Aynı konuda video yükleyen kanalları bulur (YouTube araması: 100 + 1 birim kota)
+async function similarChannels(st) {
+  if (!key()) { const e = new Error('Benzer kanallar için YOUTUBE_API_KEY gerekli.'); e.noKey = true; throw e; }
+  const query = topicQuery(st);
+  if (!query) return { query: '', channels: [], at: Date.now() };
+  const d = await yt('search', { part: 'snippet', type: 'video', q: query, maxResults: '50' });
+  const hits = new Map();
+  for (const it of d.items || []) {
+    const cid = it.snippet && it.snippet.channelId;
+    if (!/^UC[\w-]{22}$/.test(cid || '') || cid === st.id) continue;
+    hits.set(cid, (hits.get(cid) || 0) + 1);
+  }
+  const ids = [...hits.entries()].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([cid]) => cid);
+  // Her kanalın kartı (profil + son videolar) ayrı çekilir: kanal başına 3 birim
+  const cards = await Promise.all(ids.map((cid) => fromApi(cid).catch(() => null)));
+  const channels = cards.filter(Boolean).map((c) => {
+    delete c.description; delete c.keywords;
+    return { ...c, videos: c.videos.slice(0, 8), hits: hits.get(c.id) || 0 };
+  });
+  return { query, channels, at: Date.now() };
+}
+
 // Veritabanındaki JSON'u güvenli biçimde geri okur
 function parse(s) {
   let o;
@@ -147,4 +201,4 @@ function parse(s) {
   return o;
 }
 
-module.exports = { fetchStats, resolveChannel, parseRef, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };
+module.exports = { fetchStats, resolveChannel, parseRef, similarChannels, topicQuery, keywordList, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };
