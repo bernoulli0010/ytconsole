@@ -296,7 +296,7 @@ test('hat: kademeli yayın gizli → 1 saat → liste dışı → 2 saat → her
   assert.deepEqual(q.data.isler.map((x) => x.kart_id), [t2]);
   r = await call(adminUrl, 'hat_yayin_yaz', { kart_id: t2, asama: 'gizli', video_id: 'abcDEF12345' });
   assert.equal(r.data.hat.yayin.asama, 'gizli');
-  assert.equal(r.data.hat.durum, 'calisiyor');
+  assert.equal(r.data.hat.durum, 'bekliyor');
   const gap = Date.parse(r.data.hat.yayin.plan.liste_disi) - Date.now();
   assert.ok(gap > 0.95 * H && gap <= H, 'liste dışı en az 1 saat sonra');
   // Gizli yüklendi: 1 saat dolmadan kuyrukta yok; iptal edilemez, yeni yükleme açılamaz
@@ -332,4 +332,68 @@ test('mcp: üye en fazla 5 anahtar tutabilir', async () => {
   const res = await form('/ayarlar/mcp-anahtar', member, { name: 'Fazla' });
   assert.equal(res.status, 400);
   assert.match(await res.text(), /En fazla 5/);
+});
+
+test('hat: iş alma kilidi — aynı iş iki oturuma gitmez, susan oturumun işi yeniden açılır', async () => {
+  const db = require('../db');
+  adminUrl = await newUrl(admin); // önceki test anahtarları sıfırladı
+  const jpost = (url, body) => fetch(base + url, { method: 'POST', headers: { Cookie: admin, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const chId = (await (await jpost('/api/kanal/ekle', { title: 'Kilit Kanalı' })).json()).id;
+  const ids = [];
+  for (const n of ['Bir', 'İki', 'Üç']) {
+    const id = (await (await jpost(`/api/kanal/${chId}/kart`, { title: n, stage: 'script' })).json()).task.id;
+    await call(adminUrl, 'hat_istek_ver', { kart_id: id, adim: 'senaryo' });
+    ids.push(id);
+  }
+  // 5 oturum aynı anda iş ister: 3 iş üç ayrı oturuma gider, ikisi boş döner
+  const got = await Promise.all(['h1', 'h2', 'h3', 'h4', 'h5'].map((o) => call(adminUrl, 'hat_isi_al', { oturum: o, kanal_id: chId })));
+  const taken = got.filter((g) => g.data.is).map((g) => g.data.is.kart_id);
+  assert.deepEqual([...taken].sort((a, b) => a - b), [...ids].sort((a, b) => a - b));
+  assert.equal(got.filter((g) => !g.data.is).length, 2);
+  assert.equal((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId })).data.isler.length, 0);
+  const owner = Object.fromEntries(got.filter((g) => g.data.is).map((g) => [g.data.is.kart_id, g.data.is.oturum.ad]));
+  const [a, b, c] = ids;
+  assert.equal(got.find((g) => g.data.is && g.data.is.kart_id === a).data.is.durum, 'calisiyor');
+  assert.ok((await call(adminUrl, 'hat_isi_al', { oturum: 'h9', kart_id: a })).isError);
+  assert.ok((await call(adminUrl, 'hat_isi_al', { oturum: 'kötü ad!' })).isError);
+
+  // Başka oturum yazamaz; sahibi yazar ve kilidi tazeler
+  const other = owner[a] === 'h1' ? 'h2' : 'h1';
+  assert.match((await call(adminUrl, 'hat_durum_yaz', { kart_id: a, durum: 'bitti', oturum: other })).text, /oturumunda/);
+  let r = await call(adminUrl, 'hat_durum_yaz', { kart_id: a, durum: 'calisiyor', oturum: owner[a], mesaj: 'aşama 1' });
+  assert.equal(r.data.hat.oturum.ad, owner[a]);
+  // Soru sorulunca kilit kalkar; cevaptan sonra başka oturum alır
+  await call(adminUrl, 'hat_soru_sor', { kart_id: a, oturum: owner[a], soru: 'Yapı?' });
+  await call(adminUrl, 'hat_cevapla', { kart_id: a, cevap: 'B' });
+  r = await call(adminUrl, 'hat_isi_al', { oturum: 'h9', kanal_id: chId });
+  assert.equal(r.data.is.kart_id, a);
+  assert.equal(r.data.is.soru, null);
+  assert.match(r.data.is.gunluk.map((g) => g.metin).join('\n'), /Cevap: B/);
+  // Kullanıcı sitede iptal ederse oturum artık yazamaz
+  await jpost(`/api/kanal/kart/${a}/hat-iptal`);
+  assert.match((await call(adminUrl, 'hat_durum_yaz', { kart_id: a, durum: 'bitti', oturum: 'h9' })).text, /sende değil/);
+  // Bırakılan iş sıraya döner
+  await call(adminUrl, 'hat_isi_birak', { kart_id: b, oturum: owner[b], mesaj: 'disk dolu' });
+  assert.deepEqual((await call(adminUrl, 'hat_kuyrugu', { kanal_id: chId })).data.isler.map((x) => x.kart_id), [b]);
+  // Susan oturumun işi süre dolunca yeniden açılır
+  const row = await db.one('SELECT hatti FROM forum.yt_tasks WHERE id = $1', [c]);
+  const h = JSON.parse(row.hatti); h.alindi = Date.now() - 7 * 3600 * 1000;
+  await db.query('UPDATE forum.yt_tasks SET hatti = $1 WHERE id = $2', [JSON.stringify(h), c]);
+  r = await call(adminUrl, 'hat_isi_al', { oturum: 'h7', kart_id: c });
+  assert.equal(r.data.is.oturum.ad, 'h7');
+  assert.match(r.data.is.gunluk.map((g) => g.metin).join('\n'), /yanıt vermedi/);
+  r = await call(adminUrl, 'hat_durum_yaz', { kart_id: c, durum: 'bitti', oturum: 'h7' });
+  assert.equal(r.data.hat.oturum, null);
+
+  // Kademeli yayın adımlar arasında kilitsiz bekler, başka iş araya yazılamaz
+  const y = (await (await jpost(`/api/kanal/${chId}/kart`, { title: 'Yayın', stage: 'editing' })).json()).task.id;
+  await jpost(`/api/kanal/kart/${y}/hat`, { adim: 'yukle' });
+  r = await call(adminUrl, 'hat_isi_al', { oturum: 'h1', kart_id: y });
+  await call(adminUrl, 'hat_yayin_yaz', { kart_id: y, oturum: 'h1', asama: 'gizli', video_id: 'abcDEF12345' });
+  assert.equal((await jpost(`/api/kanal/kart/${y}/hat`, { adim: 'kapak' })).status, 422);
+  const none = await call(adminUrl, 'hat_isi_al', { oturum: 'h2', kanal_id: chId });
+  assert.equal(none.data.is.kart_id, b); // vakti gelen tek iş b
+  const empty = await call(adminUrl, 'hat_isi_al', { oturum: 'h3', kanal_id: chId });
+  assert.equal(empty.data.is, null);
+  assert.ok(Date.parse(empty.data.sonraki_yayin) > Date.now() + 0.9 * 3600 * 1000);
 });

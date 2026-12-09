@@ -453,7 +453,7 @@
     const step = HAT.steps[h.adim] || '';
     const label = h.durum === 'soru' && h.cevap ? 'Cevaplandı, sırada' : HAT.states[h.durum] || h.durum;
     const c = el('p', 'kn-hat ' + h.durum, `${h.durum === 'soru' ? '❓' : h.durum === 'hata' ? '⚠' : h.durum === 'bitti' ? '✓' : '⚙'} ${step ? step + ' · ' : ''}${label}`);
-    c.title = [h.mesaj, h.soru && !h.cevap ? 'Soru: ' + h.soru.metin : ''].filter(Boolean).join(' · ') || 'videoHatti';
+    c.title = [h.durum === 'calisiyor' && h.sahip ? 'Oturum: ' + h.sahip : '', h.mesaj, h.soru && !h.cevap ? 'Soru: ' + h.soru.metin : ''].filter(Boolean).join(' · ') || 'videoHatti';
     return c;
   }
 
@@ -1040,7 +1040,7 @@
       // Durum ve soru
       if (mine) {
         const label = h.durum === 'soru' && h.cevap ? 'Cevaplandı, sırada' : HAT.states[h.durum] || h.durum;
-        kids.push(el('p', 'kn-hat ' + h.durum, `${label}${h.mesaj ? ' · ' + h.mesaj : ''}`));
+        kids.push(el('p', 'kn-hat ' + h.durum, `${label}${h.durum === 'calisiyor' && h.sahip ? ' · ' + h.sahip : ''}${h.mesaj ? ' · ' + h.mesaj : ''}`));
       } else if (busyOther) {
         kids.push(el('p', 'hint', `Hat bu kartta şu an "${HAT.steps[h.istek.adim]}" üzerinde.`));
       }

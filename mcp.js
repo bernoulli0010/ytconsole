@@ -125,6 +125,12 @@ const yq = {
   hatTasks: `SELECT t.id, t.channel_id, t.title, t.stage, t.hatti_folder, t.hatti, c.title AS channel_title, c.hatti_key
     FROM forum.yt_tasks t JOIN forum.yt_channels c ON c.id = t.channel_id
     WHERE t.hatti <> '{}' AND ($1::int IS NULL OR t.channel_id = $1) ORDER BY t.updated_at, t.id`,
+  // İş alma: aynı anda tek oturum seçer (danışma kilidi), satırlar da kart güncellemelerine karşı kilitlenir
+  claimTasks: `SELECT t.id, t.channel_id, t.title, t.stage, t.hatti_folder, t.hatti, c.title AS channel_title, c.hatti_key
+    FROM forum.yt_tasks t JOIN forum.yt_channels c ON c.id = t.channel_id
+    WHERE t.hatti <> '{}' AND ($1::int IS NULL OR t.channel_id = $1) AND ($2::int IS NULL OR t.id = $2)
+    ORDER BY t.updated_at, t.id FOR UPDATE OF t`,
+  setHatOnly: 'UPDATE forum.yt_tasks SET hatti = $1, updated_at = $2 WHERE id = $3',
   lockHat: 'SELECT id, channel_id, hatti, hatti_folder, publish FROM forum.yt_tasks WHERE id = $1 FOR UPDATE',
   setHat: 'UPDATE forum.yt_tasks SET hatti = $1, hatti_folder = $2, updated_at = $3 WHERE id = $4',
   setThumb: 'UPDATE forum.yt_tasks SET thumb_type = $1, thumb_data = $2, updated_at = $3 WHERE id = $4',
@@ -174,8 +180,15 @@ function hatOut(h) {
     cevap: h.cevap ? { metin: h.cevap.metin, tarih: iso(h.cevap.at) } : null,
     gunluk: h.gunluk.slice(-10).map((g) => ({ tarih: iso(g.at), metin: g.metin })),
     yayin: yayinOut(h.yayin),
+    oturum: h.sahip ? { ad: h.sahip, son_haber: iso(h.alindi), kilitli: kanal.hatClaimed(h, Date.now()) } : null,
   };
 }
+const parseHat = (s) => { try { return kanal.cleanHat(JSON.parse(s || '{}')); } catch { return kanal.cleanHat({}); } };
+const jobOut = (r, h) => ({
+  kart_id: r.id, baslik: r.title, asama: r.stage, kanal_id: r.channel_id, kanal: r.channel_title,
+  hat_anahtari: r.hatti_key || null, klasor: r.hatti_folder || null, ...hatOut(h),
+});
+const OTURUM = { type: 'string', maxLength: 60, description: 'videoHatti oturumunun adı (hat_isi_al\'da verdiğin ad). Verilirse iş bu oturumda değilse yazılmaz.' };
 function yayinOut(y) {
   if (!y) return null;
   const n = kanal.yayinSonraki(y);
@@ -485,21 +498,68 @@ const TOOLS = [
   },
   {
     name: 'hat_kuyrugu', title: 'videoHatti iş kuyruğu', admin: true, annotations: READ,
-    description: 'videoHatti\'nin yapması gereken işleri en eskisinden başlayarak listeler: istek bekleyen, çalışan ya da sorusu cevaplanmış kartlar. '
-      + '"tumu" true ise soru bekleyen ve bitmiş kartlar da gelir.',
+    description: 'videoHatti\'nin alabileceği işleri en eskisinden başlayarak listeler (yalnızca bakmak için; işi almak için hat_isi_al). '
+      + 'Başka oturumun aldığı işler gelmez. "tumu" true ise alınmış, soru bekleyen ve bitmiş kartlar da gelir.',
     inputSchema: S({ kanal_id: { type: 'integer', minimum: 1 }, tumu: { type: 'boolean' } }),
     run: async (u, a) => {
       const rows = await db.query(yq.hatTasks, [toInt(a.kanal_id) || null]);
-      const list = rows.map((r) => ({ r, h: kanal.cleanHat((() => { try { return JSON.parse(r.hatti); } catch { return {}; } })()) }))
+      const list = rows.map((r) => ({ r, h: parseHat(r.hatti) }))
         .filter(({ h }) => (a.tumu ? !!(h.durum || h.istek) : kanal.hatDue(h, Date.now())));
-      return {
-        adimlar: kanal.HAT_STEPS,
-        isler: list.map(({ r, h }) => ({
-          kart_id: r.id, baslik: r.title, asama: r.stage, kanal_id: r.channel_id, kanal: r.channel_title,
-          hat_anahtari: r.hatti_key || null, klasor: r.hatti_folder || null, ...hatOut(h),
-        })),
-      };
+      return { adimlar: kanal.HAT_STEPS, isler: list.map(({ r, h }) => jobOut(r, h)) };
     },
+  },
+  {
+    name: 'hat_isi_al', title: 'videoHatti için iş al', admin: true, annotations: WRITE,
+    description: 'Sıradaki işi bu oturuma kilitler ve döner; aynı işi başka oturum alamaz. Birden çok videoHatti oturumu aynı anda çalışabilir. '
+      + `Oturum ${kanal.HAT_CLAIM_MS / 3600000} saat hiç haber vermezse (hat_durum_yaz calisiyor da haber sayılır) iş yeniden açılır. `
+      + 'İş yoksa "is" boş gelir; "sonraki_yayin" bekleyen en yakın kademeli yayın adımının zamanıdır. '
+      + 'İş bitince hat_durum_yaz (bitti/hata), soru gerekiyorsa hat_soru_sor, yapamıyorsan hat_isi_birak.',
+    inputSchema: S({
+      oturum: { type: 'string', minLength: 1, maxLength: 60, description: 'Bu oturumun benzersiz adı, ör. "hat-1" ya da "desk-pc".' },
+      kart_id: { type: 'integer', minimum: 1, description: 'Belirli bir kartın işini almak için.' },
+      kanal_id: { type: 'integer', minimum: 1, description: 'Yalnızca bu kanalın işleri.' },
+    }, ['oturum']),
+    run: async (u, a) => {
+      const oturum = str(a.oturum).trim();
+      const now = Date.now();
+      let soonest = null;
+      const job = await db.tx(async (c) => {
+        await c.query('SELECT pg_advisory_xact_lock(712005)');
+        const rows = await c.query(yq.claimTasks, [toInt(a.kanal_id) || null, toInt(a.kart_id) || null]);
+        for (const r of rows) {
+          const h = parseHat(r.hatti);
+          // Belirli kart istendiyse alınamama nedeni hata olarak döner
+          if (a.kart_id || kanal.hatDue(h, now)) {
+            try { kanal.hatClaim(h, oturum, now); } catch (e) { throw new ToolError(e.message); }
+            h.at = now;
+            await c.query(yq.setHatOnly, [JSON.stringify(h), now, r.id]);
+            return { r, h };
+          }
+          const n = h.istek && h.istek.adim === 'yukle' && !kanal.hatClaimed(h, now) ? kanal.yayinSonraki(h.yayin) : null;
+          if (n && (!soonest || n.zaman < soonest)) soonest = n.zaman;
+        }
+        if (a.kart_id && !rows.length) throw new ToolError('Kart bulunamadı ya da kartta iş yok.');
+        return null;
+      });
+      if (!job) return { is: null, mesaj: 'Alınabilecek iş yok.', sonraki_yayin: iso(soonest) };
+      return { is: jobOut(job.r, job.h) };
+    },
+  },
+  {
+    name: 'hat_isi_birak', title: 'Alınan işi bırak', admin: true, annotations: WRITE,
+    description: 'Bu oturumun aldığı işi yapmadan geri bırakır; iş yeniden sıraya girer (başka oturum alabilir).',
+    inputSchema: S({
+      oturum: { type: 'string', minLength: 1, maxLength: 60 },
+      kart_id: { type: 'integer', minimum: 1 },
+      mesaj: { type: 'string', maxLength: 500, description: 'Neden bırakıldı (isteğe bağlı).' },
+    }, ['oturum', 'kart_id']),
+    run: async (u, a, ctx) => cardFull(await changeHat(a.kart_id, (h, now) => {
+      if (!h.istek) throw new ToolError('Bu kartta açık bir iş yok.');
+      kanal.hatOwner(h, str(a.oturum).trim());
+      const msg = str(a.mesaj).trim().slice(0, 500);
+      kanal.hatLog(h, `${kanal.HAT_STEPS[h.istek.adim]}: ${h.sahip} bıraktı${msg ? ' · ' + msg : ''}`, now);
+      Object.assign(h, { durum: 'bekliyor', sahip: '', alindi: 0, mesaj: msg });
+    }), ctx.base),
   },
   {
     name: 'hat_istek_ver', title: 'videoHatti\'ne iş ver', admin: true, annotations: WRITE,
@@ -517,9 +577,10 @@ const TOOLS = [
   },
   {
     name: 'hat_durum_yaz', title: 'videoHatti durumunu yaz', admin: true, annotations: WRITE,
-    description: 'videoHatti oturumu işin durumunu karta yazar. calisiyor: işe başlandı (soru ve cevap günlüğe geçer); '
-      + 'bitti ya da hata: istek kapanır. "klasor" verilirse kartın yerel klasörü (videolar altındaki tam klasör adı) kaydedilir.',
+    description: 'videoHatti oturumu işin durumunu karta yazar. calisiyor: iş sürüyor (oturum adıyla yazılırsa kilit tazelenir); '
+      + 'bitti ya da hata: istek kapanır, kilit kalkar. "klasor" verilirse kartın yerel klasörü (videolar altındaki tam klasör adı) kaydedilir.',
     inputSchema: S({
+      oturum: OTURUM,
       kart_id: { type: 'integer', minimum: 1 },
       durum: { type: 'string', enum: ['calisiyor', 'bitti', 'hata'] },
       mesaj: { type: 'string', maxLength: 500, description: 'Kısa durum ya da sonuç (ör. "taslak.mp4 hazır, 9:48, 54 blok").' },
@@ -531,14 +592,12 @@ const TOOLS = [
         if (a.durum === 'bitti' && h.istek && h.istek.adim === 'yukle' && (!h.yayin || h.yayin.asama !== 'acik')) {
           throw new ToolError('Kademeli yayın adımlarını hat_yayin_yaz ile bildir; yayın herkese açık olunca istek kendiliğinden kapanır.');
         }
-        if (h.soru) {
-          kanal.hatLog(h, 'Soru: ' + h.soru.metin.slice(0, 280), h.soru.at || now);
-          if (h.cevap) kanal.hatLog(h, 'Cevap: ' + h.cevap.metin.slice(0, 280), h.cevap.at || now);
-        }
+        kanal.hatOwner(h, a.oturum);
+        kanal.hatMoveQa(h, now);
         const step = kanal.HAT_STEPS[h.adim] || 'İş';
         const msg = str(a.mesaj).trim();
-        Object.assign(h, { durum: a.durum, mesaj: msg, soru: null, cevap: null });
-        if (a.durum !== 'calisiyor') h.istek = null;
+        Object.assign(h, { durum: a.durum, mesaj: msg });
+        if (a.durum === 'calisiyor') { if (h.sahip) h.alindi = now; } else Object.assign(h, { istek: null, sahip: '', alindi: 0 });
         kanal.hatLog(h, `${step}: ${kanal.HAT_STATES[a.durum].toLocaleLowerCase('tr-TR')}${msg ? ' · ' + msg : ''}`, now);
         if (a.klasor !== undefined) {
           const f = kanal.cleanFolder(a.klasor);
@@ -554,6 +613,7 @@ const TOOLS = [
     description: 'videoHatti oturumu bir karar için durduğunda (ör. staged-narration-writer 1. ve 2. aşama) soruyu ve seçenekleri karta yazar; '
       + 'kart "Cevap bekliyor" olur. Kullanıcı sitede ya da hat_cevapla ile cevaplayınca kart yeniden kuyruğa girer.',
     inputSchema: S({
+      oturum: OTURUM,
       kart_id: { type: 'integer', minimum: 1 },
       soru: { type: 'string', minLength: 1, maxLength: 4000 },
       secenekler: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 }, description: 'İsteğe bağlı hazır cevaplar (ör. yapı seçenekleri).' },
@@ -562,7 +622,9 @@ const TOOLS = [
       if (!str(a.soru).trim()) throw new ToolError('Soruyu yaz.');
       return cardFull(await changeHat(a.kart_id, (h, now) => {
         if (!h.istek) throw new ToolError('Bu kartta açık bir istek yok. Önce hat_istek_ver ile iş ver.');
-        Object.assign(h, { durum: 'soru', soru: { metin: str(a.soru), secenekler: Array.isArray(a.secenekler) ? a.secenekler : [], at: now }, cevap: null });
+        kanal.hatOwner(h, a.oturum);
+        // Soru sorulunca oturum işi bırakır; cevap gelince herhangi bir oturum alabilir
+        Object.assign(h, { durum: 'soru', soru: { metin: str(a.soru), secenekler: Array.isArray(a.secenekler) ? a.secenekler : [], at: now }, cevap: null, sahip: '', alindi: 0 });
       }), ctx.base);
     },
   },
@@ -597,6 +659,7 @@ const TOOLS = [
       + 'Sonraki adımların zamanı en az bekleme süresine (1 saat / 2 saat) göre kayar; hat_kuyrugu vakti gelince kartı yeniden verir. '
       + 'acik olunca istek kapanır, kart Yayında sütununa geçer ve video bağlantısı yazılır.',
     inputSchema: S({
+      oturum: OTURUM,
       kart_id: { type: 'integer', minimum: 1 },
       asama: { type: 'string', enum: Object.keys(kanal.YAYIN) },
       video_id: { type: 'string', maxLength: 20, description: 'YouTube video kimliği (gizli adımında zorunlu).' },
@@ -605,13 +668,15 @@ const TOOLS = [
       if (!kanal.YAYIN[a.asama]) throw new ToolError('Aşama gizli, liste_disi ya da acik olmalı.');
       return cardFull(await changeHat(a.kart_id, async (h, now, row, c) => {
         if (!h.istek || h.istek.adim !== 'yukle' || !h.yayin) throw new ToolError('Bu kartta açık bir kademeli yayın isteği yok.');
+        kanal.hatOwner(h, a.oturum);
         const n = kanal.yayinSonraki(h.yayin);
         if (!n || n.asama !== a.asama) throw new ToolError(`Sıradaki yayın adımı ${n ? n.asama : 'yok'}; ${a.asama} yazılamaz.`);
         const vid = str(a.video_id).trim();
         if (a.asama === 'gizli' && !/^[A-Za-z0-9_-]{6,20}$/.test(vid)) throw new ToolError('Gizli yüklemede geçerli bir video_id ver.');
         kanal.yayinIlerle(h.yayin, a.asama, now, vid);
         const after = kanal.yayinSonraki(h.yayin);
-        h.durum = a.asama === 'acik' ? 'bitti' : 'calisiyor';
+        // Adımlar arasında iş kilitsiz bekler; vakti gelince hangi oturum boştaysa o alır
+        Object.assign(h, { durum: a.asama === 'acik' ? 'bitti' : 'bekliyor', sahip: '', alindi: 0 });
         h.mesaj = after ? `${kanal.YAYIN[a.asama]} · ${kanal.YAYIN[after.asama].toLocaleLowerCase('tr-TR')} olacağı an: ${new Date(after.zaman).toISOString()}` : 'Herkese açık';
         kanal.hatLog(h, `Yayın: ${kanal.YAYIN[a.asama]}${a.asama === 'gizli' ? ' yüklendi (' + h.yayin.videoId + ')' : ''}`, now);
         if (a.asama === 'acik') {

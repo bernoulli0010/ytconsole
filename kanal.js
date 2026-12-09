@@ -52,6 +52,10 @@ const YAYIN = { gizli: 'Gizli', liste_disi: 'Liste dışı', acik: 'Herkese aç�
 const YAYIN_ARA = { liste_disi: HOUR, acik: 2 * HOUR };
 const AUDIO_MAX = 40 * 1024 * 1024;   // hatta gönderilen seslendirme
 const AUDIO_PART = 3 * 1024 * 1024;   // tek istekte gelen parça (Vercel sınırı 4,5 MB)
+// İş alma kilidi: bir oturumun aldığı iş öteki oturumlara görünmez. Oturum bu süre boyunca hiç haber vermezse
+// (çöktüyse) iş yeniden açılır. Çekimler sırayla yürüdüğü için süre uzun tutuldu.
+const HAT_CLAIM_MS = 6 * HOUR;
+const HAT_OWNER_RE = /^[\w.-]{1,60}$/;
 
 class KanalError extends Error {}
 
@@ -141,6 +145,9 @@ function cleanHat(v) {
     gunluk: (Array.isArray(o.gunluk) ? o.gunluk : []).filter((g) => g && typeof g === 'object' && line(g.metin, 300))
       .map((g) => ({ at: when(g.at), metin: line(g.metin, 300) })).slice(-HAT_LOG),
     yayin: cleanYayin(o.yayin),
+    // İşi alan videoHatti oturumu ve son haber zamanı (iş alma kilidi)
+    sahip: HAT_OWNER_RE.test(str(o.sahip)) ? o.sahip : '',
+    alindi: when(o.alindi),
     at: when(o.at),
   };
 }
@@ -184,9 +191,10 @@ function hatRequest(h, adim, not, now, publishAt) {
   if (!HAT_STEPS[adim]) throw new KanalError('Geçersiz adım.');
   // Kartta aynı anda tek iş: sıradaki iş değiştirilebilir, başlamış iş önce biter ya da iptal edilir
   if (h.istek && h.durum !== 'bekliyor') throw new KanalError(`videoHatti bu kartta "${HAT_STEPS[h.istek.adim]}" üzerinde çalışıyor. Bitmesini bekle ya da iptal et.`);
-  if (adim === 'yukle' && h.yayin && h.yayin.asama && h.yayin.asama !== 'acik') throw new KanalError('Bu video yayın sürecinde; önce süreci bitir ya da iptal et.');
+  // Kademeli yayın adımlar arasında "Sırada" bekler; bu sırada başka iş onun yerine yazılmaz
+  if (h.istek && h.istek.adim === 'yukle' && h.yayin && h.yayin.asama) throw new KanalError('Bu video yayın sürecinde; önce süreç bitsin ya da iptal et.');
   h.istek = { adim, not: line(not, 1000), at: now };
-  Object.assign(h, { durum: 'bekliyor', adim, mesaj: '', soru: null, cevap: null });
+  Object.assign(h, { durum: 'bekliyor', adim, mesaj: '', soru: null, cevap: null, sahip: '', alindi: 0 });
   if (adim === 'yukle') h.yayin = yayinPlan(publishAt, now);
   hatLog(h, `İstek: ${HAT_STEPS[adim]}${line(not, 200) ? ' (' + line(not, 200) + ')' : ''}`, now);
 }
@@ -199,14 +207,39 @@ function hatCancel(h, now) {
   if (!h.istek) throw new KanalError('Bu kartta açık bir istek yok.');
   hatLog(h, `${HAT_STEPS[h.istek.adim]}: iptal edildi`, now);
   if (h.yayin && !h.yayin.asama) h.yayin = null;
-  Object.assign(h, { istek: null, durum: '', mesaj: '', soru: null, cevap: null });
+  Object.assign(h, { istek: null, durum: '', mesaj: '', soru: null, cevap: null, sahip: '', alindi: 0 });
 }
-// Kuyruğa girer mi: iş bekliyor ya da sorusu cevaplandı; kademeli yayında sıradaki adımın vakti gelmiş olmalı
+// İş şu an bir oturumda mı (oturum son HAT_CLAIM_MS içinde haber verdi)
+const hatClaimed = (h, now) => h.durum === 'calisiyor' && !!h.sahip && now - h.alindi < HAT_CLAIM_MS;
+// Alınabilir mi: iş bekliyor, sorusu cevaplandı ya da alan oturum sustu; kademeli yayında sıradaki adımın vakti gelmiş olmalı
 function hatDue(h, now) {
-  if (!h.istek || !(h.durum === 'bekliyor' || h.durum === 'calisiyor' || (h.durum === 'soru' && !!h.cevap))) return false;
+  if (!h.istek || hatClaimed(h, now)) return false;
+  if (!(h.durum === 'bekliyor' || h.durum === 'calisiyor' || (h.durum === 'soru' && !!h.cevap))) return false;
   if (h.istek.adim !== 'yukle') return true;
   const n = yayinSonraki(h.yayin);
   return !n || n.zaman <= now;
+}
+// Soru ve cevabı günlüğe taşır (iş devam ederken)
+function hatMoveQa(h, now) {
+  if (h.soru) {
+    hatLog(h, 'Soru: ' + h.soru.metin.slice(0, 280), h.soru.at || now);
+    if (h.cevap) hatLog(h, 'Cevap: ' + h.cevap.metin.slice(0, 280), h.cevap.at || now);
+  }
+  h.soru = null; h.cevap = null;
+}
+// İşi bir oturuma kilitler
+function hatClaim(h, oturum, now) {
+  if (!HAT_OWNER_RE.test(str(oturum))) throw new KanalError('Oturum adı yalnızca harf, rakam, nokta, tire ve alt çizgi içerebilir (en fazla 60).');
+  if (!hatDue(h, now)) throw new KanalError(hatClaimed(h, now) ? `Bu iş "${h.sahip}" oturumunda.` : 'Bu kartta alınabilecek bir iş yok.');
+  const stale = h.durum === 'calisiyor' && h.sahip && h.sahip !== oturum;
+  hatMoveQa(h, now);
+  hatLog(h, `${HAT_STEPS[h.istek.adim]}: ${oturum} aldı${stale ? ` (${h.sahip} yanıt vermedi)` : ''}`, now);
+  Object.assign(h, { durum: 'calisiyor', sahip: oturum, alindi: now, mesaj: '' });
+}
+// Oturum adı verildiyse iş o oturumda olmalı (iptal edilmiş ya da başka oturuma geçmiş işe yazılmaz)
+function hatOwner(h, oturum) {
+  if (oturum === undefined || oturum === null || oturum === '') return;
+  if (h.sahip !== oturum) throw new KanalError(h.sahip ? `Bu iş artık "${h.sahip}" oturumunda; bırak.` : 'Bu iş artık sende değil (iptal edilmiş ya da bırakılmış); bırak.');
 }
 const hatLog = (h, metin, at) => { h.gunluk = [...h.gunluk, { at, metin: line(metin, 300) }].slice(-HAT_LOG); };
 // Yerel klasör adı: yalnızca tek klasör adı (yol ayırıcı ve Windows'un kabul etmediği karakterler yok)
@@ -339,7 +372,7 @@ function youtubeText(t) {
 
 module.exports = {
   STAGES, STAGE_IDS, HAT_STEPS, HAT_STATES, YAYIN, YAYIN_ARA, AUDIO_MAX, AUDIO_PART, STYLES,
-  yayinPlan, yayinSonraki, yayinIlerle, hatRequest, hatAnswer, hatCancel, hatDue, AUDIENCES, LENGTHS, LANGS, DELIVERY, MAX, THUMB_MAX, THUMB_TYPES, KanalError,
+  yayinPlan, yayinSonraki, yayinIlerle, hatRequest, hatAnswer, hatCancel, hatDue, hatClaimed, hatClaim, hatOwner, hatMoveQa, HAT_CLAIM_MS, AUDIENCES, LENGTHS, LANGS, DELIVERY, MAX, THUMB_MAX, THUMB_TYPES, KanalError,
   cleanTitle, cleanUrl, cleanHat, hatLog, cleanFolder, cleanHatKey, cleanVoice, cleanSeo, cleanPublish, cleanHashtags, card, progress, imageType,
   scriptPrompt, seoPrompt, thumbPrompt, parseReply, youtubeText,
 };
