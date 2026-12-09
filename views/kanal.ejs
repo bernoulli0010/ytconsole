@@ -13,11 +13,9 @@
     <span class="kn-conn off" title="Yayınlamak için kanal bağlantısı bir sonraki aşamada gelecek">Bağlı değil</span>
   </div>
 
-  <% if (channel.yt_id) { %>
   <section class="kn-info" data-kn-info aria-label="Kanal bilgileri" aria-busy="true">
     <p class="muted small kn-info-wait">Kanal bilgileri YouTube'dan çekiliyor…</p>
   </section>
-  <% } %>
 
   <div class="kn-board" data-kn-cols></div>
 </section>
@@ -232,6 +230,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=14">
-<script src="/static/kanal.js?v=12" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=15">
+<script src="/static/kanal.js?v=14" defer></script>
 <%- include('partials/footer') %>

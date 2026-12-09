@@ -220,6 +220,11 @@ test('kanal bilgi: çıkış oranı ve süre hesabı', () => {
   assert.equal(kanalyt.outlier([{ views: 113 }, { views: 92 }, { views: 70 }, { views: 63 }, { views: 40 }]), 1.6);
   assert.equal(kanalyt.outlier([{ views: 0 }, { views: 0 }, { views: 5 }]), null);
   assert.equal(kanalyt.parse('{"videos":"x"}'), null);
+  assert.deepEqual(kanalyt.parseRef('@PrimeYearsHealth60'), { handle: '@PrimeYearsHealth60' });
+  assert.deepEqual(kanalyt.parseRef('https://www.youtube.com/@DeskBodyReset/videos'), { handle: '@DeskBodyReset' });
+  assert.deepEqual(kanalyt.parseRef('youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw'), { id: 'UC_x5XG1OV2P6uZZ5FSM9Ttw' });
+  assert.equal(kanalyt.parseRef('Kahve Kanalı'), null);
+  assert.equal(kanalyt.parseRef('https://example.com/@x'), null);
   assert.deepEqual(kanalyt.parse('{"videos":[]}'), { videos: [] });
 });
 
@@ -227,7 +232,10 @@ test('kanal bilgi: yalnızca yönetici yeniler; YouTube\'dan eklenmeyen kanal re
   const add = await postJson('/api/kanal/ekle', admin, { title: 'Elle eklenen' });
   const { id } = await add.json();
   assert.equal((await postJson(`/api/kanal/${id}/bilgi`, member)).status, 404);
-  assert.equal((await postJson(`/api/kanal/${id}/bilgi`, admin)).status, 400);
+  const r = await postJson(`/api/kanal/${id}/bilgi`, admin);
+  assert.equal(r.status, 400);
+  assert.equal((await r.json()).link, true);
+  assert.equal((await postJson(`/api/kanal/${id}/bilgi`, admin, { q: 'geçersiz kanal adı!' })).status, 404);
   assert.equal((await postJson('/api/kanal/999999/bilgi', admin)).status, 404);
   await postJson(`/api/kanal/${id}/sil`, admin);
 });

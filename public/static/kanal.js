@@ -10,9 +10,10 @@
     try { res = await fetch(url, opts); } catch { throw new Error('Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.'); }
     if (!res.ok) {
       let msg = `Sunucu hatası (${res.status}).`;
-      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch { /* JSON değil */ }
+      let link = false;
+      try { const j = await res.json(); if (j && j.error) msg = j.error; link = !!(j && j.link); } catch { /* JSON değil */ }
       if (res.status === 413) msg = 'Dosya çok büyük.';
-      const e = new Error(msg); e.status = res.status; throw e;
+      const e = new Error(msg); e.status = res.status; e.link = link; throw e;
     }
     return res;
   }
@@ -234,7 +235,8 @@
     }
     function render(msg) {
       info.removeAttribute('aria-busy');
-      if (!stats) { info.replaceChildren(el('p', 'muted small kn-info-wait', msg || 'Kanal bilgileri henüz çekilmedi.')); return; }
+      if (!stats && needLink) { linkForm(msg); return; }
+      if (!stats) { info.replaceChildren(el('p', 'muted small kn-info-wait', busy ? "Kanal bilgileri YouTube'dan çekiliyor…" : msg || 'Kanal bilgileri henüz çekilmedi.')); return; }
       const top = el('div', 'kn-i-top');
       const x = el('span', 'kn-i-x'); x.title = 'Çıkış oranı: son videolarda en çok izlenenin, ortanca izlenmeye oranı';
       const ring = el('span', 'kn-i-ring'); ring.append(icon(I.flame));
@@ -276,9 +278,25 @@
       if (msg) kids.push(el('p', 'kn-i-err', msg));
       info.replaceChildren(...kids);
     }
-    async function refresh() {
-      if (busy) return; busy = true; if (stats) render();
-      try { const j = await post(`/api/kanal/${CH}/bilgi`); stats = j.stats; at = stats.at; busy = false; render(); } catch (e) { busy = false; render(e.message); }
+    // Kanal YouTube'a bağlı değilse: @kullanıcı adı ya da bağlantı ile bağlama kutusu
+    let needLink = false;
+    function linkForm(msg) {
+      const f = el('form', 'kn-i-link');
+      f.append(el('b', '', "Bu kanalı YouTube'a bağla"), el('p', 'muted small', 'Abone, izlenme ve videoları göstermek için kanalın @kullanıcı adını ya da YouTube bağlantısını yaz.'));
+      const row = el('div', 'kn-i-link-row');
+      const inp = el('input'); inp.type = 'text'; inp.maxLength = 300; inp.placeholder = '@kanaladi ya da https://www.youtube.com/@kanaladi'; inp.setAttribute('aria-label', 'YouTube kanalı');
+      const go = el('button', 'btn', 'Bağla'); go.type = 'submit'; go.disabled = busy;
+      row.append(inp, go); f.append(row);
+      if (msg) f.append(el('p', 'kn-i-err', msg));
+      f.addEventListener('submit', (e) => { e.preventDefault(); if (inp.value.trim()) refresh(inp.value.trim()); else inp.focus(); });
+      info.replaceChildren(f);
+    }
+    async function refresh(q) {
+      if (busy) return; busy = true; render();
+      try {
+        const j = await post(`/api/kanal/${CH}/bilgi`, q ? { q } : {});
+        stats = j.stats; at = stats.at; needLink = false; busy = false; render();
+      } catch (e) { busy = false; if (e.link) needLink = true; render(!q && e.status === 400 ? '' : e.message); }
     }
     render();
     if (!stats || Date.now() - at > 6 * 3600 * 1000) refresh();

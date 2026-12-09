@@ -404,3 +404,7 @@
   .kn-info { grid-template-columns: 1fr; grid-template-areas: "top" "prof" "vh" "grid"; }
   .kn-i-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.kn-i-link { grid-column: 1 / -1; display: grid; gap: 6px; }
+.kn-i-link p { margin: 0; }
+.kn-i-link-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.kn-i-link-row input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--kn-card); color: var(--text); font: inherit; }

@@ -921,6 +921,7 @@ const kq = {
   delChannel: 'DELETE FROM forum.yt_channels WHERE id = $1 RETURNING id',
   renameChannel: 'UPDATE forum.yt_channels SET title = $1 WHERE id = $2 RETURNING id',
   moveChannel: 'UPDATE forum.yt_channels SET pos_x = $1, pos_y = $2 WHERE id = $3 RETURNING id',
+  setYt: 'UPDATE forum.yt_channels SET yt_id = $1 WHERE id = $2',
   setStats: `UPDATE forum.yt_channels SET stats = $1, stats_at = $2, subscribers = COALESCE($3, subscribers),
     thumb = CASE WHEN $4 <> '' THEN $4 ELSE thumb END WHERE id = $5`,
   tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at
@@ -1014,19 +1015,47 @@ app.post('/api/kanal/ekle', adminApi, kJson, async (req, res) => {
   if (!title) return res.status(400).json({ error: 'Kanalın adını yaz.' });
   const hub = (toInt(b.hubId) && await one(kq.hub, [toInt(b.hubId)])) || await one(kq.firstHub);
   const r = await one(kq.insChannel, [ytId, title, thumbUrl, subs, req.user.id, Date.now(), hub ? hub.id : null]);
+  if (!ytId && /^@/.test(title)) {
+    // "@ad" ile eklenen kanal YouTube'daki kanalına kendiliğinden bağlanır
+    try {
+      const found = await kanalyt.resolveChannel(title);
+      if (found && !await one(kq.channelByYt, [found])) { await all(kq.setYt, [found, r.id]); ytId = found; }
+    } catch { /* kart sayfada yeniden denenir */ }
+  }
   if (ytId) { try { await refreshStats({ id: r.id, yt_id: ytId }); } catch { /* kart sayfada yeniden denenir */ } }
   res.json({ id: r.id });
 });
-// Kanalın YouTube bilgi kartını yeniler (abone, izlenme, son videolar)
-app.post('/api/kanal/:id/bilgi', adminApi, async (req, res) => {
+// Kanalı bir YouTube kanalına bağlar: q "@ad", kanal bağlantısı ya da UC… kimliği olabilir.
+// Döner: kanal kimliği; hata varsa yanıtı yazıp null döner.
+async function linkChannel(c, q, res) {
+  let ytId;
+  try { ytId = await kanalyt.resolveChannel(q); } catch (err) {
+    console.error('kanal bağla:', err && err.message);
+    res.status(502).json({ error: "YouTube'a ulaşılamadı. Biraz sonra tekrar dene." }); return null;
+  }
+  if (!ytId) { res.status(404).json({ error: 'Bu adla bir YouTube kanalı bulunamadı. @kullanıcı adını ya da kanal bağlantısını yapıştır.', link: true }); return null; }
+  const other = await one(kq.channelByYt, [ytId]);
+  if (other && other.id !== c.id) { res.status(409).json({ error: 'Bu YouTube kanalı başka bir düğüme bağlı.', link: true }); return null; }
+  await all(kq.setYt, [ytId, c.id]);
+  c.yt_id = ytId;
+  return ytId;
+}
+// Kanalın YouTube bilgi kartını yeniler (abone, izlenme, son videolar).
+// Kanal henüz bağlı değilse: body.q ile ya da adı "@…" ise adıyla bağlanır.
+app.post('/api/kanal/:id/bilgi', adminApi, kJson, async (req, res) => {
   const c = await one(kq.channel, [toInt(req.params.id)]);
   if (!c) return res.status(404).json({ error: 'Kanal bulunamadı.' });
-  if (!c.yt_id) return res.status(400).json({ error: "Bu kanal YouTube'dan eklenmedi; bilgileri çekilemez." });
   if (tooMany('knb' + req.user.id, 60, HOUR)) return res.status(429).json({ error: 'Çok sık yeniledin. Biraz bekle.' });
+  const q = str(req.body && req.body.q).trim();
+  if (q || !c.yt_id) {
+    const guess = q || (/^@/.test(c.title) ? c.title : '');
+    if (!guess) return res.status(400).json({ error: "Bu kanal YouTube'a bağlı değil. @kullanıcı adını ya da kanal bağlantısını yaz.", link: true });
+    if (!await linkChannel(c, guess, res)) return;
+  }
   try {
     const st = await refreshStats(c);
-    if (!st) return res.status(404).json({ error: "Kanal YouTube'da bulunamadı." });
-    res.json({ stats: st });
+    if (!st) return res.status(404).json({ error: "Kanal YouTube'da bulunamadı.", link: true });
+    res.json({ stats: st, ytId: c.yt_id });
   } catch (err) {
     console.error('kanal bilgi:', err && err.message);
     res.status(502).json({ error: "YouTube'dan bilgi alınamadı. Biraz sonra tekrar dene." });

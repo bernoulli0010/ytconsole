@@ -102,6 +102,43 @@ async function fetchStats(id) {
   return key() ? fromApi(id) : fromRss(id);
 }
 
+// "@ad", "youtube.com/@ad", "youtube.com/channel/UC…" ya da "UC…" girdisini çözümler
+function parseRef(input) {
+  let s = String(input || '').trim().slice(0, 300);
+  if (!s) return null;
+  if (/^UC[\w-]{22}$/.test(s)) return { id: s };
+  if (/^(https?:\/\/)?((www|m)\.)?youtube\.com\//i.test(s)) {
+    let u;
+    try { u = new URL(/^https?:/i.test(s) ? s : 'https://' + s); } catch { return null; }
+    const ch = /^\/channel\/(UC[\w-]{22})/.exec(u.pathname);
+    if (ch) return { id: ch[1] };
+    const hd = /^\/@([\w.\-·]{3,100})/.exec(decodeURIComponent(u.pathname));
+    return hd ? { handle: '@' + hd[1] } : null;
+  }
+  s = s.replace(/^@/, '');
+  return /^[\w.\-·]{3,100}$/.test(s) ? { handle: '@' + s } : null;
+}
+
+// Girdiden YouTube kanal kimliğini (UC…) bulur; bulunamazsa null
+async function resolveChannel(input) {
+  const ref = parseRef(input);
+  if (!ref) return null;
+  if (ref.id) return ref.id;
+  if (key()) {
+    const d = await yt('channels', { part: 'id', forHandle: ref.handle });
+    const id = d.items && d.items[0] && d.items[0].id;
+    return /^UC[\w-]{22}$/.test(id || '') ? id : null;
+  }
+  // Anahtar yoksa kanalın sayfasındaki kimlik okunur
+  let html;
+  try { html = await get(`https://www.youtube.com/${encodeURIComponent(ref.handle).replace('%40', '@')}`, 'text'); } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
+  const m = /<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/.exec(html) || /"externalId":"(UC[\w-]{22})"/.exec(html);
+  return m ? m[1] : null;
+}
+
 // Veritabanındaki JSON'u güvenli biçimde geri okur
 function parse(s) {
   let o;
@@ -110,4 +147,4 @@ function parse(s) {
   return o;
 }
 
-module.exports = { fetchStats, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };
+module.exports = { fetchStats, resolveChannel, parseRef, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };
