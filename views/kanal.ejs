@@ -228,6 +228,46 @@
   </div>
 </dialog>
 
+<dialog class="kn-dialog kn-titles" data-kn-titles aria-labelledby="kn-ti-h">
+  <div class="kn-dialog-in">
+    <div class="kn-ti-top">
+      <h2 id="kn-ti-h">Başlıklar</h2>
+      <button type="button" class="kn-ti-x" data-kn-ti-close aria-label="Kapat">×</button>
+    </div>
+    <div class="kn-ti-tabs" role="tablist">
+      <button type="button" role="tab" class="on" data-kn-ti-tab="ekle" aria-selected="true">Toplu ekle</button>
+      <button type="button" role="tab" data-kn-ti-tab="uret" aria-selected="false">Başlık üret</button>
+    </div>
+
+    <div data-kn-ti-pane="ekle">
+      <p class="hint">Her satıra bir başlık yapıştır. Numaralar, madde işaretleri, tırnaklar ve "(57 characters)" gibi notlar atılır; tablodan kopyalanan satırlarda başlık sütunu alınır. Panoda zaten olan başlıklar eklenmez.</p>
+      <textarea rows="11" data-kn-ti-text placeholder="What 10 Push-Ups a Day Do After 60&#10;Why Your Knees Hurt on Stairs&#10;…"></textarea>
+      <p class="kn-ti-sum" data-kn-ti-sum aria-live="polite"></p>
+      <details class="kn-ti-skip" data-kn-ti-skip hidden><summary>Eklenmeyecekler</summary><ul data-kn-ti-skiplist></ul></details>
+      <div class="alert" role="alert" data-kn-ti-err hidden></div>
+      <div class="kn-dialog-bar">
+        <button type="button" class="btn ghost" data-kn-ti-paste>Panodan yapıştır</button>
+        <button type="button" class="btn" data-kn-ti-add disabled>Başlıklar sütununa ekle</button>
+      </div>
+    </div>
+
+    <div data-kn-ti-pane="uret" hidden>
+      <p class="hint">Komutu kopyala, claude.ai'ye yapıştır. Panodaki ve kanalın son videolarındaki başlıklar komuta eklenir, böylece tekrar edilmez. Gelen listeyi "Toplu ekle"ye yapıştır. Claude'da Ytconsole bağlayıcısı açıksa başlıkları doğrudan panoya da ekleyebilir.</p>
+      <label class="kn-field"><span>Konu / odak <small>(isteğe bağlı)</small></span><input type="text" maxlength="300" data-kn-ti-o="topic" placeholder="ör. 60 yaş üstü için kavrama gücü"></label>
+      <div class="kn-ti-row">
+        <label class="kn-field"><span>Adet</span><select data-kn-ti-o="count"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></label>
+        <label class="kn-field"><span>Dil</span><select data-kn-ti-o="lang"><option value="en">İngilizce</option><option value="tr">Türkçe</option><option value="de">Almanca</option><option value="es">İspanyolca</option><option value="fr">Fransızca</option><option value="ar">Arapça</option></select></label>
+      </div>
+      <label class="kn-field"><span>Ek not <small>(isteğe bağlı)</small></span><input type="text" maxlength="1000" data-kn-ti-o="notes" placeholder="ör. rakip kanalda tutan kalıplar, kaçınılacak kelimeler"></label>
+      <div class="alert" role="alert" data-kn-ti-perr hidden></div>
+      <div class="kn-dialog-bar">
+        <a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai'yi aç ↗</a>
+        <button type="button" class="btn" data-kn-ti-prompt>Komutu kopyala</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <dialog class="kn-dialog" data-kn-ask>
   <form method="dialog" class="kn-dialog-in">
     <h2 data-kn-ask-h></h2>
@@ -239,6 +279,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=21">
-<script src="/static/kanal.js?v=18" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=23">
+<script src="/static/kanal.js?v=20" defer></script>
 <%- include('partials/footer') %>

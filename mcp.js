@@ -131,6 +131,8 @@ const yq = {
     WHERE t.hatti <> '{}' AND ($1::int IS NULL OR t.channel_id = $1) AND ($2::int IS NULL OR t.id = $2)
     ORDER BY t.updated_at, t.id FOR UPDATE OF t`,
   setHatOnly: 'UPDATE forum.yt_tasks SET hatti = $1, updated_at = $2 WHERE id = $3',
+  lockChannel: 'SELECT id, title FROM forum.yt_channels WHERE id = $1 FOR UPDATE',
+  taskTitles: 'SELECT title FROM forum.yt_tasks WHERE channel_id = $1',
   lockHat: 'SELECT id, channel_id, hatti, hatti_folder, publish FROM forum.yt_tasks WHERE id = $1 FOR UPDATE',
   setHat: 'UPDATE forum.yt_tasks SET hatti = $1, hatti_folder = $2, updated_at = $3 WHERE id = $4',
   setThumb: 'UPDATE forum.yt_tasks SET thumb_type = $1, thumb_data = $2, updated_at = $3 WHERE id = $4',
@@ -166,6 +168,24 @@ async function loadCard(raw) {
   const row = toInt(raw) && await db.one(yq.task, [toInt(raw)]);
   if (!row) throw new ToolError('Kart bulunamadı. Kart numarasını kanal_panosu aracıyla kontrol et.');
   return kanal.card(row);
+}
+
+// ---------- Başlıklar: toplu ekleme ----------
+// Başlıkları kanalın Başlıklar sütununa ekler; panoda olanlar ve tekrarlar atlanır. dene: true yalnızca sonucu hesaplar.
+// Kanal satırı kilitlenir: aynı anda iki ekleme aynı başlığı iki kez yazamaz.
+async function addTitles(channelId, input, { dene = false, extra = [] } = {}) {
+  return db.tx(async (c) => {
+    const ch = toInt(channelId) && (await c.query(yq.lockChannel, [toInt(channelId)]))[0];
+    if (!ch) throw new ToolError('Kanal bulunamadı. kanal_listesi aracıyla numaraları gör.');
+    const have = (await c.query(yq.taskTitles, [ch.id])).map((r) => r.title);
+    const r = kanal.splitTitles(input, [...have, ...extra]);
+    const ids = [];
+    if (!dene) {
+      const now = Date.now();
+      for (const t of r.yeni) ids.push((await c.query(yq.insTask, [ch.id, t, 'ideas', now]))[0].id);
+    }
+    return { ...r, ids };
+  });
 }
 
 // ---------- videoHatti ----------
@@ -417,6 +437,24 @@ const TOOLS = [
       const stage = kanal.STAGE_IDS.includes(a.asama) ? a.asama : 'script';
       const r = await db.one(yq.insTask, [c.id, title, stage, Date.now()]);
       return cardFull(kanal.card(await db.one(yq.task, [r.id])), ctx.base);
+    },
+  },
+  {
+    name: 'baslik_ekle', title: 'Başlıklar sütununa toplu başlık ekle', admin: true, annotations: WRITE,
+    description: `Bir kanalın Başlıklar (ideas) sütununa birden çok video başlığını tek seferde kart olarak ekler (en fazla ${kanal.TITLES_MAX}). `
+      + 'Panoda zaten olan başlıklar (büyük-küçük harf ve noktalama farkı yok sayılır), tekrarlar ve 100 karakteri aşanlar eklenmez; sonuçta ayrı ayrı listelenir.',
+    inputSchema: S({
+      kanal_id: { type: 'integer', minimum: 1 },
+      basliklar: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'string', maxLength: 300 }, description: 'Her eleman bir video başlığı.' },
+    }, ['kanal_id', 'basliklar']),
+    run: async (u, a, ctx) => {
+      if (!Array.isArray(a.basliklar) || !a.basliklar.length) throw new ToolError('En az bir başlık ver.');
+      const r = await addTitles(a.kanal_id, a.basliklar);
+      return {
+        eklenen: r.yeni.map((t, i) => ({ kart_id: r.ids[i], baslik: t })),
+        zaten_var: r.var, cok_uzun: r.uzun, sinir_asimi: r.fazla,
+        pano: `${ctx.base}/kanallar/${toInt(a.kanal_id)}`,
+      };
     },
   },
   {
@@ -780,4 +818,5 @@ async function serve(req, res) {
   return out ? res.json(out) : res.status(202).end();
 }
 
-module.exports = { handler, createKey, listKeys, revokeKey, revokeAll, TOOLS, toolsFor, MAX_KEYS, PREFIX, changeHat, publishAt, audioLinkOk, ToolError };
+module.exports = {
+  addTitles, handler, createKey, listKeys, revokeKey, revokeAll, TOOLS, toolsFor, MAX_KEYS, PREFIX, changeHat, publishAt, audioLinkOk, ToolError };

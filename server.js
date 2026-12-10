@@ -1174,6 +1174,32 @@ app.post('/api/kanal/:id/kart', adminApi, kJson, async (req, res) => {
   res.json({ task: kanal.card(await one(kq.task, [r.id])) });
 });
 
+// Başlıklar sütununa toplu ekleme: yapıştırılan metin satır satır başlığa çevrilir; dene=true yalnızca önizler
+app.post('/api/kanal/:id/basliklar', adminApi, kJson, async (req, res) => {
+  const b = req.body || {};
+  const text = str(b.text).slice(0, 100000);
+  if (!text.trim()) return res.status(400).json({ error: 'Başlıkları yapıştır: her satıra bir başlık.' });
+  const dene = b.dene === true;
+  if (!dene && tooMany('knb' + req.user.id, 30, HOUR)) return res.status(429).json({ error: 'Çok fazla toplu ekleme yaptın. Biraz bekle.' });
+  let r;
+  try { r = await mcp.addTitles(toInt(req.params.id), text, { dene }); } catch (e) {
+    if (e instanceof mcp.ToolError) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+    throw e;
+  }
+  const out = { yeni: r.yeni, var: r.var, uzun: r.uzun, fazla: r.fazla };
+  if (!dene) out.tasks = r.ids.length ? (await all(kq.tasks, [toInt(req.params.id)])).filter((t) => r.ids.includes(t.id)).map(kanal.card) : [];
+  res.json(out);
+});
+// claude.ai'de başlık üretmek için komut (panodaki ve kanalın son videolarındaki başlıklar tekrar edilmesin diye eklenir)
+app.post('/api/kanal/:id/baslik-istem', adminApi, kJson, async (req, res) => {
+  const c = await one(kq.channel, [toInt(req.params.id)]);
+  if (!c) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  const b = req.body || {};
+  const st = kanalyt.parse(c.stats);
+  const existing = [...(await all(kq.tasks, [c.id])).map((t) => t.title), ...(st ? st.videos.map((v) => v.title) : [])];
+  res.json({ prompt: kanal.titlePrompt({ channel: c.title, channelId: c.id, topic: b.topic, count: b.count, lang: b.lang, notes: b.notes, existing }) });
+});
+
 // Kartın içeriğini kaydeder: yalnızca gönderilen alanlar değişir
 app.post('/api/kanal/kart/:tid', adminApi, kJson, async (req, res) => {
   const row = await loadTask(req, res);

@@ -406,3 +406,51 @@ test('hat: iş alma kilidi — aynı iş iki oturuma gitmez, susan oturumun işi
   assert.equal(empty.data.is, null);
   assert.ok(Date.parse(empty.data.sonraki_yayin) > Date.now() + 0.9 * 3600 * 1000);
 });
+
+test('başlıklar: toplu ekleme önizler, tekrarları atlar, istem panodaki başlıkları içerir', async () => {
+  adminUrl = await newUrl(admin);
+  const jpost = (url, body, cookie = admin) => fetch(base + url, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const chId = (await (await jpost('/api/kanal/ekle', { title: 'Başlık Kanalı' })).json()).id;
+  await jpost(`/api/kanal/${chId}/kart`, { title: 'Why Your Knees Hurt on Stairs', stage: 'script' });
+  const text = [
+    '1. **What 10 Push-Ups a Day Do After 60** (57 characters)',
+    '- "Tech Neck Explained"',
+    '• tech neck explained!',
+    'Alternatives:',
+    '3) why your knees hurt on stairs',
+    '12\tWhy Grip Strength Matters\t1.2M',
+    'x'.repeat(120),
+  ].join('\n');
+  // Önizleme hiçbir şey eklemez
+  let r = await (await jpost(`/api/kanal/${chId}/basliklar`, { text, dene: true })).json();
+  assert.deepEqual(r.yeni, ['What 10 Push-Ups a Day Do After 60', 'Tech Neck Explained', 'Why Grip Strength Matters']);
+  assert.equal(r.var.length, 2);
+  assert.equal(r.uzun.length, 1);
+  assert.equal(r.tasks, undefined);
+  let board = (await (await fetch(`${base}/api/kanal/${chId}/kartlar`, { headers: { Cookie: admin } })).json()).tasks;
+  assert.equal(board.length, 1);
+  // Ekleme: kartlar Başlıklar sütununa sırayla girer
+  r = await (await jpost(`/api/kanal/${chId}/basliklar`, { text })).json();
+  assert.deepEqual(r.tasks.map((t) => [t.title, t.stage]), [
+    ['What 10 Push-Ups a Day Do After 60', 'ideas'], ['Tech Neck Explained', 'ideas'], ['Why Grip Strength Matters', 'ideas']]);
+  // İkinci kez: hepsi zaten var
+  r = await (await jpost(`/api/kanal/${chId}/basliklar`, { text })).json();
+  assert.equal(r.tasks.length, 0);
+  assert.equal(r.var.length, 5);
+  assert.equal((await jpost(`/api/kanal/${chId}/basliklar`, { text: '  ' })).status, 400);
+  assert.equal((await jpost('/api/kanal/99999/basliklar', { text: 'A title' })).status, 404);
+  assert.equal((await jpost(`/api/kanal/${chId}/basliklar`, { text: 'A title' }, member)).status === 200, false);
+
+  // Bağlayıcı aracı aynı kuralla ekler
+  const m = await call(adminUrl, 'baslik_ekle', { kanal_id: chId, basliklar: ['Tech neck explained', 'Balance After 70: The Counter Test'] });
+  assert.deepEqual(m.data.eklenen.map((x) => x.baslik), ['Balance After 70: The Counter Test']);
+  assert.deepEqual(m.data.zaten_var, ['Tech neck explained']);
+  assert.ok((await call(adminUrl, 'baslik_ekle', { kanal_id: 99999, basliklar: ['X y'] })).isError);
+
+  // Üretme komutu: panodaki başlıklar, adet, dil ve araç adı içinde
+  const p = (await (await jpost(`/api/kanal/${chId}/baslik-istem`, { topic: 'grip', count: '30', lang: 'en' })).json()).prompt;
+  assert.match(p, /- Why Grip Strength Matters/);
+  assert.match(p, /İstenen: 30 yeni/);
+  assert.match(p, /Başlık dili: İngilizce/);
+  assert.match(p, new RegExp(`baslik_ekle aracıyla.*kanal_id: ${chId}`));
+});

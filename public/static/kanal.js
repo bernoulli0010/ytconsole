@@ -516,7 +516,13 @@
       if (list.length) body.append(...list.map((t) => renderCard(t, s.color)));
       else body.append(el('p', 'kn-empty-col', 'Bir kartı buraya sürükle ya da "+ Kart ekle"ye bas'));
       const add = el('button', 'kn-addbtn', '+ Kart ekle'); add.type = 'button'; add.addEventListener('click', () => newCard(col, s.id));
-      col.append(h, body, add);
+      col.append(h);
+      if (s.id === 'ideas') {
+        const bulk = el('button', 'kn-addbtn kn-bulkbtn', '☰ Toplu ekle · Üret'); bulk.type = 'button';
+        bulk.addEventListener('click', () => titles.open());
+        col.append(bulk);
+      }
+      col.append(body, add);
       // Sürükle-bırak
       col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drop'); });
       col.addEventListener('dragleave', (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop'); });
@@ -553,6 +559,74 @@
     });
     col.querySelector('.kn-list').prepend(f); inp.focus();
   }
+
+  // ---------- Başlıklar: toplu ekleme ve claude.ai ile üretme ----------
+  const titles = (() => {
+    const dlg = document.querySelector('[data-kn-titles]');
+    const q = (x) => dlg.querySelector(x);
+    const text = q('[data-kn-ti-text]'); const sum = q('[data-kn-ti-sum]'); const addBtn = q('[data-kn-ti-add]');
+    const skip = q('[data-kn-ti-skip]'); const skipList = q('[data-kn-ti-skiplist]'); const err = q('[data-kn-ti-err]');
+    const LS = 'kn-ti-opts';
+    let timer = 0; let seq = 0; let last = null;
+    function tab(name) {
+      dlg.querySelectorAll('[data-kn-ti-tab]').forEach((b) => { const on = b.dataset.knTiTab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+      dlg.querySelectorAll('[data-kn-ti-pane]').forEach((p) => { p.hidden = p.dataset.knTiPane !== name; });
+    }
+    function paint(r) {
+      last = r;
+      if (!r) { sum.textContent = ''; skip.hidden = true; addBtn.disabled = true; addBtn.textContent = 'Başlıklar sütununa ekle'; return; }
+      const parts = [`${r.yeni.length} yeni başlık`];
+      if (r.var.length) parts.push(`${r.var.length} zaten var`);
+      if (r.uzun.length) parts.push(`${r.uzun.length} çok uzun (100 karakter sınırı)`);
+      if (r.fazla) parts.push(`${r.fazla} sınır aşımı (tek seferde en fazla 200)`);
+      sum.textContent = parts.join(' · ');
+      const rows = [...r.var.map((t) => ['Zaten var', t]), ...r.uzun.map((t) => ['Çok uzun', t])];
+      skipList.replaceChildren(...rows.slice(0, 100).map(([k, t]) => { const li = el('li'); li.append(el('b', '', k + ': '), document.createTextNode(t)); return li; }));
+      skip.hidden = !rows.length;
+      addBtn.disabled = !r.yeni.length;
+      addBtn.textContent = r.yeni.length ? `${r.yeni.length} başlığı ekle` : 'Başlıklar sütununa ekle';
+    }
+    async function preview() {
+      const my = ++seq; show(err, '');
+      if (!text.value.trim()) { paint(null); return; }
+      sum.textContent = 'Kontrol ediliyor…';
+      try { const r = await post(`/api/kanal/${CH}/basliklar`, { text: text.value, dene: true }); if (my === seq) paint(r); } catch (e) { if (my === seq) { paint(null); show(err, e.message); } }
+    }
+    text.addEventListener('input', () => { clearTimeout(timer); addBtn.disabled = true; timer = setTimeout(preview, 350); });
+    q('[data-kn-ti-paste]').addEventListener('click', async (e) => {
+      let t = '';
+      try { t = await navigator.clipboard.readText(); } catch { text.focus(); show(err, 'Panoya erişilemedi. Başlıkları kutuya elle yapıştır (Ctrl+V).'); return; }
+      if (!t.trim()) { show(err, 'Pano boş.'); return; }
+      text.value = text.value.trim() ? text.value.replace(/\s*$/, '\n') + t : t;
+      flash(e.currentTarget, 'Yapıştırıldı ✓'); preview();
+    });
+    addBtn.addEventListener('click', async () => {
+      if (!last || !last.yeni.length) return;
+      addBtn.disabled = true; show(err, '');
+      try {
+        const r = await post(`/api/kanal/${CH}/basliklar`, { text: text.value });
+        tasks.push(...r.tasks); render();
+        text.value = ''; paint(null);
+        sum.textContent = `${r.tasks.length} başlık Başlıklar sütununa eklendi.` + (r.var.length ? ` ${r.var.length} tanesi zaten vardı.` : '');
+      } catch (e) { show(err, e.message); addBtn.disabled = false; }
+    });
+    // Üret: seçenekler bu tarayıcıda hatırlanır
+    const opts = [...dlg.querySelectorAll('[data-kn-ti-o]')];
+    try { const saved = JSON.parse(localStorage.getItem(LS) || '{}'); for (const i of opts) if (saved[i.dataset.knTiO] && i.tagName === 'SELECT') i.value = saved[i.dataset.knTiO]; } catch { /* yoksay */ }
+    q('[data-kn-ti-prompt]').addEventListener('click', async (e) => {
+      const btn = e.currentTarget; const box = q('[data-kn-ti-perr]'); show(box, '');
+      const o = Object.fromEntries(opts.map((i) => [i.dataset.knTiO, i.value]));
+      try { localStorage.setItem(LS, JSON.stringify({ count: o.count, lang: o.lang })); } catch { /* yoksay */ }
+      try {
+        const j = await post(`/api/kanal/${CH}/baslik-istem`, o);
+        if (await copyText(j.prompt)) flash(btn, 'Kopyalandı ✓'); else show(box, 'Panoya kopyalanamadı. Tarayıcının pano iznini kontrol et.');
+      } catch (er) { show(box, er.message); }
+    });
+    dlg.querySelectorAll('[data-kn-ti-tab]').forEach((b) => b.addEventListener('click', () => tab(b.dataset.knTiTab)));
+    q('[data-kn-ti-close]').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    return { open() { show(err, ''); if (!dlg.open) dlg.showModal(); (q('[data-kn-ti-pane="ekle"]').hidden ? q('[data-kn-ti-o="topic"]') : text).focus(); } };
+  })();
 
   render();
 
