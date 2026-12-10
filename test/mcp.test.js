@@ -367,8 +367,11 @@ test('hat: iş alma kilidi — aynı iş iki oturuma gitmez, susan oturumun işi
   await call(adminUrl, 'hat_cevapla', { kart_id: a, cevap: 'B' });
   r = await call(adminUrl, 'hat_isi_al', { oturum: 'h9', kanal_id: chId });
   assert.equal(r.data.is.kart_id, a);
-  assert.equal(r.data.is.soru, null);
-  assert.match(r.data.is.gunluk.map((g) => g.metin).join('\n'), /Cevap: B/);
+  assert.equal(r.data.is.soru.metin, 'Yapı?');
+  assert.equal(r.data.is.cevap.metin, 'B');
+  r = await call(adminUrl, 'hat_durum_yaz', { kart_id: a, durum: 'calisiyor', oturum: 'h9' });
+  assert.equal(r.data.hat.soru, null);
+  assert.match(r.data.hat.gunluk.map((g) => g.metin).join('\n'), /Cevap: B/);
   // Kullanıcı sitede iptal ederse oturum artık yazamaz
   await jpost(`/api/kanal/kart/${a}/hat-iptal`);
   assert.match((await call(adminUrl, 'hat_durum_yaz', { kart_id: a, durum: 'bitti', oturum: 'h9' })).text, /sende değil/);
@@ -389,7 +392,13 @@ test('hat: iş alma kilidi — aynı iş iki oturuma gitmez, susan oturumun işi
   const y = (await (await jpost(`/api/kanal/${chId}/kart`, { title: 'Yayın', stage: 'editing' })).json()).task.id;
   await jpost(`/api/kanal/kart/${y}/hat`, { adim: 'yukle' });
   r = await call(adminUrl, 'hat_isi_al', { oturum: 'h1', kart_id: y });
-  await call(adminUrl, 'hat_yayin_yaz', { kart_id: y, oturum: 'h1', asama: 'gizli', video_id: 'abcDEF12345' });
+  await call(adminUrl, 'hat_soru_sor', { kart_id: y, oturum: 'h1', soru: 'Gizli yükle, kimliği yaz.' });
+  await call(adminUrl, 'hat_cevapla', { kart_id: y, cevap: 'youtu.be/abcDEF12345' });
+  r = await call(adminUrl, 'hat_isi_al', { oturum: 'h1', kart_id: y });
+  assert.equal(r.data.is.cevap.metin, 'youtu.be/abcDEF12345');
+  r = await call(adminUrl, 'hat_yayin_yaz', { kart_id: y, oturum: 'h1', asama: 'gizli', video_id: 'abcDEF12345' });
+  assert.equal(r.data.hat.soru, null);
+  assert.equal(r.data.hat.cevap, null);
   assert.equal((await jpost(`/api/kanal/kart/${y}/hat`, { adim: 'kapak' })).status, 422);
   const none = await call(adminUrl, 'hat_isi_al', { oturum: 'h2', kanal_id: chId });
   assert.equal(none.data.is.kart_id, b); // vakti gelen tek iş b

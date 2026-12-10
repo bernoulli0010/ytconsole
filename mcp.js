@@ -512,7 +512,7 @@ const TOOLS = [
     name: 'hat_isi_al', title: 'videoHatti için iş al', admin: true, annotations: WRITE,
     description: 'Sıradaki işi bu oturuma kilitler ve döner; aynı işi başka oturum alamaz. Birden çok videoHatti oturumu aynı anda çalışabilir. '
       + `Oturum ${kanal.HAT_CLAIM_MS / 3600000} saat hiç haber vermezse (hat_durum_yaz calisiyor da haber sayılır) iş yeniden açılır. `
-      + 'İş yoksa "is" boş gelir; "sonraki_yayin" bekleyen en yakın kademeli yayın adımının zamanıdır. '
+      + 'Kartta cevaplanmış soru varsa "soru" ve "cevap" tam metniyle gelir. İş yoksa "is" boş gelir; "sonraki_yayin" bekleyen en yakın kademeli yayın adımının zamanıdır. '
       + 'İş bitince hat_durum_yaz (bitti/hata), soru gerekiyorsa hat_soru_sor, yapamıyorsan hat_isi_birak.',
     inputSchema: S({
       oturum: { type: 'string', minLength: 1, maxLength: 60, description: 'Bu oturumun benzersiz adı, ör. "hat-1" ya da "desk-pc".' },
@@ -623,6 +623,7 @@ const TOOLS = [
       return cardFull(await changeHat(a.kart_id, (h, now) => {
         if (!h.istek) throw new ToolError('Bu kartta açık bir istek yok. Önce hat_istek_ver ile iş ver.');
         kanal.hatOwner(h, a.oturum);
+        kanal.hatMoveQa(h, now); // önceki soru-cevap (ör. 1. aşama) günlüğe geçer
         // Soru sorulunca oturum işi bırakır; cevap gelince herhangi bir oturum alabilir
         Object.assign(h, { durum: 'soru', soru: { metin: str(a.soru), secenekler: Array.isArray(a.secenekler) ? a.secenekler : [], at: now }, cevap: null, sahip: '', alindi: 0 });
       }), ctx.base);
@@ -673,6 +674,7 @@ const TOOLS = [
         if (!n || n.asama !== a.asama) throw new ToolError(`Sıradaki yayın adımı ${n ? n.asama : 'yok'}; ${a.asama} yazılamaz.`);
         const vid = str(a.video_id).trim();
         if (a.asama === 'gizli' && !/^[A-Za-z0-9_-]{6,20}$/.test(vid)) throw new ToolError('Gizli yüklemede geçerli bir video_id ver.');
+        kanal.hatMoveQa(h, now); // bu adımın sorusu ve cevabı sonraki adıma kalmasın
         kanal.yayinIlerle(h.yayin, a.asama, now, vid);
         const after = kanal.yayinSonraki(h.yayin);
         // Adımlar arasında iş kilitsiz bekler; vakti gelince hangi oturum boştaysa o alır

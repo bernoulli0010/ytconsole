@@ -232,7 +232,7 @@ function hatClaim(h, oturum, now) {
   if (!HAT_OWNER_RE.test(str(oturum))) throw new KanalError('Oturum adı yalnızca harf, rakam, nokta, tire ve alt çizgi içerebilir (en fazla 60).');
   if (!hatDue(h, now)) throw new KanalError(hatClaimed(h, now) ? `Bu iş "${h.sahip}" oturumunda.` : 'Bu kartta alınabilecek bir iş yok.');
   const stale = h.durum === 'calisiyor' && h.sahip && h.sahip !== oturum;
-  hatMoveQa(h, now);
+  // Soru ve cevap olduğu gibi kalır: işi alan oturum ikisini de tam okur (durum yazınca günlüğe geçer)
   hatLog(h, `${HAT_STEPS[h.istek.adim]}: ${oturum} aldı${stale ? ` (${h.sahip} yanıt vermedi)` : ''}`, now);
   Object.assign(h, { durum: 'calisiyor', sahip: oturum, alindi: now, mesaj: '' });
 }
