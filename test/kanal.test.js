@@ -63,7 +63,14 @@ test('kanal: yönetici kanal ekler, düğüm olarak görür', async () => {
   assert.match(html, /Bağlı değil/);
   // Arama anahtarı yoksa açık bir hata verir
   assert.equal((await req('/api/kanal/ara?q=kahve', admin)).status, 503);
-  for (const f of ['/static/kanal.css', '/static/kanal.js']) assert.equal((await req(f)).status, 200);
+  for (const f of ['/static/kanal.css', '/static/kanal.js', '/static/trendler.css', '/static/trendler.js']) assert.equal((await req(f)).status, 200);
+  // Trend formatlar: yalnızca yönetici; kanaldan gelindiyse panoya dönüş bağlantısı olur
+  for (const cookie of ['', member]) assert.equal((await req('/kanallar/trendler', cookie)).status, 404);
+  const tr = await (await req(`/kanallar/trendler?kanal=${chId}`, admin)).text();
+  assert.match(tr, /Trend formatlarını keşfet/);
+  assert.match(tr, new RegExp(`href="/kanallar/${chId}#basliklar"`));
+  assert.match(tr, /"slug":"stop-ing"/);
+  assert.match(html, /href="\/kanallar\/trendler"/);
 });
 
 test('kanal: merkezler sekme olur, düğümler sürüklenen yerde kalır', async () => {

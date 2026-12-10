@@ -314,7 +314,8 @@ function splitTitles(input, existing) {
 }
 const TITLE_COUNTS = [10, 20, 30, 50];
 // claude.ai'de başlık üretmek için komut; panoda ve kanalda zaten olan başlıklar tekrar edilmesin diye eklenir
-function titlePrompt({ channel, channelId, topic, count, lang, notes, existing }) {
+// reference: Trend formatlar sayfasında seçilen formatlardan gelen hazır bölüm (trendler.promptBlock)
+function titlePrompt({ channel, channelId, topic, count, lang, notes, existing, reference }) {
   const n = TITLE_COUNTS.includes(Number(count)) ? Number(count) : 20;
   const language = LANGS[pick(lang, LANGS, 'en')];
   const have = [...new Set((existing || []).map((t) => cleanTitle(t)).filter(Boolean))].slice(0, 150);
@@ -326,10 +327,11 @@ ${line(topic, 300) ? `Konu / odak: ${line(topic, 300)}\n` : ''}Başlık dili: ${
 ${line(notes, 1000) ? `Ek not: ${line(notes, 1000)}\n` : ''}${have.length ? `
 Kanalda ve panoda zaten olan başlıklar (bunları ve çok benzerlerini tekrar etme; kanalın tarzını ve kitlesini anlamak için kullan):
 ${have.map((t) => '- ' + t).join('\n')}
-` : ''}
+` : ''}${reference ? `
+${reference}` : ''}
 Kurallar:
 - Her başlık en fazla 100 karakter olsun; mümkünse 70 karakterin altında kalsın.
-- Kalıpları çeşitlendir (soru, sayı, zaman çizelgesi, itiraz, "neden", "nasıl", kıyas); art arda aynı kalıbı kullanma.
+- ${reference ? 'Başlıkları yukarıdaki trend formatlara yay; tek bir formata yığılma ve' : 'Kalıpları çeşitlendir (soru, sayı, zaman çizelgesi, itiraz, "neden", "nasıl", kıyas);'} art arda aynı kalıbı kullanma.
 - Merak uyandırsın ama yalan vaat etmesin; tıbbi ya da abartılı sonuç sözü verme.
 - ${SAFE}
 

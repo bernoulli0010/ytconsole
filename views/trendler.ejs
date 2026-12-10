@@ -1,0 +1,47 @@
+<%- include('partials/header') %>
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><a href="/kanallar<%= back && back.hub ? '?merkez=' + back.hub : '' %>">Kanallarım</a><span>›</span><% if (back) { %><a href="/kanallar/<%= back.id %>"><%= back.title %></a><span>›</span><% } %><span>Trend formatlar</span></nav>
+
+<section class="tr-page" data-tr data-kanal="<%= back ? back.id : '' %>">
+  <header class="tr-hero">
+    <h1>Trend formatlarını keşfet</h1>
+    <p>Popüler video başlık formatlarını incele. Beğendiklerini <b>Referans al</b> ile işaretle; Başlıklar sütununda başlık üretirken komuta bunlar eklenir.</p>
+    <p class="tr-src"><%= data.source %> verisi · <span data-tr-asof></span> tarihli anlık görüntü</p>
+  </header>
+
+  <form class="tr-search" data-tr-search role="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input type="search" maxlength="300" placeholder="Başlık yapıştır, uyduğu formatı bul" aria-label="Başlık" data-tr-q>
+    <button class="btn" type="submit">Bul</button>
+  </form>
+  <p class="tr-found" data-tr-found aria-live="polite" hidden></p>
+
+  <div class="tr-filters">
+    <div class="tr-period">
+      <span class="tr-period-h">Görüntülenme dönemi</span>
+      <div class="tr-seg" role="radiogroup" aria-label="Görüntülenme dönemi" data-tr-period>
+        <button type="button" role="radio" data-days="30">30 gün</button>
+        <button type="button" role="radio" data-days="90">3 ay</button>
+        <button type="button" role="radio" data-days="180">6 ay</button>
+        <button type="button" role="radio" data-days="365">12 ay</button>
+      </div>
+      <small class="muted">Örnek videolar ve toplam izlenme, bu sürede yüklenen videolara göre gösterilir.</small>
+    </div>
+    <div class="tr-chips" role="group" aria-label="Format grubu" data-tr-groups></div>
+  </div>
+
+  <div class="tr-rows" data-tr-rows></div>
+
+  <div class="tr-bar" data-tr-bar>
+    <span data-tr-count></span>
+    <% if (back) { %>
+    <a class="btn" href="/kanallar/<%= back.id %>#basliklar">Panoya dön, başlık üret</a>
+    <% } else { %>
+    <small class="muted">Seçim, her kanalın Başlıklar → Başlık üret sekmesinde kullanılır.</small>
+    <% } %>
+  </div>
+</section>
+
+<script type="application/json" id="tr-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
+<link rel="stylesheet" href="/static/trendler.css?v=1">
+<script src="/static/trendler.js?v=1" defer></script>
+<%- include('partials/footer') %>

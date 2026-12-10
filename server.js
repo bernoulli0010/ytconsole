@@ -14,6 +14,7 @@ const ofis = require('./ofis');
 const fish = require('./fish');
 const kanal = require('./kanal');
 const kanalyt = require('./kanalyt');
+const trendler = require('./trendler');
 const mcp = require('./mcp');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -999,6 +1000,16 @@ app.get('/kanallar', requireAdmin, async (req, res) => {
   const channels = (await all(kq.channels, [hub.id])).map(channelView);
   await page(req, res, 'kanallar', { title: 'Kanallarım', channels, hub, hubs, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
 });
+// Trend başlık formatları: Ozillo'dan alınmış anlık görüntü; seçilenler başlık üretme komutuna referans olur
+app.get('/kanallar/trendler', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = toInt(req.query.kanal);
+  const c = id ? await one(kq.channel, [id]) : null;
+  await page(req, res, 'trendler', {
+    title: 'Trend formatlar', back: c ? { id: c.id, title: c.title, hub: c.hub_id } : null,
+    data: { asOf: trendler.ASOF, source: trendler.SOURCE, groups: trendler.GROUPS, formats: trendler.FORMATS, niche: trendler.NICHE },
+  }, null);
+});
 app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   const id = toInt(req.params.id);
   const c = id && await one(kq.channel, [id]);
@@ -1197,7 +1208,8 @@ app.post('/api/kanal/:id/baslik-istem', adminApi, kJson, async (req, res) => {
   const b = req.body || {};
   const st = kanalyt.parse(c.stats);
   const existing = [...(await all(kq.tasks, [c.id])).map((t) => t.title), ...(st ? st.videos.map((v) => v.title) : [])];
-  res.json({ prompt: kanal.titlePrompt({ channel: c.title, channelId: c.id, topic: b.topic, count: b.count, lang: b.lang, notes: b.notes, existing }) });
+  const reference = trendler.promptBlock(b.formats);
+  res.json({ prompt: kanal.titlePrompt({ channel: c.title, channelId: c.id, topic: b.topic, count: b.count, lang: b.lang, notes: b.notes, existing, reference }) });
 });
 
 // Kartın içeriğini kaydeder: yalnızca gönderilen alanlar değişir

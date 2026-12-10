@@ -530,3 +530,5 @@
 .kn-ti-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .kn-titles select, .kn-titles input[type="text"] { width: 100%; }
 .kn-titles .btn:disabled { opacity: .45; cursor: not-allowed; }
+.kn-ti-trend { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 14px; color: var(--text-2); }
+.kn-ti-trend a { font-weight: 700; color: var(--accent); }

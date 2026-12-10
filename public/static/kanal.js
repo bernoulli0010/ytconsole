@@ -613,9 +613,14 @@
     // Üret: seçenekler bu tarayıcıda hatırlanır
     const opts = [...dlg.querySelectorAll('[data-kn-ti-o]')];
     try { const saved = JSON.parse(localStorage.getItem(LS) || '{}'); for (const i of opts) if (saved[i.dataset.knTiO] && i.tagName === 'SELECT') i.value = saved[i.dataset.knTiO]; } catch { /* yoksay */ }
+    // Trend formatlar sayfasında seçilen formatlar (aynı tarayıcıda localStorage'da)
+    const TREND_DEFAULT = ['nis', 'mined-over-num', 'stop-ing', 'mined-what-happens', 'i-tried'];
+    const trendRefs = () => { try { const v = JSON.parse(localStorage.getItem('kn-trend-ref')); return Array.isArray(v) ? v : TREND_DEFAULT; } catch { return TREND_DEFAULT; } };
+    const paintTrend = () => { const n = trendRefs().length; q('[data-kn-ti-trend]').textContent = n ? `${n} format seçili` : 'yok'; };
     q('[data-kn-ti-prompt]').addEventListener('click', async (e) => {
       const btn = e.currentTarget; const box = q('[data-kn-ti-perr]'); show(box, '');
       const o = Object.fromEntries(opts.map((i) => [i.dataset.knTiO, i.value]));
+      o.formats = trendRefs();
       try { localStorage.setItem(LS, JSON.stringify({ count: o.count, lang: o.lang })); } catch { /* yoksay */ }
       try {
         const j = await post(`/api/kanal/${CH}/baslik-istem`, o);
@@ -625,8 +630,15 @@
     dlg.querySelectorAll('[data-kn-ti-tab]').forEach((b) => b.addEventListener('click', () => tab(b.dataset.knTiTab)));
     q('[data-kn-ti-close]').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-    return { open() { show(err, ''); if (!dlg.open) dlg.showModal(); (q('[data-kn-ti-pane="ekle"]').hidden ? q('[data-kn-ti-o="topic"]') : text).focus(); } };
+    return {
+      open(which) {
+        show(err, ''); paintTrend(); if (which) tab(which);
+        if (!dlg.open) dlg.showModal(); (q('[data-kn-ti-pane="ekle"]').hidden ? q('[data-kn-ti-o="topic"]') : text).focus();
+      },
+    };
   })();
+  // Trend formatlar sayfasından "Panoya dön, başlık üret" ile gelindiyse Başlık üret sekmesi açılır
+  if (location.hash === '#basliklar') { history.replaceState(null, '', location.pathname + location.search); titles.open('uret'); }
 
   render();
 

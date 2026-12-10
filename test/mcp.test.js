@@ -453,4 +453,25 @@ test('başlıklar: toplu ekleme önizler, tekrarları atlar, istem panodaki baş
   assert.match(p, /İstenen: 30 yeni/);
   assert.match(p, /Başlık dili: İngilizce/);
   assert.match(p, new RegExp(`baslik_ekle aracıyla.*kanal_id: ${chId}`));
+  assert.doesNotMatch(p, /trend başlık formatları/);
+
+  // Trend formatlar sayfasında seçilenler komuta referans olarak eklenir; bilinmeyen kısaltmalar atılır
+  const pt = (await (await jpost(`/api/kanal/${chId}/baslik-istem`, { formats: ['stop-ing', 'nis', 'zzq-yok'] })).json()).prompt;
+  assert.match(pt, /Referans alınacak trend başlık formatları \(Ozillo/);
+  assert.match(pt, /- Stop \[X\]ing — /);
+  assert.match(pt, /Nişteki öne çıkanlar/);
+  assert.doesNotMatch(pt, /zzq-yok/);
+  assert.match(pt, /trend formatlara yay/);
+});
+
+test('trend formatlar: eşleştirme ve sayfa', async () => {
+  const trendler = require('../trendler');
+  assert.deepEqual(trendler.match('Over 60? 5 Moves for Stronger Knees'), ['mined-over-num']);
+  assert.ok(trendler.match('Stop Stretching Like This — Do These 3 Holds Instead').includes('stop-ing'));
+  assert.ok(trendler.match('Tech Neck Explained | Desk Body').includes('explained'));
+  assert.deepEqual(trendler.match('How Tomatoes Grow'), []);
+  assert.deepEqual(trendler.match('My Dog Explained Everything Today'), []);
+  for (const f of trendler.FORMATS) assert.ok(f.examples.length && f.examples.every((v) => /^[\w-]{11}$/.test(v.id)), f.slug);
+  assert.equal(trendler.promptBlock([]), '');
+  assert.equal(trendler.promptBlock(['yok']), '');
 });

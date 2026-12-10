@@ -259,6 +259,10 @@
         <label class="kn-field"><span>Dil</span><select data-kn-ti-o="lang"><option value="en">İngilizce</option><option value="tr">Türkçe</option><option value="de">Almanca</option><option value="es">İspanyolca</option><option value="fr">Fransızca</option><option value="ar">Arapça</option></select></label>
       </div>
       <label class="kn-field"><span>Ek not <small>(isteğe bağlı)</small></span><input type="text" maxlength="1000" data-kn-ti-o="notes" placeholder="ör. rakip kanalda tutan kalıplar, kaçınılacak kelimeler"></label>
+      <div class="kn-ti-trend">
+        <span>Trend referansı: <b data-kn-ti-trend></b></span>
+        <a href="/kanallar/trendler?kanal=<%= channel.id %>">Formatları seç →</a>
+      </div>
       <div class="alert" role="alert" data-kn-ti-perr hidden></div>
       <div class="kn-dialog-bar">
         <a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai'yi aç ↗</a>
@@ -279,6 +283,6 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=23">
-<script src="/static/kanal.js?v=20" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=24">
+<script src="/static/kanal.js?v=21" defer></script>
 <%- include('partials/footer') %>
