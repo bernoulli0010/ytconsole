@@ -250,4 +250,20 @@ async function generate(o) {
   return posts;
 }
 
-module.exports = { enabled, youtubeOn, videoId, videoInfo, searchChannels, channelInfo, generate, buildPrompt, chatPrompt, parseReply, GenError, TYPES, MOODS, GOALS, LANGS };
+// Kanallarım senaryo çevirisi (kanal.translateJob'un hazırladığı iş)
+async function translate(job) {
+  const res = await getClient().messages.create({
+    model: MODEL,
+    max_tokens: 32000,
+    output_config: { effort: 'low' },
+    system: job.system,
+    messages: [{ role: 'user', content: job.text }],
+  });
+  if (res.stop_reason === 'refusal') throw new GenError('Model bu metni çevirmeyi reddetti.');
+  if (res.stop_reason === 'max_tokens') throw new GenError('Çeviri yarıda kesildi; metin çok uzun. Komutu kopyalayıp claude.ai ile çevir.');
+  const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  if (!text) throw new GenError('Çeviri boş geldi. Tekrar dene.');
+  return text;
+}
+
+module.exports = { translate, enabled, youtubeOn, videoId, videoInfo, searchChannels, channelInfo, generate, buildPrompt, chatPrompt, parseReply, GenError, TYPES, MOODS, GOALS, LANGS };

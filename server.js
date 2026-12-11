@@ -944,15 +944,15 @@ const kq = {
   ytIds: 'SELECT id, yt_id FROM forum.yt_channels WHERE yt_id = ANY($1)',
   setStats: `UPDATE forum.yt_channels SET stats = $1, stats_at = $2, subscribers = COALESCE($3, subscribers),
     thumb = CASE WHEN $4 <> '' THEN $4 ELSE thumb END WHERE id = $5`,
-  tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+  tasks: `SELECT id, channel_id, title, stage, sort, script, script_tr, script_lang, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
     (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
-  task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+  task: `SELECT id, channel_id, title, stage, sort, script, script_tr, script_lang, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
     (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE id = $1`,
   insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_type, thumb_data, created_at, updated_at)
     VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING id`,
-  updTask: `UPDATE forum.yt_tasks SET title = $1, script = $2, voice = $3, seo = $4, publish = $5, thumb_url = $6, updated_at = $7 WHERE id = $8`,
+  updTask: `UPDATE forum.yt_tasks SET title = $1, script = $2, voice = $3, seo = $4, publish = $5, thumb_url = $6, updated_at = $7, script_tr = $9, script_lang = $10 WHERE id = $8`,
   delTask: 'DELETE FROM forum.yt_tasks WHERE id = $1 RETURNING id',
   stageIds: 'SELECT id FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $2 AND id <> $3 ORDER BY sort, id',
   setPlace: 'UPDATE forum.yt_tasks SET stage = $1, sort = $2, updated_at = $3 WHERE id = $4',
@@ -1221,12 +1221,14 @@ app.post('/api/kanal/kart/:tid', adminApi, kJson, async (req, res) => {
   const title = b.title !== undefined ? kanal.cleanTitle(b.title) : t.title;
   if (!title) return res.status(400).json({ error: 'Başlık boş olamaz.' });
   const script = b.script !== undefined ? str(b.script).replace(/\r/g, '').slice(0, kanal.MAX.script) : t.script;
+  const scriptTr = b.scriptTr !== undefined ? str(b.scriptTr).replace(/\r/g, '').slice(0, kanal.MAX.script) : t.scriptTr;
+  const scriptLang = b.scriptLang !== undefined ? kanal.cleanLang(b.scriptLang) : t.scriptLang;
   const voice = b.voice !== undefined ? kanal.cleanVoice({ ...t.voice, ...b.voice }) : t.voice;
   const seo = b.seo !== undefined ? kanal.cleanSeo({ ...t.seo, ...b.seo }) : t.seo;
   const publish = b.publish !== undefined ? kanal.cleanPublish({ ...t.publish, ...b.publish }) : t.publish;
   const thumbUrl = b.thumbUrl !== undefined ? kanal.cleanUrl(b.thumbUrl) : t.thumbUrl;
   if (b.thumbUrl && !thumbUrl) return res.status(400).json({ error: 'Görsel bağlantısı http:// ya da https:// ile başlamalı.' });
-  await all(kq.updTask, [title, script, JSON.stringify(voice), JSON.stringify(seo), JSON.stringify(publish), thumbUrl, Date.now(), t.id]);
+  await all(kq.updTask, [title, script, JSON.stringify(voice), JSON.stringify(seo), JSON.stringify(publish), thumbUrl, Date.now(), t.id, scriptTr, scriptLang]);
   res.json({ task: kanal.card(await one(kq.task, [t.id])) });
 });
 
@@ -1297,6 +1299,27 @@ app.post('/api/kanal/komut', adminApi, kJson, async (req, res) => {
   if (b.kind === 'seo') return res.json({ prompt: kanal.seoPrompt({ title: t.title, script: t.script, lang: o.lang }) });
   if (b.kind === 'thumb') return res.json({ prompt: kanal.thumbPrompt({ title: t.title, extra: o.extra }) });
   res.status(400).json({ error: 'Geçersiz komut türü.' });
+});
+// Senaryo çevirisi: yon 'hedef' Türkçe metni senaryonun diline, 'tr' senaryoyu Türkçeye çevirir.
+// API anahtarı varsa doğrudan çevrilir; yoksa claude.ai'ye yapıştırılacak komut döner.
+app.post('/api/kanal/ceviri', adminApi, kJson, async (req, res) => {
+  const b = req.body || {};
+  const row = await loadTask(req, res, String(b.tid));
+  if (!row) return;
+  const yon = b.yon === 'tr' ? 'tr' : 'hedef';
+  const lang = kanal.cleanLang(b.lang);
+  const text = str(b.text).replace(/\r/g, '').trim().slice(0, kanal.MAX.script);
+  try {
+    const o = kanal.translateJob({ text, from: yon === 'tr' ? lang : 'tr', to: yon === 'tr' ? 'tr' : lang });
+    if (!postgen.enabled() || b.manual) return res.json({ prompt: o.prompt });
+    if (tooMany('knc' + req.user.id, 40, HOUR)) return res.status(429).json({ error: 'Çok fazla çeviri istedin. Biraz bekle.' });
+    res.json({ text: kanal.cleanTranslation(await postgen.translate(o)) });
+  } catch (err) {
+    if (err instanceof postgen.GenError) return res.status(422).json({ error: err.message, prompt: kanal.translateJob({ text, from: yon === 'tr' ? lang : 'tr', to: yon === 'tr' ? 'tr' : lang }).prompt });
+    if (err instanceof kanal.KanalError) return kFail(res, err);
+    console.error('ceviri:', err && err.message);
+    res.status(502).json({ error: 'Çeviri şu an yapılamadı. Komutu kopyalayıp claude.ai ile çevir.' });
+  }
 });
 app.post('/api/kanal/cevap', adminApi, kJson, (req, res) => {
   const b = req.body || {};

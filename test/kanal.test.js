@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 'RESEND_API_KEY', 'YOUTUBE_API_KEY', 'FISH_API_KEY']) delete process.env[k];
+for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 'RESEND_API_KEY', 'YOUTUBE_API_KEY', 'FISH_API_KEY', 'ANTHROPIC_API_KEY']) delete process.env[k];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ytconsole-test-'));
 process.env.DATA_DIR = path.join(tmp, 'pg');
 const app = require('../server');
@@ -135,6 +135,32 @@ test('kanal: pano açılır, kart eklenir ve kaydedilir', async () => {
   assert.deepEqual(t.done, { script: true, voice: true, thumbnail: false, seo: true, publish: true });
   assert.equal((await postJson(`/api/kanal/kart/${t1.id}`, admin, { title: '' })).status, 400);
   assert.equal((await postJson(`/api/kanal/kart/${t1.id}`, admin, { thumbUrl: 'ftp://x' })).status, 400);
+});
+
+test('kanal: Türkçe alan kaydedilir, çeviri komutu iki yönde hazırlanır', async () => {
+  let r = await postJson(`/api/kanal/kart/${t2.id}`, admin, { script: 'Hello world.', scriptTr: 'Merhaba dünya.', scriptLang: 'de' });
+  let t = (await r.json()).task;
+  assert.equal(t.scriptTr, 'Merhaba dünya.');
+  assert.equal(t.scriptLang, 'de');
+  t = (await (await postJson(`/api/kanal/kart/${t2.id}`, admin, { scriptLang: 'xx' })).json()).task;
+  assert.equal(t.scriptLang, 'en');
+  assert.equal(t.scriptTr, 'Merhaba dünya.');
+
+  // Anahtar yokken komut döner: Türkçe -> senaryonun dili
+  r = await postJson('/api/kanal/ceviri', admin, { tid: t2.id, yon: 'hedef', lang: 'en', text: 'Merhaba dünya.' });
+  let j = await r.json();
+  assert.equal(r.status, 200);
+  assert.match(j.prompt, /Türkçe YouTube seslendirme metnini İngilizce diline/);
+  assert.match(j.prompt, /Merhaba dünya\./);
+  // Senaryo -> Türkçe
+  j = await (await postJson('/api/kanal/ceviri', admin, { tid: t2.id, yon: 'tr', lang: 'en', text: 'Hello world.' })).json();
+  assert.match(j.prompt, /İngilizce YouTube seslendirme metnini Türkçe diline/);
+  assert.equal((await postJson('/api/kanal/ceviri', admin, { tid: t2.id, yon: 'hedef', lang: 'en', text: '  ' })).status, 422);
+  assert.equal((await postJson('/api/kanal/ceviri', admin, { tid: t2.id, yon: 'hedef', lang: 'tr', text: 'Selam' })).status, 422);
+  assert.equal((await postJson('/api/kanal/ceviri', member, { tid: t2.id, yon: 'hedef', lang: 'en', text: 'Selam' })).status === 200, false);
+
+  assert.equal(kanal.cleanTranslation('```\nHello there.\n```'), 'Hello there.');
+  assert.equal(kanal.cleanTranslation('"Hello there."'), 'Hello there.');
 });
 
 test('kanal: kartlar sütunlar arasında taşınır ve sıralanır', async () => {

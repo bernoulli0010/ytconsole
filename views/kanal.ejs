@@ -53,9 +53,35 @@
     <!-- Senaryo -->
     <div class="kn-pane" data-kn-pane="script">
       <div class="kn-left">
-        <div class="kn-editbox">
-          <textarea class="kn-script" maxlength="60000" placeholder="Senaryonu buraya yaz ya da yapıştır…" data-kn-f="script"></textarea>
-          <span class="kn-count" data-kn-script-count></span>
+        <div class="kn-dual">
+          <div class="kn-tcol">
+            <div class="kn-tcol-h">
+              <span class="kn-tcol-t">Senaryo</span>
+              <select class="kn-tcol-lang" aria-label="Senaryonun dili" data-kn-slang><%- opts(k.LANGS, 'en') %></select>
+              <button class="kn-txtbtn" type="button" data-kn-tr-get title="Senaryoyu Türkçeye çevirip sağdaki alana yazar">Türkçesini al →</button>
+            </div>
+            <div class="kn-editbox">
+              <textarea class="kn-script" maxlength="60000" placeholder="Senaryonu buraya yaz ya da yapıştır…" data-kn-f="script"></textarea>
+              <span class="kn-count" data-kn-script-count></span>
+            </div>
+          </div>
+          <div class="kn-tcol">
+            <div class="kn-tcol-h">
+              <span class="kn-tcol-t">Türkçe</span>
+              <span class="muted small">Düzenle, sonra aşağıdan çevir</span>
+            </div>
+            <div class="kn-editbox">
+              <textarea class="kn-script" maxlength="60000" placeholder="Senaryonun Türkçesi burada. Değiştir, sonra aşağıdaki düğmeyle senaryonun diline çevir." data-kn-f="scriptTr"></textarea>
+              <span class="kn-count" data-kn-tr-count></span>
+            </div>
+            <div class="kn-trbar">
+              <button class="btn kn-grad" type="button" data-kn-tr-go>Türkçeden çevir → İngilizce</button>
+              <button class="btn kn-orange" type="button" data-kn-tr-paste hidden>Çeviriyi yapıştır</button>
+            </div>
+            <p class="hint" data-kn-tr-hint></p>
+            <textarea class="kn-manual" rows="4" placeholder="Pano izni yoksa çeviriyi buraya yapıştır, sonra Çeviriyi yapıştır'a bas." data-kn-tr-manual hidden></textarea>
+            <div class="alert" role="alert" data-kn-err="tr" hidden></div>
+          </div>
         </div>
       </div>
       <aside class="kn-side">
@@ -410,6 +436,6 @@
 </dialog>
 
 <link rel="stylesheet" href="/static/ses.css?v=4">
-<link rel="stylesheet" href="/static/kanal.css?v=25">
-<script src="/static/kanal.js?v=23" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=29">
+<script src="/static/kanal.js?v=27" defer></script>
 <%- include('partials/footer') %>

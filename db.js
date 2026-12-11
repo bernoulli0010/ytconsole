@@ -243,6 +243,9 @@ CREATE INDEX IF NOT EXISTS ix_yt_tasks_channel ON forum.yt_tasks (channel_id, st
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS hatti_key TEXT;
 ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti_folder TEXT NOT NULL DEFAULT '';
 ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti TEXT NOT NULL DEFAULT '{}';
+-- Senaryonun yanında düzenlenen Türkçe metin ve senaryonun dili (Türkçeden çeviri bu dile yapılır)
+ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS script_tr TEXT NOT NULL DEFAULT '';
+ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS script_lang TEXT NOT NULL DEFAULT 'en';
 -- Hatta gönderilen seslendirme: parça parça yüklenir (tek istek en fazla ~3 MB), videoHatti imzalı bağlantıyla indirir
 CREATE TABLE IF NOT EXISTS forum.yt_audio (
   task_id INTEGER PRIMARY KEY REFERENCES forum.yt_tasks(id) ON DELETE CASCADE,

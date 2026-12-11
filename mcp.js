@@ -139,10 +139,10 @@ const yq = {
   audio: 'SELECT name, size, parts, complete FROM forum.yt_audio WHERE task_id = $1',
   published: `UPDATE forum.yt_tasks SET publish = $1, stage = 'published',
     sort = (SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $2 AND stage = 'published' AND id <> $3) WHERE id = $3`,
-  tasks: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+  tasks: `SELECT id, channel_id, title, stage, sort, script, script_tr, script_lang, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
     (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
-  task: `SELECT id, channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
+  task: `SELECT id, channel_id, title, stage, sort, script, script_tr, script_lang, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
     (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
     FROM forum.yt_tasks WHERE id = $1`,
   insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, created_at, updated_at)

@@ -678,6 +678,8 @@
     return {
       title: f('title').value,
       script: f('script').value,
+      scriptTr: f('scriptTr').value,
+      scriptLang: cur.scriptLang,
       seo: { description: f('description').value, hashtags: chips.hashtags, tags: chips.tags },
       voice: { ...cur.voice },
       publish: { ...cur.publish, videoUrl: f('videoUrl').value.trim() },
@@ -742,6 +744,8 @@
     $('[data-kn-ed-note]').textContent = cur.stage === 'published' ? '● Yayında' : next ? `● Sıradaki adım: ${NAMES[next]}` : '● Yayına hazır';
     const words = f('script').value.trim() ? f('script').value.trim().split(/\s+/).length : 0;
     $('[data-kn-script-count]').textContent = words ? `${fmt(words)} kelime · ~${Math.max(1, Math.round(words / 150))} dk` : '';
+    const trWords = f('scriptTr').value.trim() ? f('scriptTr').value.trim().split(/\s+/).length : 0;
+    $('[data-kn-tr-count]').textContent = trWords ? `${fmt(trWords)} kelime` : '';
   }
 
   async function openEditor(id) {
@@ -751,6 +755,9 @@
     dirty = false;
     f('title').value = cur.title;
     f('script').value = cur.script;
+    f('scriptTr').value = cur.scriptTr || '';
+    cur.scriptLang = cur.scriptLang || 'en';
+    trReset(); trLangUi();
     f('description').value = cur.seo.description;
     f('videoUrl').value = cur.publish.videoUrl || '';
     chips.hashtags = [...cur.seo.hashtags]; chips.tags = [...cur.seo.tags];
@@ -773,7 +780,7 @@
   $('[data-kn-save]').addEventListener('click', () => { dirty = true; save(); });
   window.addEventListener('beforeunload', (e) => { if (dirty) { save(); e.preventDefault(); } });
 
-  for (const name of ['title', 'script', 'description', 'videoUrl']) f(name).addEventListener('input', () => { if (name === 'description') preview(); markDirty(); });
+  for (const name of ['title', 'script', 'scriptTr', 'description', 'videoUrl']) f(name).addEventListener('input', () => { if (name === 'description') preview(); markDirty(); });
   f('title').addEventListener('input', () => { if (!$('[data-kn-pane="seo"]').hidden) preview(); });
 
   // ---------- Claude: komut kopyala, cevabı yapıştır ----------
@@ -813,6 +820,76 @@
       markDirty(); await save();
     } catch (e) { show(box, e.message); }
   }));
+
+  // ---------- Senaryo çevirisi: Türkçe alan <-> senaryonun dili ----------
+  // API anahtarı varsa sunucu doğrudan çevirir; yoksa komut kopyalanır, claude.ai'deki çeviri geri yapıştırılır.
+  const slang = $('[data-kn-slang]');
+  const trGo = $('[data-kn-tr-go]'); const trGet = $('[data-kn-tr-get]'); const trPaste = $('[data-kn-tr-paste]');
+  const trHint = $('[data-kn-tr-hint]'); const trManual = $('[data-kn-tr-manual]'); const trBox = errBox('tr');
+  let trYon = null;   // yapıştırılmayı bekleyen çevirinin yönü: 'hedef' (senaryoya) ya da 'tr' (Türkçe alana)
+  const langName = () => slang.selectedOptions[0] ? slang.selectedOptions[0].textContent : '';
+  function trReset() {
+    trYon = null; trPaste.hidden = true; trManual.hidden = true; trManual.value = ''; show(trBox, '');
+    trHint.textContent = '';
+  }
+  function trLangUi() {
+    slang.value = cur.scriptLang;
+    const tr = cur.scriptLang === 'tr';
+    trGo.textContent = `Türkçeden çevir → ${langName()}`; delete trGo.dataset.label; clearTimeout(trGo._t);
+    trGo.disabled = tr; trGet.hidden = tr;
+    if (tr) trHint.textContent = 'Senaryo Türkçe; çeviriye gerek yok. Başka dilde yazıyorsan senaryonun dilini değiştir.';
+    else if (!trYon) trHint.textContent = '';
+  }
+  slang.addEventListener('change', () => { cur.scriptLang = slang.value; trReset(); trLangUi(); markDirty(); });
+
+  function trApply(yon, text) {
+    const field = f(yon === 'tr' ? 'scriptTr' : 'script');
+    field.value = text;
+    trReset(); trLangUi();
+    markDirty(); save();
+    return yon === 'tr' ? 'Türkçe alana yazıldı ✓' : 'Senaryoya yazıldı ✓';
+  }
+  async function trRun(yon, btn) {
+    show(trBox, '');
+    const text = f(yon === 'tr' ? 'script' : 'scriptTr').value.trim();
+    if (!text) { show(trBox, yon === 'tr' ? 'Senaryo boş.' : 'Türkçe alan boş. Önce Türkçe metni yaz.'); return; }
+    if (yon === 'tr' && f('scriptTr').value.trim() && !confirm('Türkçe alandaki metnin yerine senaryonun çevirisi yazılsın mı?')) return;
+    const old = btn.textContent; btn.disabled = true; btn.textContent = 'Çevriliyor…';
+    const body = { tid: cur.id, yon, lang: cur.scriptLang, text };
+    let j;
+    try {
+      await save();
+      try { j = await post('/api/kanal/ceviri', body); } catch (e) {
+        // Doğrudan çeviri olmadıysa claude.ai yoluna düş
+        if (e.status === 400 || e.status === 403 || e.status === 404) throw e;
+        show(trBox, e.message + ' Komut panoya kopyalandı; claude.ai ile çevirebilirsin.');
+        j = await post('/api/kanal/ceviri', { ...body, manual: true });
+      }
+    } catch (e) { show(trBox, e.message); return; } finally { btn.disabled = cur && cur.scriptLang === 'tr' && btn === trGo; btn.textContent = old; }
+    if (j.text) { flash(btn, trApply(yon, j.text)); return; }
+    trYon = yon;
+    trPaste.hidden = false; clearTimeout(trPaste._t); delete trPaste.dataset.label;
+    trPaste.textContent = yon === 'tr' ? 'Türkçeyi yapıştır' : 'Çeviriyi yapıştır';
+    const ok = await copyText(j.prompt);
+    trHint.replaceChildren(document.createTextNode(ok ? 'Çeviri komutu kopyalandı. ' : 'Panoya kopyalanamadı. '),
+      Object.assign(el('a', 'kn-link', "claude.ai'yi aç ↗"), { href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }),
+      document.createTextNode(", komutu yapıştır, çeviriyi kopyala ve yukarıdaki turuncu düğmeye bas."));
+    if (ok) flash(btn, 'Komut kopyalandı ✓');
+  }
+  trGo.addEventListener('click', () => trRun('hedef', trGo));
+  trGet.addEventListener('click', () => trRun('tr', trGet));
+  trPaste.addEventListener('click', async () => {
+    show(trBox, '');
+    let text = trManual.hidden ? '' : trManual.value;
+    if (!text) {
+      try { text = await navigator.clipboard.readText(); } catch { trManual.hidden = false; trManual.focus(); show(trBox, 'Panoya erişilemedi. Çeviriyi aşağıdaki kutuya yapıştırıp tekrar bas.'); return; }
+    }
+    text = text.replace(/\r/g, '').trim().replace(/^```[a-z]*\n?/i, '').replace(/\n?```$/, '').trim();
+    if (!text) { show(trBox, "Pano boş. Önce Claude'un çevirisini kopyala."); return; }
+    if (trYon === 'tr' ? text === f('script').value.trim() : text === f('scriptTr').value.trim()) { show(trBox, 'Panodaki metin çeviri değil, kaynak metnin kendisi. Claude\'un cevabını kopyala.'); return; }
+    const yon = trYon || 'hedef';
+    flash(trPaste, trApply(yon, text));
+  });
 
   // ---------- SEO: etiket kutuları ve önizleme ----------
   const chips = { hashtags: [], tags: [] };
