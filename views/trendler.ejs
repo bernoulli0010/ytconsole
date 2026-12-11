@@ -5,7 +5,6 @@
   <header class="tr-hero">
     <h1>Trend formatlarını keşfet</h1>
     <p>Popüler video başlık formatlarını incele. Beğendiklerini <b>Referans al</b> ile işaretle; Başlıklar sütununda başlık üretirken komuta bunlar eklenir.</p>
-    <p class="tr-src"><%= data.source %> verisi · <span data-tr-asof></span> tarihli anlık görüntü</p>
   </header>
 
   <form class="tr-search" data-tr-search role="search">
@@ -28,7 +27,7 @@
         <button type="button" role="radio" data-days="180">6 ay</button>
         <button type="button" role="radio" data-days="365">12 ay</button>
       </div>
-      <small class="muted">Kartlar bu dönemde yüklenen örnekleri gösterir. Kaynak toplamı olan formatlarda Ozillo’nun dönem toplamı da yer alır.</small>
+      <small class="muted">Kartlar seçili dönemde yüklenen örnekleri gösterir.</small>
     </div>
     <div class="tr-chips" role="group" aria-label="Format grubu" data-tr-groups></div>
     <div class="tr-options">
@@ -39,7 +38,6 @@
           <option value="trend">Trend puanı</option>
           <option value="videos">Video sayısı</option>
           <option value="median">Medyan izlenme</option>
-          <option value="periodViews">Ozillo dönem toplamı</option>
           <option value="views">Örneklerin toplam izlenmesi</option>
         </select>
       </label>
@@ -74,13 +72,12 @@
           <option value="shortest">En kısa</option>
         </select>
       </label>
-      <a data-tr-source-link target="_blank" rel="noopener" hidden>Ozillo’da aç</a>
     </div>
     <div class="tr-detail-grid" data-tr-detail-grid></div>
   </dialog>
 </section>
 
 <script type="application/json" id="tr-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
-<link rel="stylesheet" href="/static/trendler.css?v=2">
-<script src="/static/trendler.js?v=2" defer></script>
+<link rel="stylesheet" href="/static/trendler.css?v=3">
+<script src="/static/trendler.js?v=3" defer></script>
 <%- include('partials/footer') %>

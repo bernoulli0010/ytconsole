@@ -457,7 +457,7 @@ test('başlıklar: toplu ekleme önizler, tekrarları atlar, istem panodaki baş
 
   // Trend formatlar sayfasında seçilenler komuta referans olarak eklenir; bilinmeyen kısaltmalar atılır
   const pt = (await (await jpost(`/api/kanal/${chId}/baslik-istem`, { formats: ['stop-ing', 'nis', 'zzq-yok'] })).json()).prompt;
-  assert.match(pt, /Referans alınacak trend başlık formatları \(Ozillo/);
+  assert.match(pt, /Referans alınacak trend başlık formatları \(\d{4}-\d{2}-\d{2}\)/);
   assert.match(pt, /- Stop \[X\]ing — /);
   assert.match(pt, /Nişteki öne çıkanlar/);
   assert.doesNotMatch(pt, /zzq-yok/);

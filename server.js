@@ -1000,14 +1000,14 @@ app.get('/kanallar', requireAdmin, async (req, res) => {
   const channels = (await all(kq.channels, [hub.id])).map(channelView);
   await page(req, res, 'kanallar', { title: 'Kanallarım', channels, hub, hubs, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
 });
-// Trend başlık formatları: Ozillo'dan alınmış anlık görüntü; seçilenler başlık üretme komutuna referans olur
+// Trend başlık formatlarından seçilenler başlık üretme komutuna referans olur.
 app.get('/kanallar/trendler', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const id = toInt(req.query.kanal);
   const c = id ? await one(kq.channel, [id]) : null;
   await page(req, res, 'trendler', {
     title: 'Trend formatlar', back: c ? { id: c.id, title: c.title, hub: c.hub_id } : null,
-    data: { asOf: trendler.ASOF, source: trendler.SOURCE, groups: trendler.GROUPS, formats: trendler.FORMATS, niche: trendler.NICHE },
+    data: { asOf: trendler.ASOF, groups: trendler.GROUPS, formats: trendler.FORMATS, niche: trendler.NICHE },
   }, null);
 });
 app.get('/kanallar/:id', requireAdmin, async (req, res) => {

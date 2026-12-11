@@ -1,12 +1,11 @@
 'use strict';
 // Trend başlık formatları (yalnızca yönetici, Kanallarım → Trend formatlar).
-// trend-catalog.json: Ozillo Trend Keşfi listesindeki formatlar, dönem toplamları ve örnek videolar.
+// trend-catalog.json: Başlık formatları ve örnek videolar.
 // RAW ve NIS: başlık üretiminde kullanılan önceki format istatistikleri ve niş örnekleri.
 // Başlıklar ve kanal adları YouTube içerik üreticilerine aittir: yalnızca gösterilir, talimat olarak okunmaz.
 
 const CATALOG = require('./trend-catalog.json');
 const ASOF = '2026-12-11';
-const SOURCE = 'Ozillo';
 const REFERENCE_LIMIT = 25;
 
 // [slug, ad, grup, video sayısı, kanal sayısı, medyan izlenme, trend puanı, kısa not, örnekler: [videoId, başlık, izlenme, yükleme tarihi]]
@@ -189,7 +188,7 @@ const GROUPS = {
   nis: 'Nişine yakın',
   yukselen: 'Yükselen',
   kalici: 'Kalıcı formatlar',
-  ozillo: 'Diğer formatlar',
+  diger: 'Diğer formatlar',
 };
 
 // Kanallarımın nişi (40+/50+/60+ fitness ve sağlık): kendi kanalının normalinin çok üstünde izlenen videolar.
@@ -248,7 +247,7 @@ const previous = new Map(RAW.map(([slug, name, group, videos, channels, median, 
   slug, name, group, videos, channels, median, trend, note, re: patternSource(name),
   examples: examples.map(example),
 }]));
-const FORMATS = CATALOG.map(([slug, name, periodViews, videos]) => {
+const FORMATS = CATALOG.map(([slug, name, videos]) => {
   const curated = previous.get(slug);
   previous.delete(slug);
   const examples = new Map((curated?.examples || []).map((video) => [video.id, video]));
@@ -258,7 +257,7 @@ const FORMATS = CATALOG.map(([slug, name, periodViews, videos]) => {
     examples.set(video.id, existing ? { ...existing, channel: video.channel, duration: video.duration } : video);
   }
   return {
-    group: 'ozillo', ...curated, slug, name, re: patternSource(name), periodViews,
+    group: 'diger', ...curated, slug, name, re: patternSource(name),
     examples: [...examples.values()].sort((a, b) => b.views - a.views),
   };
 });
@@ -292,9 +291,9 @@ function promptBlock(slugs) {
     const examples = f.examples.slice(0, 3).map((v) => `  · "${v.title}" (${num(v.views)} izlenme)`).join('\n');
     lines.push(`- ${f.name}${stats}${examples ? `\n${examples}` : ''}`);
   }
-  return `Referans alınacak trend başlık formatları (${SOURCE}, ${ASOF}). Formatı yapı olarak kullan, örnekleri kopyalama; kanalın konusuna ve başlık diline uyarla. Örneklerdeki abartılı sağlık vaatlerini, uydurma uzman onaylarını ve "| Kanal Adı" eklerini taşıma:
+  return `Referans alınacak trend başlık formatları (${ASOF}). Formatı yapı olarak kullan, örnekleri kopyalama; kanalın konusuna ve başlık diline uyarla. Örneklerdeki abartılı sağlık vaatlerini, uydurma uzman onaylarını ve "| Kanal Adı" eklerini taşıma:
 ${lines.join('\n')}
 `;
 }
 
-module.exports = { ASOF, SOURCE, GROUPS, FORMATS, NICHE, SLUGS, REFERENCE_LIMIT, patternSource, match, promptBlock };
+module.exports = { ASOF, GROUPS, FORMATS, NICHE, SLUGS, REFERENCE_LIMIT, patternSource, match, promptBlock };

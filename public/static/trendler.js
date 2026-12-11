@@ -1,4 +1,4 @@
-// Trend formatlar: Ozillo anlık görüntüsü. Seçilen formatlar localStorage'da tutulur, Başlık üret komutuna eklenir.
+// Seçilen formatlar localStorage'da tutulur, Başlık üret komutuna eklenir.
 (() => {
   const root = document.querySelector('[data-tr]');
   if (!root) return;
@@ -17,11 +17,9 @@
   try { const v = JSON.parse(localStorage.getItem(LS)); picked = new Set(Array.isArray(v) ? v.filter((s) => valid.has(s)) : DEFAULT); } catch { picked = new Set(DEFAULT); }
   const save = () => { try { localStorage.setItem(LS, JSON.stringify([...picked])); } catch { /* yoksay */ } };
 
-  const asOf = new Date(D.asOf + 'T12:00:00');
   const fmtNum = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
   const fmtDate = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
   const day = (s) => new Date(s + 'T12:00:00');
-  $('[data-tr-asof]').textContent = fmtDate.format(asOf);
 
   let days = 30;
   try {
@@ -83,13 +81,9 @@
   }
   function openDetail(item) {
     activeDetail = item;
-    const { format, vids, periodViews } = item;
+    const { format, vids } = item;
     $('[data-tr-detail-title]').replaceChildren(nameNode(format.name));
-    $('[data-tr-detail-meta]').textContent = `${vids.length} örnek · ${$('[data-tr-period] .on').textContent}` +
-      (periodViews == null ? '' : ` · Ozillo toplamı ${fmtNum.format(periodViews)} izlenme`);
-    const source = $('[data-tr-source-link]');
-    source.hidden = !format.periodViews;
-    if (!source.hidden) source.href = `https://studio.ozillo.com/pattern-trends/${encodeURIComponent(format.slug)}`;
+    $('[data-tr-detail-meta]').textContent = `${vids.length} örnek · ${$('[data-tr-period] .on').textContent}`;
     $('[data-tr-detail-sort]').value = 'views';
     renderDetail();
     detail.showModal();
@@ -97,7 +91,7 @@
   $('[data-tr-detail-sort]').addEventListener('change', renderDetail);
 
   function row(item) {
-    const { format: f, vids, views, niche, periodViews } = item;
+    const { format: f, vids, views, niche } = item;
     const sec = el('section', 'tr-row'); sec.dataset.slug = f.slug;
     if (hits && hits.includes(f.slug)) sec.classList.add('hit');
     const head = el('div', 'tr-rhead');
@@ -110,7 +104,6 @@
       meta.append(el('span', 'tr-pill', D.groups[f.group]));
       if (f.videos != null) meta.append(el('span', '', `${fmtNum.format(f.videos)} video · ${fmtNum.format(f.channels)} kanal · medyan ${fmtNum.format(f.median)} izlenme`));
     }
-    if (periodViews != null) meta.append(el('span', 'tr-pill', `Ozillo toplamı ${fmtNum.format(periodViews)} izlenme`));
     meta.append(el('span', '', vids.length ? `${vids.length} örnek · toplam ${fmtNum.format(views)} izlenme` : 'Bu dönemde örnek yok'));
     left.append(meta);
     if (f.note) left.append(el('p', 'tr-note', f.note));
@@ -129,7 +122,7 @@
       (replacement?.querySelector('.tr-pick') || $('[data-tr-groups] .on'))?.focus({ preventScroll: true });
     });
     const actions = el('div', 'tr-actions');
-    if (vids.length || f.periodViews) {
+    if (vids.length) {
       const see = el('button', 'btn ghost', 'Devamını gör');
       see.type = 'button';
       see.setAttribute('aria-label', `${f.name} örneklerini gör`);
@@ -160,10 +153,9 @@
       const vids = (niche ? format.videos : format.examples).filter(inPeriod);
       if (withExamples && !vids.length) continue;
       const views = vids.reduce((sum, video) => sum + video.views, 0);
-      list.push({ format, vids, views, niche, periodViews: format.periodViews?.[days] });
+      list.push({ format, vids, views, niche });
     }
     if (sort === 'views') list.sort((a, b) => b.views - a.views);
-    else if (sort === 'periodViews') list.sort((a, b) => (b.periodViews ?? -1) - (a.periodViews ?? -1));
     else if (sort !== 'catalog') list.sort((a, b) => (b.format[sort] ?? -1) - (a.format[sort] ?? -1));
     else if (hits) list.sort((a, b) => hits.indexOf(a.format.slug) - hits.indexOf(b.format.slug));
     const rows = list.slice(0, limit).map(row);
