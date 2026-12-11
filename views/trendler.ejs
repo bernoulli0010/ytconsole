@@ -10,7 +10,11 @@
 
   <form class="tr-search" data-tr-search role="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-    <input type="search" maxlength="300" placeholder="Başlık yapıştır, uyduğu formatı bul" aria-label="Başlık" data-tr-q>
+    <select data-tr-search-mode aria-label="Arama türü">
+      <option value="format">Format ara</option>
+      <option value="title">Başlık eşleştir</option>
+    </select>
+    <input type="search" maxlength="300" placeholder="Format adı veya örnek video ara" aria-label="Arama metni" data-tr-q>
     <button class="btn" type="submit">Bul</button>
   </form>
   <p class="tr-found" data-tr-found aria-live="polite" hidden></p>
@@ -24,24 +28,59 @@
         <button type="button" role="radio" data-days="180">6 ay</button>
         <button type="button" role="radio" data-days="365">12 ay</button>
       </div>
-      <small class="muted">Örnek videolar ve toplam izlenme, bu sürede yüklenen videolara göre gösterilir.</small>
+      <small class="muted">Kartlar bu dönemde yüklenen örnekleri gösterir. Kaynak toplamı olan formatlarda Ozillo’nun dönem toplamı da yer alır.</small>
     </div>
     <div class="tr-chips" role="group" aria-label="Format grubu" data-tr-groups></div>
+    <div class="tr-options">
+      <label><input type="checkbox" data-tr-with-examples> Bu dönemde örneği olanlar</label>
+      <label>Sırala
+        <select data-tr-sort>
+          <option value="catalog">Katalog sırası</option>
+          <option value="trend">Trend puanı</option>
+          <option value="videos">Video sayısı</option>
+          <option value="median">Medyan izlenme</option>
+          <option value="periodViews">Ozillo dönem toplamı</option>
+          <option value="views">Örneklerin toplam izlenmesi</option>
+        </select>
+      </label>
+    </div>
   </div>
 
+  <p class="tr-results muted" data-tr-results role="status"></p>
   <div class="tr-rows" data-tr-rows></div>
+  <button class="btn ghost tr-more" type="button" data-tr-more hidden>Daha fazla format göster</button>
 
   <div class="tr-bar" data-tr-bar>
-    <span data-tr-count></span>
+    <span data-tr-count role="status"></span>
     <% if (back) { %>
     <a class="btn" href="/kanallar/<%= back.id %>#basliklar">Panoya dön, başlık üret</a>
     <% } else { %>
     <small class="muted">Seçim, her kanalın Başlıklar → Başlık üret sekmesinde kullanılır.</small>
     <% } %>
   </div>
+
+  <dialog class="tr-detail" data-tr-detail aria-labelledby="tr-detail-title">
+    <header>
+      <h2 id="tr-detail-title" data-tr-detail-title></h2>
+      <form method="dialog"><button class="btn ghost" type="submit">Kapat</button></form>
+    </header>
+    <p data-tr-detail-meta class="muted"></p>
+    <div class="tr-options">
+      <label>Örnekleri sırala
+        <select data-tr-detail-sort>
+          <option value="views">En çok izlenen</option>
+          <option value="recent">En yeni</option>
+          <option value="longest">En uzun</option>
+          <option value="shortest">En kısa</option>
+        </select>
+      </label>
+      <a data-tr-source-link target="_blank" rel="noopener" hidden>Ozillo’da aç</a>
+    </div>
+    <div class="tr-detail-grid" data-tr-detail-grid></div>
+  </dialog>
 </section>
 
 <script type="application/json" id="tr-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
-<link rel="stylesheet" href="/static/trendler.css?v=1">
-<script src="/static/trendler.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/trendler.css?v=2">
+<script src="/static/trendler.js?v=2" defer></script>
 <%- include('partials/footer') %>
