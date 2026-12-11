@@ -713,6 +713,7 @@
     for (const p of $$('[data-kn-pane]')) p.hidden = p.dataset.knPane !== name;
     if (name === 'seo') preview();
     if (name === 'publish') { readiness(); calendar(); }
+    if (name === 'voice' && cur) syncVoiceText();
   }
   tabs.forEach((b) => b.addEventListener('click', () => openTab(b.dataset.knTab)));
 
@@ -901,55 +902,231 @@
     try { await save(); const j = await post(`/api/kanal/kart/${cur.id}/kapak-sil`); cur.hasThumb = false; cur.thumbUrl = ''; put(j.task); thumbUi(); refresh(); } catch (e) { show(errBox('thumbnail'), e.message); }
   });
 
-  // ---------- Ses ----------
+  // ---------- Ses (ana Ses Stüdyosu'ndaki Seslendir akışıyla aynı) ----------
+  const enc = new TextEncoder(); const bytes = (s) => enc.encode(s).length;
   const DEF_V = { speed: 1, volume: 0, temp: 0.7 };
   const vIn = (k) => $(`[data-kn-v="${k}"]`);
-  const outFmt = { speed: (v) => `${Number(v).toFixed(2)}×`, volume: (v) => `${v > 0 ? '+' : ''}${v} dB`, temp: (v) => Number(v).toFixed(2) };
+  const outFmt = { speed: (v) => `${Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}×`, volume: (v) => `${v > 0 ? '+' : ''}${v} dB`, temp: (v) => Number(v).toFixed(2) };
+  const vText = $('[data-kn-vtext]');
+  const vCount = $('[data-kn-vcount]');
+
+  // Ortak oynatıcı: yeni örnek başlayınca öncekini durdurur
+  const player = new Audio(); player.preload = 'none';
+  let playingBtn = null;
+  const resetPlay = (b) => { if (b) { b.classList.remove('on'); b.textContent = '▶'; b.setAttribute('aria-label', b.dataset.label); } };
+  player.addEventListener('ended', () => { resetPlay(playingBtn); playingBtn = null; });
+  player.addEventListener('error', () => { resetPlay(playingBtn); playingBtn = null; });
+  function togglePlay(btn, url) {
+    if (playingBtn === btn) { player.pause(); resetPlay(btn); playingBtn = null; return; }
+    resetPlay(playingBtn); player.src = url; player.play().catch(() => {});
+    playingBtn = btn; btn.classList.add('on'); btn.textContent = '❚❚'; btn.setAttribute('aria-label', 'Durdur');
+  }
+  function playBtn(v) {
+    const b = el('button', 'ses-play', '▶'); b.type = 'button';
+    b.dataset.label = `${v.title} örneğini dinle`; b.setAttribute('aria-label', b.dataset.label);
+    b.addEventListener('click', () => togglePlay(b, v.sample));
+    return b;
+  }
+  function avatar(v) {
+    const a = el('span', 'ses-av');
+    if (v.cover) { const img = el('img'); img.src = v.cover; img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove(); a.append(img); }
+    else a.textContent = (v.title || '?').trim().charAt(0).toLocaleUpperCase('tr-TR');
+    return a;
+  }
+
+  // Seçili ses kartı
+  function renderVoiceCur() {
+    const box = $('[data-kn-vcur]'); box.replaceChildren();
+    const has = !!cur.voice.voiceId;
+    const v = has ? { title: cur.voice.voiceName || cur.voice.voiceId, author: cur.voice.voiceAuthor, cover: cur.voice.voiceCover, sample: cur.voice.voiceSample } : { title: 'Varsayılan ses', author: 'Fish Audio seçer' };
+    const info = el('div', 'ses-card-info'); info.append(el('b', '', v.title), el('span', 'muted small', v.author || ''));
+    box.append(avatar(v), info);
+    if (has && v.sample) box.append(playBtn(v));
+    $('[data-kn-vdef]').hidden = !has;
+    for (const c of $$('[data-card]')) c.classList.toggle('sel', has && c.dataset.card === cur.voice.voiceId);
+  }
+  // Metin: kendi metni yoksa senaryoyu izler
+  function syncVoiceText() {
+    if (!cur) return;
+    const own = !!cur.voice.text;
+    if (!own || document.activeElement !== vText) vText.value = own ? cur.voice.text : f('script').value;
+    $('[data-kn-vsrc]').textContent = own ? 'Düzenlendi · senaryodan ayrı' : 'Senaryodan geliyor';
+    $('[data-kn-vfrom]').hidden = !own;
+    voiceCount();
+  }
+  function voiceCount() {
+    const t = vText.value.trim(); const b = bytes(t);
+    let msg = `${fmt(t.length)} karakter`;
+    if (b && vIn('model').value === 's3-pro') msg += ` · tahmini maliyet ${(b * 15 / 1e6).toLocaleString('tr-TR', { style: 'currency', currency: 'USD', maximumFractionDigits: 3 })}`;
+    vCount.textContent = msg;
+  }
   function loadVoiceUi() {
     for (const k of ['speed', 'volume', 'temp']) { vIn(k).value = cur.voice[k]; $(`[data-kn-out="${k}"]`).textContent = outFmt[k](cur.voice[k]); }
     if (cur.voice.model) vIn('model').value = cur.voice.model;
-    vIn('delivery').value = cur.voice.delivery || '';
-    $('[data-kn-voice-cur]').textContent = cur.voice.voiceId ? `🎙 ${cur.voice.voiceName || cur.voice.voiceId}` : 'Varsayılan ses (Fish)';
+    renderVoiceCur(); syncVoiceText(); voiceView('tts');
   }
   for (const k of ['speed', 'volume', 'temp']) vIn(k).addEventListener('input', () => { cur.voice[k] = Number(vIn(k).value); $(`[data-kn-out="${k}"]`).textContent = outFmt[k](cur.voice[k]); markDirty(); });
-  for (const k of ['model', 'delivery']) vIn(k).addEventListener('change', () => { cur.voice[k] = vIn(k).value; markDirty(); });
+  vIn('model').addEventListener('change', () => { cur.voice.model = vIn('model').value; voiceCount(); markDirty(); });
   $('[data-kn-vreset]').addEventListener('click', () => { Object.assign(cur.voice, DEF_V); loadVoiceUi(); markDirty(); });
-  function useVoice(id, name) { cur.voice.voiceId = id; cur.voice.voiceName = name || ''; loadVoiceUi(); markDirty(); }
-
-  const myv = $('[data-kn-myvoices]');
-  $('[data-kn-load-voices]').addEventListener('click', async (e) => {
-    const box = errBox('voice'); show(box, '');
-    try {
-      const j = await (await api('/api/ses/sesler')).json();
-      myv.replaceChildren(el('option', '', j.voices.length ? 'Seslerimden seç…' : 'Kayıtlı sesin yok'));
-      myv.firstChild.value = '';
-      for (const v of j.voices) { const o = el('option', '', v.title); o.value = v.id; myv.append(o); }
-      flash(e.currentTarget, `${j.voices.length} ses`);
-    } catch (er) { show(box, er.message); }
+  vText.addEventListener('input', () => {
+    // Senaryoyla aynı kaldıkça ayrı metin tutulmaz
+    cur.voice.text = vText.value === f('script').value ? '' : vText.value;
+    $('[data-kn-vsrc]').textContent = cur.voice.text ? 'Düzenlendi · senaryodan ayrı' : 'Senaryodan geliyor';
+    $('[data-kn-vfrom]').hidden = !cur.voice.text;
+    voiceCount(); markDirty();
   });
-  myv.addEventListener('change', () => { if (myv.value) useVoice(myv.value, myv.selectedOptions[0].textContent); });
+  $('[data-kn-vfrom]').addEventListener('click', () => {
+    if (!confirm('Bu metindeki etiketler ve düzenlemeler silinip senaryo yeniden alınsın mı?')) return;
+    cur.voice.text = ''; vText.value = f('script').value; syncVoiceText(); markDirty();
+  });
+  f('script').addEventListener('input', () => { if (cur && !cur.voice.text) syncVoiceText(); });
 
-  const vlist = $('[data-kn-vlist]'); let player = null;
-  async function searchVoices() {
-    const box = errBox('voice'); show(box, '');
-    const qs = new URLSearchParams({ q: $('[data-kn-vq]').value.trim(), dil: 'tr', sirala: 'score' });
-    try {
-      const j = await (await api('/api/ses/kesfet?' + qs)).json();
-      vlist.replaceChildren(...(j.voices || []).slice(0, 12).map((v) => {
-        const li = el('li'); li.append(el('span', '', v.title));
-        if (v.sample) { const p = el('button', '', '▶'); p.type = 'button'; p.setAttribute('aria-label', `${v.title} örneğini dinle`); p.addEventListener('click', () => { if (player) player.pause(); player = new Audio(v.sample); player.play().catch(() => {}); }); li.append(p); }
-        const u = el('button', '', 'Kullan'); u.type = 'button'; u.addEventListener('click', () => useVoice(v.id, v.title)); li.append(u);
-        return li;
-      }));
-      if (!vlist.childNodes.length) vlist.append(el('li', 'muted small', 'Ses bulunamadı.'));
-    } catch (er) { show(box, er.message); }
+  // Duygu ve efekt etiketleri: [yönerge] imlece eklenir; <etiket>…</etiket> seçili kelimeleri sarar
+  function insertAt(str, caretOffset) {
+    const a = vText.selectionStart, b = vText.selectionEnd;
+    vText.focus(); vText.setRangeText(str, a, b, 'end');
+    if (caretOffset != null) vText.setSelectionRange(a + caretOffset, a + caretOffset);
+    vText.dispatchEvent(new Event('input'));
   }
-  $('[data-kn-vsearch]').addEventListener('click', searchVoices);
-  $('[data-kn-vq]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchVoices(); } });
+  function addCue(cue) {
+    const c = cue.replace(/[\[\]<>]/g, '').trim(); if (!c) return;
+    const a = vText.selectionStart, v = vText.value;
+    const before = a > 0 && !/\s$/.test(v.slice(0, a)) ? ' ' : '';
+    const after = /^\s/.test(v.slice(vText.selectionEnd)) ? '' : ' ';
+    insertAt(`${before}[${c}]${after}`);
+  }
+  function wrapTag(tag) {
+    const a = vText.selectionStart, b = vText.selectionEnd, sel = vText.value.slice(a, b);
+    if (sel) insertAt(`<${tag}>${sel}</${tag}>`); else insertAt(`<${tag}></${tag}>`, tag.length + 2);
+  }
+  for (const b of $$('[data-kn-pane="voice"] [data-cue]')) b.addEventListener('click', () => addCue(b.dataset.cue));
+  for (const b of $$('[data-kn-pane="voice"] [data-wrap]')) b.addEventListener('click', () => wrapTag(b.dataset.wrap));
+  const cueText = $('[data-kn-cue-text]');
+  const addCustom = () => { addCue(cueText.value); cueText.value = ''; };
+  $('[data-kn-cue-add]').addEventListener('click', addCustom);
+  cueText.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
+
+  // ---------- Ses seçme: kütüphane, seslerim, favoriler ----------
+  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* gizli sekme */ } };
+  const slimV = (v) => ({ id: v.id, title: v.title, author: v.author || '', cover: v.cover || '', sample: v.sample || '', tags: v.tags || [], uses: v.uses || 0, likes: v.likes || 0, licensed: !!v.licensed, description: v.description || '' });
+  let favs = lsGet('ses.favoriler', []); if (!Array.isArray(favs)) favs = [];
+  const TAGS = {}; for (const b of $$('[data-kn-vfilters] [data-tag]')) TAGS[b.dataset.tag] = b.textContent;
+  const isFav = (id) => favs.some((x) => x.id === id);
+  function setFavBtn(b, id) { const on = isFav(id); b.textContent = on ? '★' : '☆'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  function toggleFav(v) {
+    favs = isFav(v.id) ? favs.filter((x) => x.id !== v.id) : [slimV(v), ...favs].slice(0, 60);
+    lsSet('ses.favoriler', favs);
+    for (const b of $$(`[data-fav="${v.id}"]`)) setFavBtn(b, v.id);
+    renderFavs();
+  }
+  function useVoice(v) {
+    cur.voice.voiceId = v.id; cur.voice.voiceName = (v.title || '').slice(0, 80); cur.voice.voiceAuthor = (v.author || '').slice(0, 80);
+    cur.voice.voiceCover = v.cover || ''; cur.voice.voiceSample = v.sample || '';
+    renderVoiceCur(); markDirty(); voiceView('tts');
+  }
+  function voiceCard(v) {
+    const card = el('article', 'ses-card'); card.dataset.card = v.id;
+    if (cur && cur.voice.voiceId === v.id) card.classList.add('sel');
+    const head = el('div', 'ses-card-head'); const info = el('div', 'ses-card-info');
+    info.append(el('b', '', v.title), el('span', 'muted small', v.author ? `· ${v.author}` : ''));
+    head.append(avatar(v), info); if (v.sample) head.append(playBtn(v));
+    card.append(head);
+    if (v.description) card.append(el('p', 'ses-card-desc', v.description));
+    const tags = el('div', 'ses-tags');
+    if (v.licensed) tags.append(el('span', 'ses-tag lic', 'Lisanslı'));
+    for (const t of v.tags || []) tags.append(el('span', 'ses-tag', TAGS[t] || t));
+    if (tags.childNodes.length) card.append(tags);
+    const foot = el('div', 'ses-card-foot');
+    foot.append(el('span', 'muted small', `${fmt(v.uses)} kullanım · ♥ ${fmt(v.likes)}`));
+    const fav = el('button', 'ses-fav'); fav.type = 'button'; fav.dataset.fav = v.id; fav.setAttribute('aria-label', `${v.title} favorilere ekle`);
+    setFavBtn(fav, v.id); fav.addEventListener('click', () => toggleFav(v));
+    const use = el('button', 'btn sm', 'Kullan'); use.type = 'button'; use.addEventListener('click', () => useVoice(v));
+    foot.append(fav, use); card.append(foot);
+    return card;
+  }
+  function renderFavs() {
+    $('[data-kn-vfavs]').replaceChildren(...(favs.length ? favs.map(voiceCard) : [el('p', 'muted small', 'Henüz favorin yok. Kütüphanede bir sesin yıldızına bas.')]));
+  }
+
+  const vtabs = $$('[data-kn-vtab]');
+  let libLoaded = false, mineLoaded = false;
+  function voiceView(name) {
+    for (const v of $$('[data-kn-vview]')) v.hidden = v.dataset.knVview !== name;
+    if (name !== 'tts') return;
+    player.pause(); resetPlay(playingBtn); playingBtn = null;
+  }
+  function voiceTab(name) {
+    for (const t of vtabs) { const s = t.dataset.knVtab === name; t.setAttribute('aria-selected', String(s)); }
+    for (const p of $$('[data-kn-vpanel]')) p.hidden = p.dataset.knVpanel !== name;
+    show(errBox('vlib'), '');
+    if (name === 'lib' && !libLoaded) vsearch();
+    if (name === 'mine' && !mineLoaded) loadMine();
+    if (name === 'favs') renderFavs();
+  }
+  vtabs.forEach((t) => t.addEventListener('click', () => voiceTab(t.dataset.knVtab)));
+  $('[data-kn-vlib-open]').addEventListener('click', () => { voiceView('lib'); voiceTab(vtabs.find((t) => t.getAttribute('aria-selected') === 'true').dataset.knVtab); });
+  $('[data-kn-vlib-back]').addEventListener('click', () => voiceView('tts'));
+  $('[data-kn-vdef]').addEventListener('click', () => { Object.assign(cur.voice, { voiceId: '', voiceName: '', voiceAuthor: '', voiceCover: '', voiceSample: '' }); renderVoiceCur(); markDirty(); });
+
+  const vq = $('[data-kn-vq]'), vlang = $('[data-kn-vlang]'), vsort = $('[data-kn-vsort]'), vlic = $('[data-kn-vlic]');
+  const vcards = $('[data-kn-vcards]'), vlibSt = $('[data-kn-vlib-status]'), vmore = $('[data-kn-vmore]'), vclear = $('[data-kn-vclear]');
+  const vchips = $$('[data-kn-vfilters] [data-tag]');
+  let vpage = 1, vseq = 0, vtimer = 0;
+  const vactive = () => vchips.filter((c) => c.getAttribute('aria-pressed') === 'true').map((c) => c.dataset.tag);
+  for (const c of vchips) c.addEventListener('click', () => {
+    const on = c.getAttribute('aria-pressed') !== 'true';
+    if (on && c.closest('[data-mode="one"]')) for (const o of c.parentElement.querySelectorAll('[data-tag]')) o.setAttribute('aria-pressed', 'false');
+    c.setAttribute('aria-pressed', String(on)); vsearch();
+  });
+  for (const x of [vlang, vsort, vlic]) x.addEventListener('change', () => vsearch());
+  vq.addEventListener('input', () => { clearTimeout(vtimer); vtimer = setTimeout(vsearch, 400); });
+  vq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(vtimer); vsearch(); } });
+  vclear.addEventListener('click', () => { for (const c of vchips) c.setAttribute('aria-pressed', 'false'); vq.value = ''; vlic.checked = false; vsearch(); });
+  vmore.addEventListener('click', () => vsearch(vpage + 1));
+  async function vsearch(page = 1) {
+    const box = errBox('vlib');
+    if (!FISH) { show(box, 'Ses kütüphanesi için FISH_API_KEY tanımlı olmalı.'); return; }
+    const seq = ++vseq; libLoaded = true; show(box, '');
+    vclear.hidden = !(vactive().length || vq.value.trim() || vlic.checked);
+    vlibSt.textContent = 'Sesler aranıyor…'; vmore.disabled = true;
+    const qs = new URLSearchParams({ q: vq.value.trim(), dil: vlang.value, sirala: vsort.value, sayfa: String(page) });
+    if (vactive().length) qs.set('etiket', vactive().join(','));
+    if (vlic.checked) qs.set('lisansli', '1');
+    try {
+      const j = await (await api(`/api/ses/kesfet?${qs}`)).json();
+      if (seq !== vseq) return;
+      vpage = page;
+      if (page === 1) vcards.replaceChildren();
+      vcards.append(...(j.voices || []).map(voiceCard));
+      if (!vcards.childNodes.length) vcards.append(el('p', 'muted', 'Bu filtrelere uyan ses bulunamadı. Filtreleri azaltmayı dene.'));
+      vlibSt.textContent = j.total ? `${fmt(j.total)} ses bulundu` : '';
+      vmore.hidden = !j.more;
+    } catch (e) { if (seq === vseq) { vlibSt.textContent = ''; show(box, e.message); } } finally { if (seq === vseq) vmore.disabled = false; }
+  }
+  async function loadMine() {
+    const box = errBox('vlib'); const st = $('[data-kn-vmine-status]'); const list = $('[data-kn-vmine]');
+    if (!FISH) { show(box, 'Seslerin için FISH_API_KEY tanımlı olmalı.'); return; }
+    show(box, ''); st.textContent = 'Sesler yükleniyor…';
+    try {
+      const j = await (await api('/api/ses/sesler')).json(); mineLoaded = true;
+      const voices = j.voices || [];
+      list.replaceChildren(...(voices.length ? voices.map((v) => {
+        const li = el('li'); const info = el('div');
+        const stt = { trained: 'hazır', training: 'hazırlanıyor', created: 'oluşturuldu', failed: 'başarısız' }[v.state] || v.state || '';
+        info.append(el('b', '', v.title), el('span', 'muted small', stt));
+        const use = el('button', 'btn ghost sm', 'Kullan'); use.type = 'button';
+        use.addEventListener('click', () => useVoice({ id: v.id, title: v.title, author: 'Senin sesin' }));
+        li.append(info, use); return li;
+      }) : [el('li', 'muted', 'Henüz kendi sesin yok. Ses Stüdyosu\'nda klonla ya da tasarla.')]));
+      st.textContent = `${voices.length} ses`;
+    } catch (e) { st.textContent = ''; show(box, e.message); }
+  }
+  $('[data-kn-vmine-refresh]').addEventListener('click', loadMine);
   $('[data-kn-vuse]').addEventListener('click', () => {
     const raw = $('[data-kn-vid]').value.trim(); const m = raw.match(/([A-Za-z0-9_-]{16,64})\/?(?:[?#].*)?$/);
-    if (!m) { show(errBox('voice'), 'Geçerli bir ses kimliği ya da fish.audio ses adresi yapıştır.'); return; }
-    show(errBox('voice'), ''); useVoice(m[1], ''); $('[data-kn-vid]').value = '';
+    if (!m) { show(errBox('vlib'), 'Geçerli bir ses kimliği ya da fish.audio ses adresi yapıştır.'); return; }
+    show(errBox('vlib'), ''); $('[data-kn-vid]').value = ''; useVoice({ id: m[1], title: m[1] });
   });
 
   async function loadAudio() {
@@ -986,9 +1163,20 @@
     await audioDel(cur.id); cur.voice.ready = false; cur.voice.audioUrl = ''; cur.voice.audioName = ''; markDirty(); await save(); loadAudio(); refresh();
   });
 
-  // Uzun senaryo cümle sınırlarından küçük parçalara bölünür (ses stüdyosuyla aynı yol)
-  const enc = new TextEncoder(); const bytes = (s) => enc.encode(s).length;
+  // Uzun metin cümle sınırlarından küçük parçalara bölünür (ses stüdyosuyla aynı yol)
   const PART = Math.min(600, MAX_BYTES - 100);
+  // Parçalara bölünürken açık kalan <etiket> parçanın sonunda kapatılır, sonrakinde yeniden açılır
+  const SCOPED = /<(\/?)(whisper|emphasis|soft|fast|slow|stress|forceful)>/g;
+  function balance(parts) {
+    let carry = [];
+    return parts.map((part) => {
+      const open = [...carry];
+      const fixed = open.map((t) => `<${t}>`).join('') + part;
+      for (const m of part.matchAll(SCOPED)) { if (m[1]) { const i = open.lastIndexOf(m[2]); if (i !== -1) open.splice(i, 1); } else open.push(m[2]); }
+      carry = open;
+      return fixed + [...open].reverse().map((t) => `</${t}>`).join('');
+    });
+  }
   function split(t, limit = PART) {
     const sentences = t.replace(/\r/g, '').match(/[^.!?…\n]+[.!?…]*["'”’)]*\s*|\n+/g) || [t];
     const parts = []; let c = '';
@@ -999,21 +1187,20 @@
       if (bytes(s) <= limit) { c = s; continue; }
       for (const w of s.split(/(\s+)/)) { if (bytes(c + w) > limit) push(); c += w; }
     }
-    push(); return parts;
+    push(); return balance(parts);
   }
   const speakBtn = $('[data-kn-speak]'); const speakSt = $('[data-kn-speak-status]');
   speakBtn.addEventListener('click', async () => {
     const box = errBox('voice'); show(box, '');
     if (!FISH) { show(box, 'Seslendirme için FISH_API_KEY tanımlı değil.'); return; }
-    const text = f('script').value.trim();
-    if (!text) { show(box, 'Önce Senaryo sekmesinde bir senaryo yaz.'); return; }
+    const text = vText.value.trim();
+    if (!text) { show(box, 'Seslendirilecek metin yok. Önce Senaryo sekmesinde bir senaryo yaz ya da buraya metin yapıştır.'); vText.focus(); return; }
     const parts = split(text);
-    if (cur.voice.delivery) parts[0] = `[${cur.voice.delivery}] ${parts[0]}`;
     const id = cur.id; const v = { ...cur.voice }; const blobs = [];
     speakBtn.disabled = true;
     try {
       for (let i = 0; i < parts.length; i++) {
-        speakSt.textContent = `Seslendiriliyor… ${i + 1}/${parts.length}`;
+        speakSt.textContent = parts.length > 1 ? `Seslendiriliyor… ${i + 1}/${parts.length}` : 'Seslendiriliyor…';
         let res;
         try {
           res = await api('/api/ses/seslendir', { method: 'POST', headers: { 'Content-Type': 'application/json' },

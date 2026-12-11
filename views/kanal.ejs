@@ -76,60 +76,169 @@
       </aside>
     </div>
 
-    <!-- Ses -->
+    <!-- Ses: ana Ses Stüdyosu'ndaki Seslendir akışıyla aynı -->
     <div class="kn-pane" data-kn-pane="voice" hidden>
-      <div class="kn-left">
-        <div class="kn-strip">
-          <b data-kn-audio-label>Henüz seslendirme yok</b>
-          <span>
-            <label class="kn-txtbtn">Yükle<input type="file" accept="audio/*" hidden data-kn-audio-file></label>
-            <button class="kn-txtbtn" type="button" data-kn-audio-link>Ses bağlantısı</button>
-            <button class="kn-txtbtn" type="button" data-kn-audio-del hidden>Kaldır</button>
-          </span>
-        </div>
-        <div class="kn-audio" data-kn-audio-box hidden>
-          <audio controls preload="metadata" data-kn-audio></audio>
-          <a class="btn ghost sm" download="seslendirme.mp3" data-kn-audio-dl>MP3 indir</a>
-        </div>
-        <p class="hint" data-kn-audio-hint hidden>Ses dosyası yalnızca bu tarayıcıda saklanır; başka cihazda açarsan yeniden seslendirmen ya da bağlantı eklemen gerekir.</p>
+      <div class="kn-left ses kn-ses">
+        <!-- Seslendir görünümü -->
+        <div data-kn-vview="tts">
+          <div class="ses-field">
+            <span class="ses-label">Ses</span>
+            <div class="ses-pick">
+              <div class="ses-pick-card" data-kn-vcur></div>
+              <button class="btn ghost sm" type="button" data-kn-vlib-open>Ses seç</button>
+              <button class="btn ghost sm" type="button" data-kn-vdef hidden>Varsayılana dön</button>
+            </div>
+          </div>
+          <div class="ses-grid">
+            <label>Model
+              <select data-kn-v="model" autocomplete="off"><%- opts(models, defModel) %></select>
+            </label>
+            <label>Hız <span class="muted" data-kn-out="speed"></span>
+              <input type="range" min="0.5" max="2" step="0.05" data-kn-v="speed">
+            </label>
+          </div>
+          <details class="ses-tagbar kn-adv">
+            <summary>Gelişmiş ayarlar</summary>
+            <div class="kn-sliders">
+              <label>Ses düzeyi <input type="range" min="-10" max="10" step="1" data-kn-v="volume"><output data-kn-out="volume"></output></label>
+              <label>İfade <input type="range" min="0.1" max="1" step="0.05" data-kn-v="temp"><output data-kn-out="temp"></output></label>
+              <p class="hint">İfade yükseldikçe okuma daha canlı ve değişken olur; düştükçe daha düz ve tutarlı.</p>
+              <button class="kn-txtbtn" type="button" data-kn-vreset>Varsayılana dön</button>
+            </div>
+          </details>
+          <%
+            const scoped = [['whisper', 'Fısıltı'], ['emphasis', 'Vurgu'], ['soft', 'Yumuşak'], ['fast', 'Hızlı'], ['slow', 'Yavaş'], ['stress', 'Bastırarak'], ['forceful', 'Sert']];
+            const moods = [['angry', 'Kızgın'], ['sad', 'Üzgün'], ['embarrassed', 'Mahcup'], ['emphasis', 'Vurgulu'], ['whispering', 'Fısıldayarak'], ['soft', 'Yumuşak'], ['breathy', 'Nefesli'], ['excited', 'Heyecanlı']];
+            const fx = [['laughing', 'Gülme'], ['chuckling', 'Kıkırdama'], ['sighing', 'İç çekme'], ['clear throat', 'Boğaz temizleme'], ['sobbing', 'Hıçkırarak ağlama'], ['crying loudly', 'Yüksek sesle ağlama'], ['panting', 'Nefes nefese'], ['groaning', 'İnleme'], ['moaning', 'Sızlanma'], ['crowd laughing', 'Kalabalık gülüyor'], ['background laughter', 'Arkada gülüşme'], ['audience laughing', 'Seyirci gülüyor'], ['pause', 'Kısa duraklama'], ['long pause', 'Uzun duraklama']];
+          %>
+          <div class="ses-field">
+            <div class="kn-vtext-h">
+              <label for="kn-vtext" class="ses-label">Metin</label>
+              <span class="muted small" data-kn-vsrc></span>
+              <button class="kn-txtbtn" type="button" data-kn-vfrom hidden>Senaryodan yeniden al</button>
+            </div>
+            <details class="ses-tagbar">
+              <summary>Duygu ve efekt etiketleri</summary>
+              <p class="hint">Duygu ve efekt etiketleri imlecin olduğu yere eklenir ve o noktadan sonrasını etkiler. Söyleyiş etiketleri yalnızca seçtiğin kelimelere uygulanır; seçim yoksa boş bir etiket çifti eklenir.</p>
+              <div class="ses-tagrow" role="group" aria-label="Söyleyiş: seçili kelimelere">
+                <span class="ses-fname">Söyleyiş</span>
+                <% for (const [t, n] of scoped) { %><button type="button" class="ses-chip" data-wrap="<%= t %>" title="&lt;<%= t %>&gt;…&lt;/<%= t %>&gt;"><%= n %></button><% } %>
+              </div>
+              <div class="ses-tagrow" role="group" aria-label="Duygu">
+                <span class="ses-fname">Duygu</span>
+                <% for (const [t, n] of moods) { %><button type="button" class="ses-chip" data-cue="<%= t %>" title="[<%= t %>]"><%= n %></button><% } %>
+              </div>
+              <div class="ses-tagrow" role="group" aria-label="Ses efekti">
+                <span class="ses-fname">Efekt</span>
+                <% for (const [t, n] of fx) { %><button type="button" class="ses-chip" data-cue="<%= t %>" title="[<%= t %>]"><%= n %></button><% } %>
+              </div>
+              <div class="ses-tagrow ses-custom">
+                <span class="ses-fname">Kendi</span>
+                <input type="text" maxlength="60" placeholder="Örn. whispers sweetly, laughing nervously" aria-label="Kendi yönergen (İngilizce önerilir)" data-kn-cue-text>
+                <button class="btn ghost sm" type="button" data-kn-cue-add>Ekle</button>
+              </div>
+            </details>
+            <textarea id="kn-vtext" rows="10" maxlength="60000" placeholder="Senaryo burada görünür. Önce Senaryo sekmesinde bir senaryo yaz ya da buraya seslendirilecek metni yapıştır." data-kn-vtext></textarea>
+          </div>
+          <p class="hint ses-count" data-kn-vcount>0 karakter</p>
+          <% if (!fishOn) { %><div class="kn-warn">Seslendirme için Vercel'de FISH_API_KEY tanımlı olmalı.</div><% } %>
+          <div class="ses-bar">
+            <button class="btn" type="button" data-kn-speak<%= fishOn ? '' : ' disabled' %>>Seslendir</button>
+            <span class="ses-status" role="status" data-kn-speak-status></span>
+          </div>
+          <div class="alert" role="alert" data-kn-err="voice" hidden></div>
 
-        <h3 class="kn-h3">Fish sesi seç</h3>
-        <p class="hint">Seslendirmede kullanılacak ses. Ses stüdyosundaki seslerin ve kütüphane burada da var.</p>
-        <div class="kn-voicebox">
-          <div class="kn-cur" data-kn-voice-cur>Varsayılan ses</div>
-          <div class="kn-row">
-            <select data-kn-myvoices aria-label="Seslerim"><option value="">Seslerimden seç…</option></select>
-            <button class="btn ghost sm" type="button" data-kn-load-voices>Seslerimi getir</button>
+          <div class="kn-vresult">
+            <div class="kn-strip">
+              <b data-kn-audio-label>Henüz seslendirme yok</b>
+              <span>
+                <label class="kn-txtbtn">Dosya yükle<input type="file" accept="audio/*" hidden data-kn-audio-file></label>
+                <button class="kn-txtbtn" type="button" data-kn-audio-link>Ses bağlantısı</button>
+                <button class="kn-txtbtn" type="button" data-kn-audio-del hidden>Kaldır</button>
+              </span>
+            </div>
+            <div class="ses-out" data-kn-audio-box hidden>
+              <audio controls preload="metadata" data-kn-audio></audio>
+              <a class="btn ghost sm" download="seslendirme.mp3" data-kn-audio-dl>MP3 indir</a>
+            </div>
+            <p class="hint" data-kn-audio-hint hidden>Ses dosyası yalnızca bu tarayıcıda saklanır; başka cihazda açarsan yeniden seslendirmen ya da bağlantı eklemen gerekir.</p>
           </div>
-          <div class="kn-row">
-            <input type="search" maxlength="60" placeholder="Kütüphanede ara (örn. anlatıcı)" data-kn-vq>
-            <button class="btn ghost sm" type="button" data-kn-vsearch>Ara</button>
+        </div>
+
+        <!-- Ses seçme görünümü: kütüphane, seslerim, favoriler -->
+        <div data-kn-vview="lib" hidden>
+          <div class="kn-vlib-h">
+            <button class="btn ghost sm" type="button" data-kn-vlib-back>← Seslendirmeye dön</button>
+            <div class="ses-tabs kn-vtabs" role="tablist" aria-label="Ses seçimi">
+              <button type="button" role="tab" aria-selected="true" data-kn-vtab="lib">Ses kütüphanesi</button>
+              <button type="button" role="tab" aria-selected="false" data-kn-vtab="mine">Seslerim</button>
+              <button type="button" role="tab" aria-selected="false" data-kn-vtab="favs">Favoriler</button>
+            </div>
           </div>
-          <ul class="kn-vlist" data-kn-vlist></ul>
-          <div class="kn-row">
-            <input type="text" maxlength="200" placeholder="fish.audio ses adresini ya da kimliğini yapıştır" data-kn-vid>
-            <button class="btn ghost sm" type="button" data-kn-vuse>Kullan</button>
+          <div data-kn-vpanel="lib">
+            <div class="ses-lib-top">
+              <label class="ses-search"><span class="sr-only">Ses ara</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input type="search" maxlength="60" placeholder="Ses ara (örn. anlatıcı, belgesel)" data-kn-vq>
+              </label>
+              <label><span class="sr-only">Dil</span>
+                <select data-kn-vlang autocomplete="off">
+                  <% for (const [id, name] of Object.entries(langs)) { %><option value="<%= id %>"<%= id === 'tr' ? ' selected' : '' %>><%= name %></option><% } %>
+                </select>
+              </label>
+              <label><span class="sr-only">Sıralama</span>
+                <select data-kn-vsort autocomplete="off">
+                  <option value="score">Önerilen</option>
+                  <option value="populer">En çok kullanılan</option>
+                  <option value="yeni">En yeni</option>
+                </select>
+              </label>
+            </div>
+            <div class="ses-filters" data-kn-vfilters>
+              <% const groups = [['Cinsiyet', 'one', ['male', 'female']], ['Yaş', 'one', ['young', 'middle-aged', 'old']], ['Tarz', 'many', ['narration', 'documentary', 'educational', 'social-media', 'news', 'storytelling', 'character-voice']], ['Ton', 'many', ['deep', 'calm', 'warm', 'energetic', 'dramatic', 'mysterious', 'authoritative', 'professional', 'conversational', 'clear']]]; %>
+              <% for (const [name, mode, list] of groups) { %>
+              <div class="ses-fgroup" role="group" aria-label="<%= name %>" data-mode="<%= mode %>">
+                <span class="ses-fname"><%= name %></span>
+                <% for (const t of list) { %><button type="button" class="ses-chip" aria-pressed="false" data-tag="<%= t %>"><%= tags[t] %></button><% } %>
+              </div>
+              <% } %>
+              <label class="ses-check ses-lic">
+                <input type="checkbox" data-kn-vlic>
+                <span>Yalnızca lisanslı sesler <span class="muted">(sahibinden izin alınmış)</span></span>
+              </label>
+            </div>
+            <p class="hint ses-warn">Ünlülerin, siyasetçilerin ya da başka gerçek kişilerin taklidi olan sesleri videolarında kullanma: kişilik haklarını ihlal eder, YouTube da yanıltıcı içerik sayabilir.</p>
+            <div class="ses-bar">
+              <span class="ses-status" role="status" data-kn-vlib-status></span>
+              <button class="btn ghost sm" type="button" data-kn-vclear hidden>Filtreleri temizle</button>
+            </div>
+            <div class="ses-cards" data-kn-vcards></div>
+            <div class="ses-more"><button class="btn ghost" type="button" data-kn-vmore hidden>Daha fazla göster</button></div>
           </div>
-          <p class="hint">Kimlik, fish.audio'daki ses sayfasının adresinin sonundaki koddur.</p>
-          <div class="kn-sliders">
-            <div class="kn-sl-h"><b>Ses ayarları</b><button class="kn-txtbtn" type="button" data-kn-vreset>Varsayılana dön</button></div>
-            <label>Hız <input type="range" min="0.5" max="2" step="0.05" data-kn-v="speed"><output data-kn-out="speed"></output></label>
-            <label>Ses düzeyi <input type="range" min="-10" max="10" step="1" data-kn-v="volume"><output data-kn-out="volume"></output></label>
-            <label>İfade <input type="range" min="0.1" max="1" step="0.05" data-kn-v="temp"><output data-kn-out="temp"></output></label>
-            <p class="hint">İfade yükseldikçe okuma daha canlı ve değişken olur; düştükçe daha düz ve tutarlı.</p>
+          <div data-kn-vpanel="mine" hidden>
+            <div class="ses-bar">
+              <button class="btn ghost sm" type="button" data-kn-vmine-refresh>Yenile</button>
+              <span class="ses-status" role="status" data-kn-vmine-status></span>
+              <a class="kn-link" href="/ses-studyo" target="_blank" rel="noopener">Ses klonla / tasarla ↗</a>
+            </div>
+            <ul class="ses-list" data-kn-vmine></ul>
+            <div class="kn-row kn-vid-row">
+              <input type="text" maxlength="200" placeholder="fish.audio ses adresini ya da kimliğini yapıştır" data-kn-vid>
+              <button class="btn ghost sm" type="button" data-kn-vuse>Kullan</button>
+            </div>
+            <p class="hint">Kimlik, fish.audio'daki ses sayfasının adresinin sonundaki koddur.</p>
           </div>
+          <div data-kn-vpanel="favs" hidden>
+            <p class="hint">Favoriler Ses Stüdyosu ile ortaktır.</p>
+            <div class="ses-cards" data-kn-vfavs></div>
+          </div>
+          <div class="alert" role="alert" data-kn-err="vlib" hidden></div>
         </div>
       </div>
       <aside class="kn-side">
-        <div class="kn-side-h"><h2 class="c-green">🔊 Oluştur</h2><small>Fish Audio senaryonu okur</small></div>
-        <% if (!fishOn) { %><div class="kn-warn">Seslendirme için Vercel'de FISH_API_KEY tanımlı olmalı.</div><% } %>
-        <label class="kn-lbl">Model<select data-kn-v="model"><%- opts(models, defModel) %></select></label>
-        <label class="kn-lbl">Söyleyiş<select data-kn-v="delivery"><%- opts(k.DELIVERY, '') %></select></label>
-        <p class="hint">Senaryodaki [excited], [whispering] gibi etiketler de okunur.</p>
-        <button class="btn kn-greenbtn" type="button" data-kn-speak<%= fishOn ? '' : ' disabled' %>>Senaryodan seslendir</button>
-        <p class="hint" data-kn-speak-status role="status"></p>
-        <div class="alert" role="alert" data-kn-err="voice" hidden></div>
-        <p class="hint">Fish Audio hesabını kullanır. Ücretsiz modelde ücret yok.</p>
+        <div class="kn-side-h"><h2 class="c-green">🔊 Ses</h2><small>Fish Audio</small></div>
+        <p class="hint">Metin senaryodan gelir. Etiket ekleyip düzenlersen senaryodan ayrılır; senaryoya dokunmaz.</p>
+        <p class="hint">Fish Audio hesabını kullanır. Ücretsiz modelde ücret yok; ücretli model API kredisinden düşer.</p>
         <div class="kn-hatbox" data-kn-hat="ses"></div>
       </aside>
     </div>
@@ -283,6 +392,7 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=24">
-<script src="/static/kanal.js?v=21" defer></script>
+<link rel="stylesheet" href="/static/ses.css?v=4">
+<link rel="stylesheet" href="/static/kanal.css?v=25">
+<script src="/static/kanal.js?v=22" defer></script>
 <%- include('partials/footer') %>

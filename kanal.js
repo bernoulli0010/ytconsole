@@ -97,6 +97,11 @@ function cleanVoice(v) {
   return {
     voiceId: /^[A-Za-z0-9_-]{8,64}$/.test(str(o.voiceId)) ? o.voiceId : '',
     voiceName: str(o.voiceName).slice(0, 80),
+    voiceAuthor: str(o.voiceAuthor).slice(0, 80),
+    voiceCover: cleanUrl(o.voiceCover),
+    voiceSample: cleanUrl(o.voiceSample),
+    // Seslendirilecek metin; boşsa senaryo okunur (etiketler eklenince senaryodan ayrılır)
+    text: str(o.text).replace(/\r/g, '').slice(0, MAX.script),
     model: str(o.model).slice(0, 30),
     speed: num(o.speed, 0.5, 2, 1),
     volume: num(o.volume, -20, 20, 0),

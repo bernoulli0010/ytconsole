@@ -532,3 +532,18 @@
 .kn-titles .btn:disabled { opacity: .45; cursor: not-allowed; }
 .kn-ti-trend { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 14px; color: var(--text-2); }
 .kn-ti-trend a { font-weight: 700; color: var(--accent); }
+
+/* Ses sekmesi: Ses Stüdyosu'nun Seslendir akışı */
+.kn-ses { max-width: 860px; }
+.kn-ses .ses-field textarea { width: 100%; min-height: 220px; }
+.kn-vtext-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.kn-vtext-h .kn-txtbtn { margin-left: auto; }
+.kn-adv { margin: 0 0 16px; }
+.kn-adv .kn-sliders { border-top: 0; margin-top: 10px; padding-top: 0; }
+.kn-adv .kn-txtbtn { align-self: flex-start; }
+.kn-vresult { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.kn-vresult .ses-out { margin-top: 0; }
+.kn-vlib-h { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.kn-vtabs { flex: 1 1 360px; margin: 0; }
+.kn-vid-row { margin-top: 14px; }
+.kn-ses .ses-list li { background: var(--surface-2); }

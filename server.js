@@ -1019,7 +1019,7 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   // Karşılaştırma için bilgisi çekilmiş diğer kanallar
   const others = (await all(kq.others, [id])).map((o) => ({ id: o.id, title: o.title, stats: kanalyt.parse(o.stats) })).filter((o) => o.stats);
   await page(req, res, 'kanal', {
-    title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), others, ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES,
+    title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), others, ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES, langs: fish.LANGS, tags: fish.TAGS,
   }, null);
 });
 
