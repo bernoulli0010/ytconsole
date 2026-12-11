@@ -43,6 +43,7 @@
     <nav class="kn-tabs" role="tablist" aria-label="Kart bölümleri">
       <button type="button" role="tab" data-kn-tab="script"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>Senaryo</button>
       <button type="button" role="tab" data-kn-tab="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>Ses</button>
+      <button type="button" role="tab" data-kn-tab="final"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Final al</button>
       <button type="button" role="tab" data-kn-tab="thumbnail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>Thumbnail</button>
       <button type="button" role="tab" data-kn-tab="seo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>SEO</button>
       <button type="button" role="tab" data-kn-tab="publish"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Yayınla</button>
@@ -243,6 +244,22 @@
       </aside>
     </div>
 
+    <!-- Final al: videoHatti 1080p final videoyu çeker -->
+    <div class="kn-pane" data-kn-pane="final" hidden>
+      <div class="kn-left">
+        <div class="kn-ready">
+          <div class="kn-ready-top">
+            <div><h3>Final video</h3><p class="muted">videoHatti senaryoyu ve hattaki sesi birleştirip 1080p <b>final.mp4</b> ile <b>final.srt</b> çeker. Taslak gerekmez; eksik adımları kendisi tamamlar.</p></div>
+          </div>
+          <div class="kn-ready-grid" data-kn-final-list></div>
+        </div>
+        <p class="hint" data-kn-final-folder></p>
+      </div>
+      <aside class="kn-side">
+        <div class="kn-hatbox" data-kn-hat="final"></div>
+      </aside>
+    </div>
+
     <!-- Thumbnail -->
     <div class="kn-pane" data-kn-pane="thumbnail" hidden>
       <div class="kn-left">
@@ -394,5 +411,5 @@
 
 <link rel="stylesheet" href="/static/ses.css?v=4">
 <link rel="stylesheet" href="/static/kanal.css?v=25">
-<script src="/static/kanal.js?v=22" defer></script>
+<script src="/static/kanal.js?v=23" defer></script>
 <%- include('partials/footer') %>

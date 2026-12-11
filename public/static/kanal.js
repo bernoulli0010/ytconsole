@@ -714,6 +714,7 @@
     if (name === 'seo') preview();
     if (name === 'publish') { readiness(); calendar(); }
     if (name === 'voice' && cur) syncVoiceText();
+    if (name === 'final' && cur) finalUi();
   }
   tabs.forEach((b) => b.addEventListener('click', () => openTab(b.dataset.knTab)));
 
@@ -732,7 +733,9 @@
   function refresh() {
     if (!cur) return;
     const d = liveDone();
+    d.final = !!(cur.hat && cur.hat.adim === 'final' && cur.hat.durum === 'bitti');
     tabs.forEach((b) => b.classList.toggle('ok', !!d[b.dataset.knTab]));
+    delete d.final;
     const n = Object.values(d).filter(Boolean).length;
     const next = Object.keys(NAMES).find((k) => !d[k]);
     const p = $('[data-kn-progress]'); p.replaceChildren(el('b', '', `${n}/5 bitti`), document.createTextNode(next ? ` · Sıradaki: ${NAMES[next]}` : ' · Hepsi tamam'));
@@ -1228,6 +1231,7 @@
   const HATINFO = {
     senaryo: { motor: 'staged-narration-writer', desc: 'Üç aşamalı yazım: yönelim ve sorular → bilgi bankası ve yapı seçenekleri → metin ve denetim. Sorular burada çıkar, cevapladıkça devam eder. Bitince metin bu karta yazılır.', note: 'Yönerge (isteğe bağlı), örn. iskelet G, 5 hareket', btn: 'Hatta yazdır' },
     ses: { motor: 'ytconsole seslendirmesi', desc: 'Yukarıda ürettiğin ya da yüklediğin ses hatta gönderilir. videoHatti indirip videonun seslendirme klasörüne koyar ve metne hizalar.', btn: 'Sesi hatta gönder' },
+    final: { motor: 'HyperFrames render', desc: 'Senaryo, hattaki ses, müzik ve altyazı birleştirilir; 1080p final.mp4 ve final.srt videonun klasörüne yazılır. Çekim sıradaysa iş bekler.', note: 'Yönerge (isteğe bağlı), örn. müziği değiştir', btn: 'Final al' },
     kapak: { motor: 'thumbnail-ozel', desc: 'Kanalın kapak skilleriyle seçenekler üretilir; seçilen kapak bu karta yüklenir.', note: 'Yönerge (isteğe bağlı), örn. kıyas + kırmızı ok', btn: 'Kapak ürettir' },
     paket: { motor: 'YouTube paketi', desc: 'Yayın başlığı, açıklama, etiketler, hashtagler ve müzik kredisi (youtube.md) yazılır; SEO alanlarına aktarılır.', note: 'Yönerge (isteğe bağlı)', btn: 'Paketi hazırlat' },
     yukle: { motor: 'Kademeli yayın', desc: 'Gizli yüklenir → 1 saat sonra liste dışı → 2 saat sonra herkese açık.', btn: 'Kademeli yayını başlat' },
@@ -1299,13 +1303,6 @@
         if (h.yayin && h.yayin.videoId) { const a = el('a', 'kn-link', `youtu.be/${h.yayin.videoId} ↗`); a.href = `https://youtu.be/${h.yayin.videoId}`; a.target = '_blank'; a.rel = 'noopener'; kids.push(a); }
         const ready = liveDone(); const miss = [['script', 'senaryo'], ['voice', 'ses'], ['thumbnail', 'kapak'], ['seo', 'SEO']].filter(([k]) => !ready[k]).map(([, n]) => n);
         if (!open && miss.length) kids.push(el('p', 'kn-warn', `Eksik: ${miss.join(', ')}. Yine de başlatabilirsin; videoHatti eksik olanı tamamlamaya çalışır.`));
-        // Kurgu: videonun kendisi (taslak / final)
-        const vid = el('div', 'kn-hat-row'); vid.append(el('small', '', 'Video:'));
-        for (const [k, n] of [['taslak', 'Taslak al'], ['final', 'Final al']]) {
-          const b = el('button', 'btn ghost sm', n); b.type = 'button'; b.disabled = hatActive(h) && h.durum !== 'bekliyor';
-          b.addEventListener('click', () => hatSend(k, box)); vid.append(b);
-        }
-        kids.push(vid);
       }
 
       if (step === 'ses') kids.push(el('p', 'kn-hat-audio', cur.audioSize ? `Hattaki ses: ${(cur.audioSize / 1048576).toFixed(1)} MB` : 'Hatta henüz ses gönderilmedi.'));
@@ -1369,6 +1366,8 @@
       }
       box.replaceChildren(...kids);
     }
+    if (!$('[data-kn-pane="final"]').hidden) finalUi();
+    refresh();
   }
 
   // Hat çalışırken pano ve açık kart kendiliğinden yenilenir
@@ -1408,6 +1407,25 @@
     if (changed) renderHat();
   }
   poll.kick();
+
+  // ---------- Final al: ön koşullar ----------
+  function finalUi() {
+    if (!cur) return;
+    const h = cur.hat || {}; const script = !!f('script').value.trim();
+    const done = h.adim === 'final' && h.durum === 'bitti';
+    const items = [
+      [script, '📄', 'Senaryo', script ? 'Kartta senaryo var' : 'Önce senaryo yaz', 'script'],
+      [!!cur.audioSize, '🔊', 'Hattaki ses', cur.audioSize ? `${(cur.audioSize / 1048576).toFixed(1)} MB gönderildi` : 'Ses sekmesinden hatta gönder', 'voice'],
+      [done, '🎬', 'Final video', done ? (h.mesaj || 'final.mp4 hazır') : 'Henüz alınmadı', ''],
+    ];
+    $('[data-kn-final-list]').replaceChildren(...items.map(([ok, ic, name, sub, tab]) => {
+      const r = el('div', 'kn-ritem' + (ok ? ' ok' : '')); r.append(el('i', '', ok ? '✓' : ic));
+      const t = el('div'); t.append(el('b', '', name), el('small', '', sub)); r.append(t);
+      if (tab) { const b = el('button', '', `${NAMES[tab]} →`); b.type = 'button'; b.addEventListener('click', () => openTab(tab)); r.append(b); }
+      return r;
+    }));
+    $('[data-kn-final-folder]').textContent = cur.folder ? `Klasör: ${cur.folder}` : 'Klasör, videoHatti işi ilk aldığında açılır.';
+  }
 
   // ---------- Yayınla: hazırlık ve takvim ----------
   function readiness() {
