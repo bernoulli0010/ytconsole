@@ -195,6 +195,8 @@
   // Pano
   // =====================================================================
   const board = document.querySelector('[data-kn-board]');
+  const discovery = document.querySelector('[data-discover]');
+  if (discovery) channelCards(null, {}, discovery);
   if (!board) return;
   const boot = JSON.parse(document.getElementById('kn-boot').textContent);
   const CH = boot.channel.id;
@@ -206,7 +208,8 @@
 
   // ---------- Kanal bilgi kartı (YouTube'dan) ----------
   const info = board.querySelector('[data-kn-info]');
-  if (info) {
+  if (info) channelCards(info, boot, null);
+  function channelCards(info, boot, discovery) {
     const NS = 'http://www.w3.org/2000/svg';
     const icon = (d) => { const v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); v.append(p); return v; };
     const I = {
@@ -358,11 +361,14 @@
       b.append(el('p', 'muted small', 'Benzer kanallar aranıyor… (ilk aramada birkaç saniye sürebilir)'));
       let j;
       try { j = await post(`/api/kanal/${CH}/benzer`, again ? { yenile: 1 } : {}); } catch (err) { b.replaceChildren(el('p', 'kn-i-err', err.message)); return; }
+      showMatches(b, j, () => similar(null, true));
+    }
+    function showMatches(b, j, retry) {
       const bar = el('div', 'kn-i-fbar');
       const chips = el('div', 'kn-i-chips'); chips.append(el('span', 'kn-i-lab', 'Hazır filtreler'));
       const sel = el('select', 'kn-i-sel'); sel.setAttribute('aria-label', 'Sıralama');
       SORTS.forEach(([k, t]) => { const o = el('option', '', t); o.value = k; o.selected = k === simState.sort; sel.append(o); });
-      const again2 = el('button', 'btn ghost', 'Yeniden ara'); again2.type = 'button'; again2.addEventListener('click', () => similar(null, true));
+      const again2 = el('button', 'btn ghost', 'Yeniden ara'); again2.type = 'button'; again2.addEventListener('click', retry);
       const right = el('div', 'kn-i-fright'); right.append(sel, again2);
       bar.append(chips, right);
       const note = el('p', 'muted small', j.query ? `"${j.query}" konusunda video yükleyen kanallar · ${new Date(j.at).toLocaleString('tr-TR')}` : 'Kanalın konusu çıkarılamadı.');
@@ -377,7 +383,7 @@
         const fn = FILTERS.find((f) => f[0] === simState.filter)[2];
         const list = j.channels.filter(fn).sort(SORTS.find((x) => x[0] === simState.sort)[2]);
         wall.replaceChildren(...list.map((c) => simCard(c, j.hubId)));
-        if (!list.length) wall.append(el('p', 'muted small', 'Bu filtreye uyan kanal yok.'));
+        if (!list.length) wall.append(el('p', 'muted small', j.channels.length ? 'Bu filtreye uyan kanal yok.' : 'Benzer kanal bulunamadı. Başka bir kanal dene.'));
       };
       sel.addEventListener('change', () => { simState.sort = sel.value; draw(); });
       b.replaceChildren(bar, note, wall); draw();
@@ -395,6 +401,7 @@
           add.replaceChildren(el('span', 'kn-i-plus', '+'));
           btns.append(add);
         }
+        if (discovery) btns.append(tipBtn(I.shuffle, 'Bu kanalın benzerlerini bul', () => search(c.id)));
         btns.append(goBtn(c.id));
         card.replaceChildren(...cardParts(c, btns, vmode, (k) => { vmode = k; paint(); }));
       };
@@ -430,6 +437,53 @@
         const j = await post(`/api/kanal/${CH}/bilgi`, q ? { q } : {});
         stats = j.stats; at = stats.at; needLink = false; busy = false; render();
       } catch (e) { busy = false; if (e.link) needLink = true; render(!q && e.status === 400 ? '' : e.message); }
+    }
+    async function search(q, cacheOnly = false, yenile = false) {
+      if (busy) return;
+      const box = discovery.querySelector('.kn-searchbox');
+      const status = discovery.querySelector('[role=status]');
+      const results = discovery.querySelector('[data-matches]');
+      const saved = [...box.querySelectorAll('option[data-yt]')].find(o => o.dataset.yt === q);
+      busy = true;
+      box.querySelectorAll('button,input,select').forEach(x => { x.disabled = true; });
+      results.replaceChildren();
+      status.textContent = 'Benzer kanallar aranıyor…';
+      if (!cacheOnly) {
+        box.querySelector('input').value = q;
+        if (box.querySelector('select')) box.querySelector('select').value = saved?.value || '';
+        status.scrollIntoView({ block: 'nearest' });
+      }
+      try {
+        const j = saved ? await post(`/api/kanal/${saved.value}/benzer`, { cacheOnly, yenile })
+          : await post('/api/kanal/benzer', { q, hubId: discovery.dataset.hub });
+        if (j.expired) { status.textContent = ''; return; }
+        status.textContent = (cacheOnly ? 'Rastgele keşif · ' : '') + j.sourceTitle + ' · ' + j.channels.length + ' benzer kanal';
+        simState.filter = 'all';
+        showMatches(results, j, () => search(q, false, true));
+      } catch (err) { status.textContent = err.message; }
+      finally {
+        busy = false;
+        box.querySelectorAll('button,input,select').forEach(x => { x.disabled = false; });
+      }
+    }
+    if (discovery) {
+      const form = discovery.querySelector('form');
+      const select = discovery.querySelector('select');
+      const options = [...discovery.querySelectorAll('option[data-yt]')];
+      const pick = list => list[Math.floor(Math.random() * list.length)];
+      form.addEventListener('submit', e => { e.preventDefault(); search(form.elements.q.value.trim()); });
+      select?.addEventListener('change', () => {
+        if (select.value) search(select.selectedOptions[0].dataset.yt);
+        else form.reset();
+      });
+      discovery.querySelector('[data-random]').addEventListener('click', () => {
+        const seeds = options.map(o => o.dataset.yt);
+        if (seeds.length < 2) seeds.push('@TEDEd', '@Kurzgesagt', '@veritasium', '@NatGeo', '@barisozcan');
+        search(pick(seeds.filter(q => q !== form.elements.q.value)));
+      });
+      const cached = options.filter(o => o.dataset.cache === '1');
+      if (cached.length) search(pick(cached).dataset.yt, true);
+      return;
     }
     render();
     if (!stats || Date.now() - at > 6 * 3600 * 1000) refresh();

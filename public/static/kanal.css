@@ -479,6 +479,24 @@
 .kn-i-chips button.on { background: #8f2f45; border-color: #b8325a; color: #fff; }
 .kn-i-fright { display: flex; gap: 8px; align-items: center; }
 .kn-i-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.kn-tools { border-bottom: 1px solid var(--kn-line); margin-bottom: 18px; padding-inline: 0; }
+.kn-tools .on { box-shadow: inset 0 3px var(--accent-text); }
+.kn-searchbox {
+  padding: clamp(18px, 4vw, 48px) 14px; border-radius: 20px; text-align: center;
+  border: 1px solid var(--kn-line);
+  background: radial-gradient(ellipse at top, rgba(190,18,60,.14), transparent 70%), var(--kn-bg);
+}
+.kn-searchbox h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.04em; }
+.kn-searchbox form, .kn-picks { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.kn-searchbox form { max-width: 720px; margin: 22px auto 16px; }
+.kn-searchbox input { flex: 1 1 250px; min-width: 0; padding: 15px; }
+.kn-searchbox form .btn { flex: 1 0 80px; max-width: 120px; }
+.kn-searchbox select { max-width: min(100%, 310px); }
+.kn-searchbox p:last-child { margin-bottom: 0; overflow-wrap: anywhere; }
+.kn-discover [role=status] { margin: 24px 0 16px; font-weight: 700; overflow-wrap: anywhere; }
+.kn-discover .kn-i-wall { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+.kn-discover .kn-i-fright { flex-wrap: wrap; }
+.kn-discover [data-matches] > p { overflow-wrap: anywhere; }
 .kn-i-card { display: grid; gap: 12px; align-content: start; padding: 14px; border-radius: 16px; border: 1px solid var(--border); background: linear-gradient(170deg, rgba(190, 18, 60, .16), transparent 40%), var(--kn-card); }
 .kn-i-card:hover { border-color: rgba(184, 50, 90, .6); }
 .kn-i-card .kn-i-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

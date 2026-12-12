@@ -1,6 +1,37 @@
 <%- include('partials/header') %>
 <nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Kanallarım</span></nav>
 
+<nav class="kn-home kn-mtabs kn-tools" aria-label="Kanal araçları">
+  <a class="kn-mtab<%= discover ? '' : ' on' %>" href="/kanallar?merkez=<%= hub.id %>" <%- discover ? '' : 'aria-current="page"' %>>Kanallarım</a>
+  <a class="kn-mtab<%= discover ? ' on' : '' %>" href="/kanallar?sekme=benzer&amp;merkez=<%= hub.id %>" <%- discover ? 'aria-current="page"' : '' %>>Benzer Kanallar</a>
+</nav>
+<% if (discover) { const linked = channels.filter(c => c.ytId); %>
+<section class="kn-home kn-discover" data-discover data-hub="<%= hub.id %>">
+  <div class="kn-searchbox">
+    <h1>Benzer Kanallar</h1>
+    <p class="muted">Aynı konularda video yayınlayan kanalları keşfet.</p>
+    <form>
+      <input class="kn-i-sel" type="search" name="q" aria-label="YouTube kanalı" maxlength="300" placeholder="YouTube kanal bağlantısı, @kanal veya kanal kimliği" required>
+      <button class="btn" type="submit">Bul</button>
+    </form>
+    <div class="kn-picks">
+      <% if (linked.length) { %>
+      <select class="kn-i-sel" aria-label="Kayıtlı kanallardan seç">
+        <option value="">Kanallarımdan seç</option>
+        <% linked.forEach(c => { %>
+        <option value="<%= c.id %>" data-yt="<%= c.ytId %>" data-cache="<%= c.cached ? 1 : 0 %>"><%= c.title %></option>
+        <% }) %>
+      </select>
+      <% } %>
+      <button class="btn ghost" type="button" data-random>Rastgele keşfet</button>
+    </div>
+    <p class="muted small">Yeni kanallar “<%= hub.name %>” merkezine eklenir.</p>
+    <% if (!ytOn) { %><p class="hint">Yeni aramalar için sunucuda YOUTUBE_API_KEY tanımlanmalı.</p><% } %>
+  </div>
+  <p role="status"></p>
+  <div data-matches></div>
+</section>
+<% } else { %>
 <section class="kn-home" data-kn-home data-hub="<%= hub.id %>" data-yt="<%= ytOn ? '1' : '' %>">
   <div class="kn-head">
     <div>
@@ -95,6 +126,7 @@
   </form>
 </dialog>
 
-<link rel="stylesheet" href="/static/kanal.css?v=19">
-<script src="/static/kanal.js?v=16" defer></script>
+<% } %>
+<link rel="stylesheet" href="/static/kanal.css?v=31">
+<script src="/static/kanal.js?v=29" defer></script>
 <%- include('partials/footer') %>

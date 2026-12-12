@@ -938,7 +938,7 @@ const kq = {
   delChannel: 'DELETE FROM forum.yt_channels WHERE id = $1 RETURNING id',
   renameChannel: 'UPDATE forum.yt_channels SET title = $1 WHERE id = $2 RETURNING id',
   moveChannel: 'UPDATE forum.yt_channels SET pos_x = $1, pos_y = $2 WHERE id = $3 RETURNING id',
-  setYt: 'UPDATE forum.yt_channels SET yt_id = $1 WHERE id = $2',
+  setYt: 'UPDATE forum.yt_channels SET yt_id = $1, similar_json = NULL WHERE id = $2',
   setSimilar: 'UPDATE forum.yt_channels SET similar_json = $1 WHERE id = $2',
   others: 'SELECT id, title, yt_id, stats FROM forum.yt_channels WHERE id <> $1 AND stats IS NOT NULL ORDER BY sort, id',
   ytIds: 'SELECT id, yt_id FROM forum.yt_channels WHERE yt_id = ANY($1)',
@@ -972,7 +972,9 @@ const channelView = (c) => {
   let counts = {};
   try { counts = JSON.parse(c.counts || '{}') || {}; } catch { /* yoksay */ }
   const st = kanalyt.parse(c.stats);
+  const cached = freshSimilar(c.similar_json);
   return {
+    cached: !!cached?.channels.length,
     id: c.id, ytId: c.yt_id, title: c.title, thumb: c.thumb, subscribers: c.subscribers, x: c.pos_x, y: c.pos_y, counts, total: Object.values(counts).reduce((a, b) => a + b, 0),
     handle: st ? st.handle : '', views: st ? st.views : null, videoCount: st ? st.videoCount : null, outlier: st ? st.outlier : null,
   };
@@ -998,7 +1000,8 @@ app.get('/kanallar', requireAdmin, async (req, res) => {
   const hub = hubs.find((h) => h.id === want) || hubs[0];
   if (!hub) return notFound(req, res);
   const channels = (await all(kq.channels, [hub.id])).map(channelView);
-  await page(req, res, 'kanallar', { title: 'Kanallarım', channels, hub, hubs, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
+  const discover = req.query.sekme === 'benzer';
+  await page(req, res, 'kanallar', { title: discover ? 'Benzer Kanallar' : 'Kanallarım', discover, channels, hub, hubs, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
 });
 // Trend başlık formatlarından seçilenler başlık üretme komutuna referans olur.
 app.get('/kanallar/trendler', requireAdmin, async (req, res) => {
@@ -1095,28 +1098,58 @@ app.post('/api/kanal/:id/bilgi', adminApi, kJson, async (req, res) => {
     res.status(502).json({ error: "YouTube'dan bilgi alınamadı. Biraz sonra tekrar dene." });
   }
 });
-// Benzer kanallar: aynı konuda video yükleyen kanallar (24 saat saklanır)
+// Kayıt oluşturmadan bir YouTube kanalını örnek al.
+app.post('/api/kanal/benzer', adminApi, kJson, async (req, res) => {
+  const q = str(req.body?.q).trim();
+  if (!kanalyt.parseRef(q)) return res.status(400).json({ error: 'Kanal bağlantısı, @kullanıcı adı veya kanal kimliği gir.' });
+  if (!postgen.youtubeOn()) return res.status(503).json({ error: 'Benzer kanallar için YOUTUBE_API_KEY gerekli.' });
+  if (tooMany('kbz' + req.user.id, 20, HOUR)) return res.status(429).json({ error: 'Çok sık aradın. Biraz bekle.' });
+  let st, sim;
+  try {
+    const id = await kanalyt.resolveChannel(q);
+    st = id && await kanalyt.fetchStats(id);
+    if (!st) return res.status(404).json({ error: 'YouTube kanalı bulunamadı.' });
+    sim = await kanalyt.similarChannels(st);
+  } catch {
+    return res.status(502).json({ error: "YouTube'dan kanal bilgileri alınamadı. Biraz sonra tekrar dene." });
+  }
+  return sendSimilar(res, sim, toInt(req.body.hubId), st.title);
+});
+
+function freshSimilar(raw) {
+  try {
+    const sim = JSON.parse(raw || 'null');
+    return Array.isArray(sim?.channels) && Date.now() - sim.at < 24 * HOUR ? sim : null;
+  } catch { return null; }
+}
+// Kayıtlı kanalların sonuçları 24 saat saklanır.
 app.post('/api/kanal/:id/benzer', adminApi, kJson, async (req, res) => {
   const c = await one(kq.channel, [toInt(req.params.id)]);
   if (!c) return res.status(404).json({ error: 'Kanal bulunamadı.' });
-  const st = kanalyt.parse(c.stats);
-  if (!c.yt_id || !st) return res.status(400).json({ error: "Önce kanalı YouTube'a bağla." });
-  let sim = null;
-  try { sim = JSON.parse(c.similar_json || 'null'); } catch { /* yoksay */ }
-  const fresh = sim && Array.isArray(sim.channels) && Date.now() - sim.at < 24 * HOUR;
-  if (!fresh || (req.body && req.body.yenile)) {
+  let st = kanalyt.parse(c.stats);
+  if (!c.yt_id) return res.status(400).json({ error: "Önce kanalı YouTube'a bağla." });
+  let sim = freshSimilar(c.similar_json);
+  if (!sim && req.body?.cacheOnly) return res.json({ expired: true });
+  if (!sim || req.body?.yenile) {
     if (tooMany('kbz' + req.user.id, 20, HOUR)) return res.status(429).json({ error: 'Çok sık aradın. Biraz bekle.' });
-    try { sim = await kanalyt.similarChannels(st); } catch (err) {
+    try {
+      if (!st || st.id !== c.yt_id || req.body?.yenile) st = await refreshStats(c);
+      if (!st) return res.status(404).json({ error: 'YouTube kanalı bulunamadı.' });
+      sim = await kanalyt.similarChannels(st);
+    } catch (err) {
       if (err.noKey) return res.status(503).json({ error: err.message });
       console.error('kanal benzer:', err && err.message);
       return res.status(502).json({ error: "YouTube'dan benzer kanallar alınamadı. Biraz sonra tekrar dene." });
     }
     await all(kq.setSimilar, [JSON.stringify(sim), c.id]);
   }
+  return sendSimilar(res, sim, c.hub_id, st?.title || c.title);
+});
+async function sendSimilar(res, sim, hubId, sourceTitle) {
   const ids = sim.channels.map((x) => x.id);
   const added = new Map((ids.length ? await all(kq.ytIds, [ids]) : []).map((r) => [r.yt_id, r.id]));
-  res.json({ ...sim, channels: sim.channels.map((x) => ({ ...x, added: added.get(x.id) || null })), hubId: c.hub_id });
-});
+  res.json({ ...sim, channels: sim.channels.map((x) => ({ ...x, added: added.get(x.id) || null })), hubId, sourceTitle });
+}
 app.post('/api/kanal/:id/ad', adminApi, kJson, async (req, res) => {
   const title = kanal.cleanTitle(req.body && req.body.title);
   if (!title) return res.status(400).json({ error: 'Kanalın adını yaz.' });

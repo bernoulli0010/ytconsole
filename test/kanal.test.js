@@ -273,6 +273,60 @@ test('kanal bilgi: yalnızca yönetici yeniler; YouTube\'dan eklenmeyen kanal re
   await postJson(`/api/kanal/${id}/sil`, admin);
 });
 
+test('Benzer Kanallar sekmesi ve kaydetmeden keşif', async () => {
+  const url = '/kanallar?sekme=benzer';
+  const api = '/api/kanal/benzer';
+  for (const cookie of ['', member]) {
+    assert.equal((await req(url, cookie)).status, 404);
+    assert.equal((await postJson(api, cookie, {})).status, 404);
+  }
+  assert.match(await (await req('/kanallar', admin)).text(), /sekme=benzer/);
+  const html = await (await req(url, admin)).text();
+  assert.match(html, /data-discover/);
+  assert.doesNotMatch(html, /data-kn-home/);
+  assert.equal((await postJson(api, admin, { q: 'youtube.com/@%xx' })).status, 400);
+  assert.equal((await postJson(api, admin, { q: '@örnek' })).status, 503);
+  const yt = require('../kanalyt');
+  const orig = { fetchStats: yt.fetchStats, similarChannels: yt.similarChannels };
+  const q = 'UC' + 'z'.repeat(22);
+  const hubId = Number(/data-hub="(\d+)"/.exec(html)[1]);
+  process.env.YOUTUBE_API_KEY = 'test';
+  try {
+    yt.fetchStats = async id => ({ id, title: 'Örnek', videos: [] });
+    yt.similarChannels = async st => ({ query: st.id, channels: [], at: Date.now() });
+    const res = await postJson(api, admin, { q, hubId });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.hubId, hubId);
+    assert.equal(data.query, q);
+    assert.equal(data.sourceTitle, 'Örnek');
+    assert.ok(!(await (await req(url, admin)).text()).includes(q));
+  } finally { Object.assign(yt, orig); delete process.env.YOUTUBE_API_KEY; }
+});
+
+test('kayıtlı kanalın benzerleri önbellekten gelir ve yeniden aranabilir', async (t) => {
+  const yt = require('../kanalyt');
+  t.mock.method(require('../postgen'), 'channelInfo', async () => null);
+  t.mock.method(yt, 'fetchStats', async id => ({ id, at: Date.now(), title: 'Kahve', videos: [] }));
+  const find = t.mock.method(yt, 'similarChannels', async () => ({
+    at: Date.now(), query: 'kahve', channels: [{ id: 'UC' + 'q'.repeat(22), videos: [] }],
+  }));
+  const add = await postJson('/api/kanal/ekle', admin, { title: 'Kahve', ytId: 'UC' + 'x'.repeat(22) });
+  const { id } = await add.json();
+  const url = `/api/kanal/${id}/benzer`;
+  assert.equal((await (await postJson(url, admin, { cacheOnly: true })).json()).expired, true);
+  assert.equal(find.mock.callCount(), 0);
+  for (const body of [{}, { cacheOnly: true }, {}]) {
+    const data = await (await postJson(url, admin, body)).json();
+    assert.equal(data.channels.length, 1);
+    assert.equal(find.mock.callCount(), 1);
+  }
+  assert.match(await (await req('/kanallar?sekme=benzer', admin)).text(), /data-cache="1"/);
+  assert.equal((await postJson(url, admin, { yenile: true })).status, 200);
+  assert.equal(find.mock.callCount(), 2);
+  await postJson(`/api/kanal/${id}/sil`, admin, {});
+});
+
 test('kanal bilgi: benzer kanallar YouTube aramasından derlenir', async () => {
   const kanalyt = require('../kanalyt');
   const real = global.fetch;

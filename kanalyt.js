@@ -125,11 +125,13 @@ function parseRef(input) {
     try { u = new URL(/^https?:/i.test(s) ? s : 'https://' + s); } catch { return null; }
     const ch = /^\/channel\/(UC[\w-]{22})/.exec(u.pathname);
     if (ch) return { id: ch[1] };
-    const hd = /^\/@([\w.\-·]{3,100})/.exec(decodeURIComponent(u.pathname));
+    let path;
+    try { path = decodeURIComponent(u.pathname); } catch { return null; }
+    const hd = /^\/@([\p{L}\p{M}\p{N}_.·-]{3,100})(?:\/|$)/u.exec(path);
     return hd ? { handle: '@' + hd[1] } : null;
   }
   s = s.replace(/^@/, '');
-  return /^[\w.\-·]{3,100}$/.test(s) ? { handle: '@' + s } : null;
+  return /^[\p{L}\p{M}\p{N}_.·-]{3,100}$/u.test(s) ? { handle: '@' + s } : null;
 }
 
 // Girdiden YouTube kanal kimliğini (UC…) bulur; bulunamazsa null
