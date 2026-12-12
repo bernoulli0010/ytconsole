@@ -378,7 +378,7 @@
   background: linear-gradient(160deg, rgba(190, 18, 60, .16), transparent 45%), var(--surface); color: var(--text);
 }
 .kn-info-wait { margin: 0; grid-column: 1 / -1; }
-.kn-info svg, .kn-i-modal svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kn-info svg, .kn-i-modal svg, .kn-discover [data-matches] svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .kn-i-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kn-i-x { display: flex; align-items: baseline; gap: 2px; cursor: help; }
 .kn-i-x b { font-size: 26px; font-weight: 800; margin-left: 10px; }
@@ -499,8 +499,14 @@
 .kn-discover .kn-i-fbar { border: 1px solid var(--kn-line); border-radius: 14px; background: var(--kn-bg); padding: 12px; margin-top: 14px; }
 .kn-discover .kn-i-chips button { padding: 9px 14px; font-size: 14px; font-weight: 600; }
 .kn-discover .kn-i-card .kn-i-top { padding-bottom: 10px; border-bottom: 1px solid var(--kn-line); }
-.kn-discover .kn-i-card .kn-i-ring { color: #23c98d; border-color: #23c98d; }
-.kn-score { color: var(--accent-text); font-weight: 700; }
+.kn-score { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.kn-score span, .kn-source .kn-score { color: var(--accent-text); font-weight: 700; }
+.kn-i-wall .kn-source { border-color: var(--accent-text); }
+.kn-i-card .kn-i-top { flex-wrap: wrap; gap: 8px; }
+.kn-i-card .kn-i-sub span { overflow-wrap: anywhere; min-width: 0; }
+.kn-i-card .kn-i-x { font-variant-numeric: tabular-nums; }
+.kn-i-card .kn-i-x b { margin-left: 6px; }
+.kn-i-card .kn-i-btns { gap: 5px; }
 .kn-choice { cursor: pointer; text-align: left; color: var(--text); font: inherit; overflow-wrap: anywhere; }
 .kn-choice img { width: 48px; height: 48px; border-radius: 50%; }
 .kn-match-help { margin: 12px 0 18px; }
@@ -513,7 +519,10 @@
 .kn-i-card .kn-i-ava { width: 48px; height: 48px; }
 .kn-i-card .kn-i-name b { font-size: 15px; }
 .kn-i-card .kn-i-x b { font-size: 20px; }
-.kn-i-card .kn-i-ring { width: 32px; height: 32px; }
+.kn-i-card .kn-i-ring { width: 36px; height: 36px; }
+.kn-i-x .kn-i-ring { border: 1px solid #ff762e66; background: #ff762e1a; }
+.kn-i-x .kn-i-ring svg { width: 28px; height: 28px; fill: #ff6026; stroke: none; }
+.kn-i-ring path:last-child { fill: #ffda65; }
 .kn-i-card .kn-i-btn { width: 30px; height: 30px; }
 .kn-i-plus { font-size: 18px; font-weight: 700; line-height: 1; }
 .kn-i-card > * { grid-area: auto; min-width: 0; }

@@ -87,7 +87,7 @@ async function videoBatch(ids, translations = false) {
     const sn = it.snippet;
     const language = (sn.defaultAudioLanguage || sn.defaultLanguage || '').split('-')[0].toLowerCase();
     const translated = {};
-    for (const lang of ['en', 'es', 'pt', 'tr', 'de', 'fr']) {
+    for (const lang of ['en', 'es', 'pt', 'tr', 'de', 'fr', 'pl']) {
       const title = text(it.localizations?.[lang]?.title, 150);
       if (title && title !== sn.title) translated[lang] = title;
     }
@@ -261,6 +261,34 @@ function sameSeries(a, b) {
   return [...a.aliases].some(p => [...b.aliases].some(q => p === q || p.startsWith(q + ' ') || q.startsWith(p + ' ')));
 }
 
+// Sınırlı sözlük. Aynı konunun tekrarları ve çevirileri tek oy alır.
+const concepts = [
+  ['sperm whale', 'sperm whales', 'cachalote', 'cachalotes', 'kaszalot', 'kaszaloty', 'ispermeçet balinası'],
+  ['colossal squid', 'colossal squids', 'calamar colosal', 'lula colossal', 'kałamarnica kolosalna', 'kałamarnicy kolosalnej', 'devasa kalamar'],
+  ['whale', 'whales', 'ballena', 'ballenas', 'baleia', 'baleias', 'balina', 'balinalar', 'wieloryb', 'wieloryby'],
+  ['leopard seal', 'leopard seals', 'foca leopardo', 'leopar foku'],
+  ['prehistoric', 'prehistory', 'prehistoria', 'prehistórico', 'prehistórica', 'pré história', 'tarih öncesi', 'préhistoire'],
+  ['ice age', 'edad de hielo', 'era do gelo', 'buz devri', 'ère glaciaire'],
+  ['early humans', 'primeros humanos', 'premiers humains', 'ilk insanlar', 'primeiros humanos'],
+  ['years ago', 'años atrás', 'anos atrás', 'yıl önce', 'ans auparavant'],
+];
+function titleConcepts(videos) {
+  const found = new Set();
+  for (const v of videos) {
+    let title = ' ' + normalizeTitle(v.title) + ' ';
+    for (const group of concepts) {
+      for (const term of group) {
+        const phrase = ' ' + term + ' ';
+        if (!title.includes(phrase)) continue;
+        found.add(group[0]);
+        // Özel tür adı aynı zamanda genel tür olarak sayılmasın.
+        title = title.replaceAll(phrase, ' ');
+      }
+    }
+  }
+  return found;
+}
+
 // Konu, tekrarlanan başlık biçimi ve varsa yerelleştirilmiş başlıklarla aday topla.
 function queriesFor(st) {
   const videos = [...(st.videos || [])].sort((a, b) => b.views - a.views);
@@ -277,6 +305,12 @@ function queriesFor(st) {
       else for (const alias of [...pattern.aliases].slice(0, 2)) {
         const parts = alias.split('#').map(s => s.trim()).filter(Boolean);
         add(parts.map(part => part.includes(' ') ? '"' + part + '"' : part).join(' '));
+      }
+      // Seri girişinin dışındaki konuları da ara. En fazla dört sorgu.
+      const subjects = [...titleConcepts(videos.slice(0, 4))];
+      if (subjects.length >= 2) {
+        if (queries.size >= 4 && !st.keywords?.length) queries.delete(text(topicQuery(st), 100));
+        if (queries.size < 4) add(subjects.slice(0, 2).join(' '));
       }
       return [...queries];
     }
@@ -324,6 +358,7 @@ function features(st) {
   const duration = lengths.length ? (lengths[mid] + lengths[Math.floor((lengths.length - 1) / 2)]) / 2 : 0;
   return {
     series: series(st.videos || []),
+    subjects: titleConcepts(st.videos || []),
     terms: counts(terms), phrases: counts(phrases), topics: counts(topics), duration,
     language: [...counts(languages)].sort((a, b) => b[1] - a[1])[0]?.[0] || '',
     // YouTube herkese açık veride en-boy oranını vermediğinden süre bir tahmindir.
@@ -339,7 +374,9 @@ function cosine(a, b) {
 function relevance(a, b) {
   const duration = a.duration && b.duration ? Math.min(a.duration, b.duration) / Math.max(a.duration, b.duration) : 0;
   const seriesMatch = sameSeries(a.series, b.series);
-  const content = cosine(a.terms, b.terms) + cosine(a.phrases, b.phrases) + cosine(a.topics, b.topics);
+  const common = [...a.subjects].filter(k => b.subjects.has(k)).length;
+  const coverage = common >= 2 ? common / a.subjects.size : 0;
+  const content = cosine(a.terms, b.terms) + cosine(a.phrases, b.phrases) + cosine(a.topics, b.topics) + coverage;
   return { seriesMatch, content, duration };
 }
 function compareMatches(a, b) {
@@ -369,6 +406,7 @@ async function similarChannels(st) {
   const results = await Promise.allSettled(queries.map(q => yt('search', { part: 'snippet', type: 'video', q, maxResults: '50' })));
   if (results.length && results.every(r => r.status === 'rejected')) throw results[0].reason;
   const hits = new Map();
+  const leaders = new Set();
   for (const r of results) {
     const seen = new Set();
     for (const [i, it] of (r.value?.items || []).entries()) {
@@ -376,12 +414,17 @@ async function similarChannels(st) {
       if (!/^UC[\w-]{22}$/.test(cid || '') || cid === st.id) continue;
       const h = hits.get(cid) || { count: 0, weight: 0 };
       h.count++;
-      if (!seen.has(cid)) h.weight += 1 / (1 + i / 10);
+      if (!seen.has(cid)) {
+        if (seen.size < 3) leaders.add(cid);
+        h.weight += 1 / (1 + i / 10);
+      }
       seen.add(cid);
       hits.set(cid, h);
     }
   }
-  const ids = [...hits.keys()].sort((a, b) => hits.get(b).weight - hits.get(a).weight).slice(0, 24);
+  // Tek bir dilin diğer sorguların en iyi adaylarını elemesini önle.
+  const ids = [...hits.keys()].sort((a, b) => Number(leaders.has(b)) - Number(leaders.has(a))
+    || hits.get(b).weight - hits.get(a).weight).slice(0, 24);
   return { query: queries[0] || '', ...rankCandidates(st, await candidates(ids), hits), at: Date.now() };
 }
 

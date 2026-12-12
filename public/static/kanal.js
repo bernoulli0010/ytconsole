@@ -247,9 +247,18 @@
       const x = el('span', 'kn-i-x');
       const similarCard = Object.hasOwn(st, 'reach');
       x.title = similarCard ? 'Abone başına toplam izlenme' : 'Çıkış oranı: son videolarda en çok izlenenin, ortanca izlenmeye oranı';
-      const ring = el('span', 'kn-i-ring'); ring.append(icon(I.flame));
+      const ring = el('span', 'kn-i-ring');
+      const flame = icon(I.flame);
+      const core = document.createElementNS(NS, 'path');
+      core.setAttribute('d', 'M12 22a4 4 0 0 1-4-4c0-2 2-3 2-5l2 2c1-1 2-3 2-5 1 3 2 5 2 8a4 4 0 0 1-4 4Z');
+      flame.append(core);
+      ring.append(flame);
       const ratio = similarCard ? st.reach : st.outlier;
-      x.append(ring, el('b', '', Number.isFinite(ratio) ? ratio.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '–'), el('small', '', 'x'));
+      const value = Number.isFinite(ratio) ? ratio.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '';
+      x.setAttribute('role', 'img');
+      x.setAttribute('aria-label', x.title + (value ? ' ' + value + ' kat' : ' hesaplanamadı'));
+      x.append(ring, el('b', '', value || '–'));
+      if (value) x.append(el('small', '', 'x'));
       top.append(x, btns);
 
       const prof = el('div', 'kn-i-prof');
@@ -440,7 +449,7 @@
       b.replaceChildren(chips, bar, note, help, wall); draw();
     }
     function simCard(c, hubId, source = false) {
-      const card = el('article', 'kn-i-card');
+      const card = el('article', source ? 'kn-i-card kn-source' : 'kn-i-card');
       let vmode = 'pop';
       const paint = () => {
         const btns = el('div', 'kn-i-btns');
@@ -455,8 +464,10 @@
         if (discovery && !source) btns.append(tipBtn(I.shuffle, 'Bu kanalın benzerlerini bul', () => search(c.id)));
         btns.append(goBtn(c.id));
         card.replaceChildren(...cardParts(c, btns, vmode, (k) => { vmode = k; paint(); }));
-        if (source) card.querySelector('.kn-i-top').after(el('small', 'kn-score', 'Aranan kanal'));
-        if (c.seriesMatch) card.querySelector('.kn-i-top').after(el('small', 'kn-score', 'Ortak seri kalıbı'));
+        const label = source ? 'Aranan kanal' : 'Benzerlik sırası #' + c.rank;
+        const score = el('small', 'kn-score', label);
+        if (c.seriesMatch) score.append(el('span', '', 'Ortak seri kalıbı'));
+        card.querySelector('.kn-i-top').after(score);
       };
       paint();
       return card;

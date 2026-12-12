@@ -1136,7 +1136,7 @@ app.post('/api/kanal/benzer', adminApi, kJson, async (req, res) => {
 function freshSimilar(raw) {
   try {
     const sim = JSON.parse(raw || 'null');
-    return sim?.version === 4 && Array.isArray(sim.channels) && Date.now() - sim.at < 24 * HOUR ? sim : null;
+    return sim?.version === 5 && Array.isArray(sim.channels) && Date.now() - sim.at < 24 * HOUR ? sim : null;
   } catch { return null; }
 }
 // Kayıtlı kanalların sonuçları 24 saat saklanır.
@@ -1158,7 +1158,7 @@ app.post('/api/kanal/:id/benzer', adminApi, kJson, async (req, res) => {
       console.error('kanal benzer:', err && err.message);
       return res.status(502).json({ error: "YouTube'dan benzer kanallar alınamadı. Biraz sonra tekrar dene." });
     }
-    await all(kq.setSimilar, [JSON.stringify({ ...sim, version: 4 }), c.id]);
+    await all(kq.setSimilar, [JSON.stringify({ ...sim, version: 5 }), c.id]);
   }
   return sendSimilar(res, sim, c.hub_id, st?.title || c.title);
 });
