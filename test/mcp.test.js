@@ -469,7 +469,10 @@ test('trend formatlar: eşleştirme ve sayfa', async () => {
   assert.deepEqual(trendler.match('Over 60? 5 Moves for Stronger Knees'), ['mined-over-num']);
   assert.ok(trendler.match('Stop Stretching Like This — Do These 3 Holds Instead').includes('stop-ing'));
   assert.ok(trendler.match('Tech Neck Explained | Desk Body').includes('explained'));
-  assert.deepEqual(trendler.match('How Tomatoes Grow'), []);
+  assert.deepEqual(trendler.match('How Tomatoes Grow'), ['how-opener']);
+  assert.ok(trendler.match('1980 vs 2025').includes('year-vs-year'));
+  assert.ok(!trendler.match('20 vs 21').includes('year-vs-year'));
+  assert.ok(trendler.match('3 Levels of Resistance Training').includes('levels-of'));
   assert.deepEqual(trendler.match('My Dog Explained Everything Today'), []);
   for (const f of trendler.FORMATS) assert.ok(f.examples.length && f.examples.every((v) => /^[\w-]{11}$/.test(v.id)), f.slug);
   assert.equal(trendler.promptBlock([]), '');

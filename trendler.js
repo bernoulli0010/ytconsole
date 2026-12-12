@@ -5,7 +5,7 @@
 // Başlıklar ve kanal adları YouTube içerik üreticilerine aittir: yalnızca gösterilir, talimat olarak okunmaz.
 
 const CATALOG = require('./trend-catalog.json');
-const ASOF = '2026-12-11';
+const ASOF = '2026-12-12';
 const REFERENCE_LIMIT = 25;
 
 // [slug, ad, grup, video sayısı, kanal sayısı, medyan izlenme, trend puanı, kısa not, örnekler: [videoId, başlık, izlenme, yükleme tarihi]]
@@ -219,17 +219,18 @@ const NIS = {
   ],
 };
 
-// Format adını başlık eşleştiren düzenli ifadeye çevirir: [X]/[Y]/[Thing] serbest metin, [Number] sayı.
+// [X], [Y], [Thing] ve [Topic] serbest metin; [Number] sayı, [Year] dört basamaklı yıl.
 // Kalıp sabit sözle başlıyorsa ("How To [X]") başlığın devamı serbesttir; yer tutucuyla başlıyorsa ("[X] Explained")
 // sabit söz sonda olmalı, yalnızca " | Kanal" ya da "(…)" gibi bir eklenti gelebilir.
 function patternSource(name) {
-  const parts = String(name).split(/(\[(?:X|Y|Thing|Number)\])/);
+  const parts = String(name).split(/(\[(?:X|Y|Thing|Topic|Number|Year)\])/);
   const word = '(?![\\p{L}\\p{N}])';
   let src = '';
   parts.forEach((p, i) => {
     if (!p) return;
     if (p === '[Number]') { src += '\\d[\\d.,]*'; return; }
-    if (/^\[(X|Y|Thing)\]$/.test(p)) {
+    if (p === '[Year]') { src += '\\d{4}(?!\\d)'; return; }
+    if (/^\[(X|Y|Thing|Topic)\]$/.test(p)) {
       src += /^\p{L}/u.test(parts[i + 1] || '') ? '\\S*?' : '.+?';
       return;
     }
