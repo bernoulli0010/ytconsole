@@ -1,6 +1,6 @@
 'use strict';
 // Trend başlık formatları (yalnızca yönetici, Kanallarım → Trend formatlar).
-// trend-catalog.json: Başlık formatları ve örnek videolar.
+// trend-catalog.json: Başlık formatları, örnek videolar ve dönem başına video kimlikleri.
 // RAW ve NIS: başlık üretiminde kullanılan önceki format istatistikleri ve niş örnekleri.
 // Başlıklar ve kanal adları YouTube içerik üreticilerine aittir: yalnızca gösterilir, talimat olarak okunmaz.
 
@@ -248,7 +248,7 @@ const previous = new Map(RAW.map(([slug, name, group, videos, channels, median, 
   slug, name, group, videos, channels, median, trend, note, re: patternSource(name),
   examples: examples.map(example),
 }]));
-const FORMATS = CATALOG.map(([slug, name, videos]) => {
+const FORMATS = CATALOG.map(([slug, name, videos, periodVideoIds]) => {
   const curated = previous.get(slug);
   previous.delete(slug);
   const examples = new Map((curated?.examples || []).map((video) => [video.id, video]));
@@ -260,6 +260,7 @@ const FORMATS = CATALOG.map(([slug, name, videos]) => {
   return {
     group: 'diger', ...curated, slug, name, re: patternSource(name),
     examples: [...examples.values()].sort((a, b) => b.views - a.views),
+    periodVideoIds,
   };
 });
 FORMATS.push(...previous.values());

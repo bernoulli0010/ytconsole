@@ -477,4 +477,19 @@ test('trend formatlar: eşleştirme ve sayfa', async () => {
   for (const f of trendler.FORMATS) assert.ok(f.examples.length && f.examples.every((v) => /^[\w-]{11}$/.test(v.id)), f.slug);
   assert.equal(trendler.promptBlock([]), '');
   assert.equal(trendler.promptBlock(['yok']), '');
+
+  const res = await req('/kanallar/trendler', admin);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  const { formats } = JSON.parse(html.match(/<script type="application\/json" id="tr-data">(.*?)<\/script>/s)[1]);
+  assert.equal(formats.length, 345);
+  for (const format of formats) {
+    const videos = new Set(format.examples.map((video) => video.id));
+    assert.deepEqual(Object.keys(format.periodVideoIds), ['30', '90', '180', '365'], format.slug);
+    for (const ids of Object.values(format.periodVideoIds)) {
+      assert.ok(ids.length && ids.every((id) => videos.has(id)), format.slug);
+    }
+  }
+  const comparison = formats.find((format) => format.slug === 'vs-comparison');
+  assert.equal(new Set(Object.values(comparison.periodVideoIds).map((ids) => ids.join(','))).size, 4);
 });

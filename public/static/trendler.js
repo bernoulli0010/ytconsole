@@ -31,11 +31,18 @@
   let query = '';
   let hits = null;
   const normalize = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/ı/g, 'i');
-  const catalog = D.formats.map((f) => ({
-    ...f,
-    searchText: normalize([f.name, f.note, ...f.examples.flatMap((v) => [v.title, v.channel])].join(' ')),
-    matchTitle: new RegExp(f.re, 'iu'),
-  }));
+  const catalog = D.formats.map((f) => {
+    const videosById = new Map(f.examples.map((video) => [video.id, video]));
+    const periodExamples = Object.fromEntries(Object.entries(f.periodVideoIds || {}).map(([period, ids]) => [
+      period, ids.map((id) => videosById.get(id)).filter(Boolean),
+    ]));
+    return {
+      ...f,
+      periodExamples,
+      searchText: normalize([f.name, f.note, ...f.examples.flatMap((v) => [v.title, v.channel])].join(' ')),
+      matchTitle: new RegExp(f.re, 'iu'),
+    };
+  });
   const nicheText = normalize([D.niche.name, D.niche.note, ...D.niche.videos.map((v) => v.title)].join(' '));
 
   // Format adındaki [X] / [Number] yer tutucularını renklendirir
@@ -150,7 +157,7 @@
       const niche = format === D.niche;
       const inGroup = group === 'all' || group === (niche ? 'nis' : format.group) || (group === 'picked' && picked.has(format.slug));
       if (hits ? !hits.includes(format.slug) : !inGroup || !terms.every((term) => (niche ? nicheText : format.searchText).includes(term))) continue;
-      const vids = (niche ? format.videos : format.examples).filter(inPeriod);
+      const vids = niche ? format.videos.filter(inPeriod) : (format.periodExamples[days] ?? format.examples.filter(inPeriod));
       if (withExamples && !vids.length) continue;
       const views = vids.reduce((sum, video) => sum + video.views, 0);
       list.push({ format, vids, views, niche });
