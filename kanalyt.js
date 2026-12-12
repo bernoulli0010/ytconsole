@@ -55,10 +55,9 @@ function keywordList(s) {
   return out;
 }
 
-async function fromApi(id) {
-  const d = await yt('channels', { part: 'snippet,statistics,contentDetails,brandingSettings', id });
-  const c = d.items && d.items[0];
-  if (!c) return null;
+const channelParts = 'snippet,statistics,contentDetails,brandingSettings';
+function profile(c) {
+  const id = c.id;
   const sn = c.snippet || {}; const st = c.statistics || {}; const th = sn.thumbnails || {};
   const o = {
     source: 'api', id, title: text(sn.title, 100), handle: text(sn.customUrl, 60),
@@ -68,18 +67,51 @@ async function fromApi(id) {
     description: String(sn.description || '').replace(/\r/g, '').trim().slice(0, 1500),
     keywords: keywordList((c.brandingSettings && c.brandingSettings.channel && c.brandingSettings.channel.keywords) || ''),
   };
-  const uploads = c.contentDetails && c.contentDetails.relatedPlaylists && c.contentDetails.relatedPlaylists.uploads;
-  if (uploads) {
+  return o;
+}
+
+async function uploadsFor(c) {
+  const playlistId = c.contentDetails?.relatedPlaylists?.uploads;
+  if (!playlistId) return [];
+  const p = await yt('playlistItems', { part: 'contentDetails', playlistId, maxResults: String(RECENT) });
+  return (p.items || []).map(it => it.contentDetails?.videoId).filter(id => /^[\w-]{11}$/.test(id || ''));
+}
+
+async function videoBatch(ids, translations = false) {
+  const params = { part: 'snippet,statistics,contentDetails,topicDetails', id: ids.join(','), hl: 'en' };
+  if (translations) {
+    params.part += ',localizations';
+  }
+  const v = await yt('videos', params);
+  return (v.items || []).map(it => {
+    const sn = it.snippet;
+    const language = (sn.defaultAudioLanguage || sn.defaultLanguage || '').split('-')[0].toLowerCase();
+    const translated = {};
+    for (const lang of ['en', 'es', 'pt', 'tr', 'de', 'fr']) {
+      const title = text(it.localizations?.[lang]?.title, 150);
+      if (title && title !== sn.title) translated[lang] = title;
+    }
+    return {
+      id: it.id, title: text(sn.title, 150), publishedAt: time(sn.publishedAt),
+      language: /^[a-z]{2,3}$/.test(language) ? language : '',
+      english: text(sn.localized?.title, 150), translated,
+      topics: (it.topicDetails?.topicCategories || []).map(t => t.split('/').pop()),
+      views: int(it.statistics?.viewCount), duration: seconds(it.contentDetails?.duration),
+      thumb: `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg`,
+    };
+  });
+}
+
+async function fromApi(id) {
+  const d = await yt('channels', { part: channelParts, id });
+  const c = d.items?.[0];
+  if (!c) return null;
+  const o = profile(c);
+  if (c.contentDetails?.relatedPlaylists?.uploads) {
     try {
-      const p = await yt('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: String(RECENT) });
-      const ids = (p.items || []).map((it) => it.contentDetails && it.contentDetails.videoId).filter((x) => /^[\w-]{11}$/.test(x || ''));
+      const ids = await uploadsFor(c);
       if (ids.length) {
-        const v = await yt('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') });
-        o.videos = (v.items || []).map((it) => ({
-          id: it.id, title: text(it.snippet.title, 150), publishedAt: time(it.snippet.publishedAt),
-          views: int(it.statistics && it.statistics.viewCount), duration: seconds(it.contentDetails && it.contentDetails.duration),
-          thumb: `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg`,
-        })).sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+        o.videos = (await videoBatch(ids, true)).sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
       }
     } catch { /* videolar olmadan da kart gösterilir */ }
   }
@@ -173,26 +205,196 @@ function topicQuery(st) {
   return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w]) => w).join(' ');
 }
 
-// Aynı konuda video yükleyen kanalları bulur (YouTube araması: 100 + 1 birim kota)
+// Gözlenen çeviriler yalnızca arama ifadesi sağlar. Kimlik ya da sıra sabitlenmez.
+const SERIES_VARIANTS = [
+  ["Why You'd Never Want To Meet", 'Por Que Você Nunca Iria Querer Encontrar', 'Por qué nunca querrías encontrarte con'],
+];
+const normalizeTitle = s => String(s || '').toLowerCase().replace(/[’']/g, '').match(/[\p{L}\p{N}]+/gu)?.join(' ') || '';
+// Değişen sayıları yalnızca kalıp karşılaştırmasında birleştir. Özgün başlığı da ara.
+function numericOpening(top) {
+  const groups = new Map();
+  for (const v of top) {
+    const clean = String(v.title || '').toLowerCase()
+      .replace(/\b\d+(?:[.,]\d+)*(?:\s+(?:thousand|million|billion|bin|milyon|milyar))?\b/gu, ' # ');
+    const words = clean.match(/[\p{L}#]+/gu) || [];
+    const start = words.slice(0, 4);
+    if (words.length < 5 || !start.includes('#') || new Set(start).size < 4) continue;
+    const key = start.join(' ');
+    if (!groups.has(key)) groups.set(key, new Set());
+    groups.get(key).add(normalizeTitle(v.title));
+  }
+  return [...groups].filter(([, titles]) => titles.size >= 2).sort((a, b) => b[1].size - a[1].size)[0]?.[0] || '';
+}
+function series(videos) {
+  const top = [...videos].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 4);
+  if (top.length < 3) return null;
+  const numeric = numericOpening(top);
+  const prefixes = new Map();
+  for (const v of top) {
+    const words = normalizeTitle(v.title).split(' ');
+    for (let n = 4; n <= Math.min(words.length - 1, 10); n++) {
+      const prefix = words.slice(0, n).join(' ');
+      if (!prefixes.has(prefix)) prefixes.set(prefix, []);
+      prefixes.get(prefix).push(v);
+    }
+  }
+  const best = [...prefixes].filter(([, group]) => group.length >= 3)
+    .sort(([a, x], [b, y]) => y.length - x.length || b.length - a.length)[0];
+  if (!best) return numeric ? { prefix: numeric, aliases: new Set([numeric]), variants: [] } : null;
+  const [prefix, group] = best;
+  const variants = SERIES_VARIANTS.find(set => set.some(s => prefix.startsWith(normalizeTitle(s)))) || [];
+  const aliases = new Set([prefix, ...variants.map(normalizeTitle)]);
+  if (numeric) aliases.add(numeric);
+  // Otomatik dil eşleştirmesi için aynı serinin çevrilmiş başlıklarını kullan.
+  for (const lang of new Set(group.flatMap(v => Object.keys(v.translated || {})))) {
+    const translated = group.map(v => v.translated?.[lang]).filter(Boolean);
+    if (translated.length < 3) continue;
+    const words = normalizeTitle(translated[0]).split(' ');
+    while (words.length >= 4 && !translated.every(t => normalizeTitle(t).startsWith(words.join(' ') + ' '))) words.pop();
+    if (words.length >= 4) aliases.add(words.join(' '));
+  }
+  return { prefix, aliases, variants };
+}
+
+function sameSeries(a, b) {
+  if (!a || !b) return false;
+  return [...a.aliases].some(p => [...b.aliases].some(q => p === q || p.startsWith(q + ' ') || q.startsWith(p + ' ')));
+}
+
+// Konu, tekrarlanan başlık biçimi ve varsa yerelleştirilmiş başlıklarla aday topla.
+function queriesFor(st) {
+  const videos = [...(st.videos || [])].sort((a, b) => b.views - a.views);
+  const queries = new Set();
+  const add = q => { if (q) queries.add(text(q, 100)); };
+  add(topicQuery(st));
+  const lead = videos[0];
+  if (lead) {
+    add(lead.title);
+    const pattern = series(videos);
+    if (pattern) {
+      const localized = pattern.variants.filter(s => !pattern.prefix.startsWith(normalizeTitle(s)));
+      if (localized.length) localized.forEach(s => add('"' + s + '"'));
+      else for (const alias of [...pattern.aliases].slice(0, 2)) {
+        const parts = alias.split('#').map(s => s.trim()).filter(Boolean);
+        add(parts.map(part => part.includes(' ') ? '"' + part + '"' : part).join(' '));
+      }
+      return [...queries];
+    }
+    const alternatives = Object.values(lead.translated || {});
+    if (alternatives.length) add(alternatives[0]);
+    else {
+      // Tek videonun özel adını çıkarmak için en az iki başlıktaki ortak girişi ara.
+      const words = lead.title.toLowerCase().split(/\s+/);
+      let prefix = '';
+      for (let n = Math.min(8, words.length - 1); n >= 4; n--) {
+        const phrase = words.slice(0, n).join(' ');
+        if (videos.slice(1).some(v => v.title.toLowerCase().startsWith(phrase + ' '))) {
+          prefix = phrase; break;
+        }
+      }
+      add(prefix || topicQuery({ videos: videos.slice(0, 6) }));
+    }
+  }
+  return [...queries];
+}
+
+function counts(items) {
+  const map = new Map();
+  for (const word of items) if (word) map.set(word, 1 + (map.get(word) || 0));
+  return map;
+}
+function features(st) {
+  const terms = [], phrases = [], topics = [], lengths = [], languages = [];
+  for (const v of st.videos || []) {
+    const tokens = new Set();
+    for (const title of new Set([v.title, v.english, ...Object.values(v.translated || {})])) {
+      if (!title) continue;
+      const words = title.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+      for (const w of words) if (w.length > 2 && !STOP.has(w)) tokens.add(w);
+      for (let i = 2; i < words.length; i++) phrases.push(words.slice(i - 2, i + 1).join(' '));
+    }
+    terms.push(...tokens);
+    topics.push(...(v.topics || []));
+    if (v.duration > 0) lengths.push(v.duration);
+    if (v.language) languages.push(v.language);
+  }
+  for (const kw of st.keywords || []) terms.push(...(kw.toLowerCase().match(/[\p{L}]{3,}/gu) || []).filter(w => !STOP.has(w)));
+  lengths.sort((a, b) => a - b);
+  const mid = Math.floor(lengths.length / 2);
+  const duration = lengths.length ? (lengths[mid] + lengths[Math.floor((lengths.length - 1) / 2)]) / 2 : 0;
+  return {
+    series: series(st.videos || []),
+    terms: counts(terms), phrases: counts(phrases), topics: counts(topics), duration,
+    language: [...counts(languages)].sort((a, b) => b[1] - a[1])[0]?.[0] || '',
+    // YouTube herkese açık veride en-boy oranını vermediğinden süre bir tahmindir.
+    type: !duration ? '' : duration > 180 ? '1' : '2',
+  };
+}
+function cosine(a, b) {
+  let dot = 0, x = 0, y = 0;
+  for (const [k, n] of a) { x += n * n; dot += n * (b.get(k) || 0); }
+  for (const n of b.values()) y += n * n;
+  return x && y ? dot / Math.sqrt(x * y) : 0;
+}
+function relevance(a, b) {
+  const duration = a.duration && b.duration ? Math.min(a.duration, b.duration) / Math.max(a.duration, b.duration) : 0;
+  const seriesMatch = sameSeries(a.series, b.series);
+  const content = cosine(a.terms, b.terms) + cosine(a.phrases, b.phrases) + cosine(a.topics, b.topics);
+  return { seriesMatch, content, duration };
+}
+function compareMatches(a, b) {
+  if (a.seriesMatch !== b.seriesMatch) return Number(b.seriesMatch) - Number(a.seriesMatch);
+  if (a.seriesMatch && b.duration !== a.duration) return b.duration - a.duration;
+  return b.content - a.content || b.duration - a.duration || b.weight - a.weight;
+}
+function reach(st) {
+  return st.subscribers > 0 && Number.isFinite(st.views) ? Math.round(10 * st.views / st.subscribers) / 10 : null;
+}
+
+// 24 kanal için tek profil isteği, oynatma listeleri ve en fazla 6 video grubu.
+async function candidates(ids) {
+  if (!ids.length) return [];
+  const data = await yt('channels', { part: channelParts, id: ids.join(','), maxResults: '50' });
+  const rows = (data.items || []).filter(c => ids.includes(c.id));
+  const lists = await Promise.all(rows.map(c => uploadsFor(c).catch(() => [])));
+  const idsAll = [...new Set(lists.flat())], batches = [];
+  for (let i = 0; i < idsAll.length; i += 50) batches.push(videoBatch(idsAll.slice(i, i + 50)));
+  const videos = new Map((await Promise.all(batches)).flat().map(v => [v.id, v]));
+  return rows.map((c, i) => finish({ ...profile(c), videos: lists[i].map(id => videos.get(id)).filter(Boolean) }));
+}
+
 async function similarChannels(st) {
   if (!key()) { const e = new Error('Benzer kanallar için YOUTUBE_API_KEY gerekli.'); e.noKey = true; throw e; }
-  const query = topicQuery(st);
-  if (!query) return { query: '', channels: [], at: Date.now() };
-  const d = await yt('search', { part: 'snippet', type: 'video', q: query, maxResults: '50' });
+  const queries = queriesFor(st);
+  const results = await Promise.allSettled(queries.map(q => yt('search', { part: 'snippet', type: 'video', q, maxResults: '50' })));
+  if (results.length && results.every(r => r.status === 'rejected')) throw results[0].reason;
   const hits = new Map();
-  for (const it of d.items || []) {
-    const cid = it.snippet && it.snippet.channelId;
-    if (!/^UC[\w-]{22}$/.test(cid || '') || cid === st.id) continue;
-    hits.set(cid, (hits.get(cid) || 0) + 1);
+  for (const r of results) {
+    const seen = new Set();
+    for (const [i, it] of (r.value?.items || []).entries()) {
+      const cid = it.snippet?.channelId;
+      if (!/^UC[\w-]{22}$/.test(cid || '') || cid === st.id) continue;
+      const h = hits.get(cid) || { count: 0, weight: 0 };
+      h.count++;
+      if (!seen.has(cid)) h.weight += 1 / (1 + i / 10);
+      seen.add(cid);
+      hits.set(cid, h);
+    }
   }
-  const ids = [...hits.entries()].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([cid]) => cid);
-  // Her kanalın kartı (profil + son videolar) ayrı çekilir: kanal başına 3 birim
-  const cards = await Promise.all(ids.map((cid) => fromApi(cid).catch(() => null)));
-  const channels = cards.filter(Boolean).map((c) => {
-    delete c.description; delete c.keywords;
-    return { ...c, videos: c.videos.slice(0, 8), hits: hits.get(c.id) || 0 };
-  });
-  return { query, channels, at: Date.now() };
+  const ids = [...hits.keys()].sort((a, b) => hits.get(b).weight - hits.get(a).weight).slice(0, 24);
+  return { query: queries[0] || '', ...rankCandidates(st, await candidates(ids), hits), at: Date.now() };
+}
+
+function rankCandidates(st, cards, hits = new Map()) {
+  const source = features(st);
+  const channels = cards.filter(c => c.id !== st.id).map(({ description, keywords, ...c }) => {
+    const f = features({ ...c, keywords }), h = hits.get(c.id) || { count: 0, weight: 0 };
+    const match = relevance(source, f);
+    return { ...c, hits: h.count, ...match, weight: h.weight, reach: reach(c), language: f.language, type: f.type };
+  }).sort(compareMatches).map(({ content, weight, duration, ...c }, i) => ({ ...c, rank: i + 1 }));
+  const { description, keywords, ...sourceCard } = st;
+  sourceCard.reach = reach(st);
+  return { sourceId: st.id, sourceCard, channels };
 }
 
 // Veritabanındaki JSON'u güvenli biçimde geri okur
@@ -203,4 +405,4 @@ function parse(s) {
   return o;
 }
 
-module.exports = { fetchStats, resolveChannel, parseRef, similarChannels, topicQuery, keywordList, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };
+module.exports = { fetchStats, resolveChannel, parseRef, similarChannels, rankCandidates, topicQuery, keywordList, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };

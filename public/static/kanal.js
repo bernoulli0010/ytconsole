@@ -244,9 +244,12 @@
     // Bir kanal kartının parçaları: üst şerit (oran + düğmeler), profil, video başlığı, video ızgarası
     function cardParts(st, btns, vmode, onMode) {
       const top = el('div', 'kn-i-top');
-      const x = el('span', 'kn-i-x'); x.title = 'Çıkış oranı: son videolarda en çok izlenenin, ortanca izlenmeye oranı';
+      const x = el('span', 'kn-i-x');
+      const similarCard = Object.hasOwn(st, 'reach');
+      x.title = similarCard ? 'Abone başına toplam izlenme' : 'Çıkış oranı: son videolarda en çok izlenenin, ortanca izlenmeye oranı';
       const ring = el('span', 'kn-i-ring'); ring.append(icon(I.flame));
-      x.append(ring, el('b', '', st.outlier ? String(st.outlier).replace('.', ',') : '–'), el('small', '', 'x'));
+      const ratio = similarCard ? st.reach : st.outlier;
+      x.append(ring, el('b', '', Number.isFinite(ratio) ? ratio.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '–'), el('small', '', 'x'));
       top.append(x, btns);
 
       const prof = el('div', 'kn-i-prof');
@@ -342,20 +345,28 @@
     }
     // Benzer kanallar: tam kartlar, hazır filtreler ve sıralama
     const FILTERS = [
-      ['all', 'Tümü', () => true],
-      ['new', 'Yeni kanallar', (c) => c.createdAt && Date.now() - c.createdAt < 365 * 86400000],
-      ['viral', 'Çok çıkış yapan', (c) => (c.outlier || 0) >= 3],
+      ['all', 'En benzer', () => true, 'similarity_desc'],
+      ['new', 'Taze nişler', (c) => c.createdAt && Date.now() - c.createdAt < 365 * 86400000, 'young'],
+      ['subs', 'Çok aboneliler', c => c.subscribers >= 100000, 'subs'],
+      ['big', 'Yüksek izlenme', (c) => (c.views || 0) >= 1000000, 'views'],
+      ['viral', 'Yükselenler', (c) => (c.outlier || 0) >= 3, 'outlier'],
       ['small', 'Küçük kanallar', (c) => c.subscribers !== null && c.subscribers < 10000],
-      ['big', 'Yüksek izlenme', (c) => (c.views || 0) >= 1000000],
     ];
     const SORTS = [
-      ['sim', 'Benzerlik (azalan)', (a, b) => b.hits - a.hits],
+      ['similarity_desc', 'Benzerlik (azalan)', (a, b) => a.rank - b.rank],
+      ['reach', 'Abone başına izlenme (azalan)', (a, b) => (b.reach ?? -1) - (a.reach ?? -1)],
       ['outlier', 'Çıkış oranı (azalan)', (a, b) => (b.outlier || 0) - (a.outlier || 0)],
       ['subs', 'Abone (azalan)', (a, b) => (b.subscribers || 0) - (a.subscribers || 0)],
       ['views', 'İzlenme (azalan)', (a, b) => (b.views || 0) - (a.views || 0)],
       ['young', 'En yeni kanal', (a, b) => (b.createdAt || 0) - (a.createdAt || 0)],
     ];
-    let simState = { filter: 'all', sort: 'sim' };
+    const params = new URLSearchParams(discovery ? location.search : '');
+    const simState = {
+      filter: FILTERS.find(f => f[0] === params.get('preset'))?.[0] || 'all',
+      sort: SORTS.find(f => f[0] === params.get('sort_by'))?.[0] || 'similarity_desc',
+      type: ['1', '2'].includes(params.get('type')) ? params.get('type') : '',
+      lang: params.get('lang') || '',
+    };
     async function similar(e, again) {
       const b = openModal('Benzer Kanallar'); modal.classList.add('wide');
       b.append(el('p', 'muted small', 'Benzer kanallar aranıyor… (ilk aramada birkaç saniye sürebilir)'));
@@ -370,25 +381,65 @@
       SORTS.forEach(([k, t]) => { const o = el('option', '', t); o.value = k; o.selected = k === simState.sort; sel.append(o); });
       const again2 = el('button', 'btn ghost', 'Yeniden ara'); again2.type = 'button'; again2.addEventListener('click', retry);
       const right = el('div', 'kn-i-fright'); right.append(sel, again2);
-      bar.append(chips, right);
+      const choice = (label, items, key) => {
+        const field = el('select', 'kn-i-sel');
+        field.setAttribute('aria-label', label);
+        field.append(new Option(label, ''));
+        for (const [value, name] of items) field.append(new Option(name, value));
+        field.value = simState[key];
+        if (!field.value) field.selectedIndex = 0;
+        simState[key] = field.value;
+        field.onchange = () => { simState[key] = field.value; draw(); };
+        return field;
+      };
+      const type = choice('İçerik tipi', [['1', 'Yatay'], ['2', 'Kısa video']], 'type');
+      const languages = [...new Set(j.channels.map(c => c.language).filter(Boolean))].sort();
+      const names = new Intl.DisplayNames(['tr'], { type: 'language' });
+      const lang = choice('Dil', languages.map(k => [k, names.of(k) || k]), 'lang');
+      const clear = el('button', 'btn ghost', 'Tümünü temizle');
+      clear.type = 'button';
+      clear.onclick = () => {
+        simState.type = type.value = simState.lang = lang.value = '';
+        simState.filter = 'all'; simState.sort = sel.value = 'similarity_desc'; draw();
+      };
+      const fields = el('div', 'kn-i-fright');
+      fields.append(type, lang, clear);
+      bar.append(fields, right);
       const note = el('p', 'muted small', j.query ? `"${j.query}" konusunda video yükleyen kanallar · ${new Date(j.at).toLocaleString('tr-TR')}` : 'Kanalın konusu çıkarılamadı.');
       const wall = el('div', 'kn-i-wall');
       const draw = () => {
         chips.querySelectorAll('button').forEach((x) => x.remove());
-        FILTERS.forEach(([k, t, fn]) => {
-          const n = j.channels.filter(fn).length;
+        const pool = j.channels.filter(c => (!simState.type || c.type === simState.type) && (!simState.lang || c.language === simState.lang));
+        FILTERS.forEach(([k, t, fn, sort]) => {
+          const n = pool.filter(fn).length;
           const c = el('button', k === simState.filter ? 'on' : '', `${t} ${n}`); c.type = 'button';
-          c.addEventListener('click', () => { simState.filter = k; draw(); }); chips.append(c);
+          c.setAttribute('aria-pressed', String(k === simState.filter));
+          c.addEventListener('click', () => { simState.filter = k; simState.sort = sel.value = sort || 'similarity_desc'; draw(); }); chips.append(c);
         });
         const fn = FILTERS.find((f) => f[0] === simState.filter)[2];
-        const list = j.channels.filter(fn).sort(SORTS.find((x) => x[0] === simState.sort)[2]);
+        const list = pool.filter(fn).sort(SORTS.find((x) => x[0] === simState.sort)[2]);
+        if (discovery && j.sourceId) {
+          const url = new URL(location.href);
+          const values = { sekme: 'benzer', handle: j.sourceId, sort_by: simState.sort, type: simState.type,
+            lang: simState.lang, preset: simState.filter === 'all' ? '' : simState.filter };
+          for (const [key, value] of Object.entries(values)) {
+            if (value) url.searchParams.set(key, value); else url.searchParams.delete(key);
+          }
+          history.replaceState(null, '', url);
+        }
         wall.replaceChildren(...list.map((c) => simCard(c, j.hubId)));
+        if (discovery && j.sourceCard) wall.prepend(simCard(j.sourceCard, j.hubId, true));
         if (!list.length) wall.append(el('p', 'muted small', j.channels.length ? 'Bu filtreye uyan kanal yok.' : 'Benzer kanal bulunamadı. Başka bir kanal dene.'));
       };
       sel.addEventListener('change', () => { simState.sort = sel.value; draw(); });
-      b.replaceChildren(bar, note, wall); draw();
+      const help = el('details', 'kn-match-help muted small');
+      help.append(el('summary', '', 'Benzerlik ve filtreler nasıl hesaplanıyor?'),
+        el('p', '', 'Son 12 videonun en çok izlenen dördünde üç başlık aynı şekilde başlıyorsa veya iki farklı başlık aynı sayısal kalıbı kullanıyorsa benzer seriler aranır. Ortak serilerde video süreleri yakın kanallar öne çıkar. Diğerleri başlık, etiket ve konu ortaklığına göre sıralanır. Alev simgesi abone başına toplam izlenmeyi gösterir.'),
+        el('p', '', 'Ortanca süre 3 dakikayı geçiyorsa yatay, diğerleri kısa video olarak tahmin edilir. Dil, videolarda en sık bildirilen dildir. Bilgisi eksik kanallar ilgili filtre seçildiğinde gizlenir.'),
+        el('p', '', 'Taze nişler son bir yılda açılan kanalları, yükselenler çıkış oranı en az 3 olanları gösterir. Abone eşiği 100 bin, izlenme eşiği 1 milyondur.'));
+      b.replaceChildren(chips, bar, note, help, wall); draw();
     }
-    function simCard(c, hubId) {
+    function simCard(c, hubId, source = false) {
       const card = el('article', 'kn-i-card');
       let vmode = 'pop';
       const paint = () => {
@@ -401,9 +452,11 @@
           add.replaceChildren(el('span', 'kn-i-plus', '+'));
           btns.append(add);
         }
-        if (discovery) btns.append(tipBtn(I.shuffle, 'Bu kanalın benzerlerini bul', () => search(c.id)));
+        if (discovery && !source) btns.append(tipBtn(I.shuffle, 'Bu kanalın benzerlerini bul', () => search(c.id)));
         btns.append(goBtn(c.id));
         card.replaceChildren(...cardParts(c, btns, vmode, (k) => { vmode = k; paint(); }));
+        if (source) card.querySelector('.kn-i-top').after(el('small', 'kn-score', 'Aranan kanal'));
+        if (c.seriesMatch) card.querySelector('.kn-i-top').after(el('small', 'kn-score', 'Ortak seri kalıbı'));
       };
       paint();
       return card;
@@ -455,10 +508,26 @@
       }
       try {
         const j = saved ? await post(`/api/kanal/${saved.value}/benzer`, { cacheOnly, yenile })
-          : await post('/api/kanal/benzer', { q, hubId: discovery.dataset.hub });
+          : await post('/api/kanal/benzer', { q, hubId: discovery.dataset.hub, yenile });
         if (j.expired) { status.textContent = ''; return; }
+        if (j.choices) {
+          status.textContent = 'Hangi kanalın benzerlerini görmek istiyorsun?';
+          const choices = el('div', 'kn-i-wall');
+          for (const item of j.choices) {
+            const button = el('button', 'kn-i-card kn-choice');
+            button.type = 'button';
+            if (item.thumb) {
+              const img = el('img'); img.src = item.thumb; img.alt = ''; img.referrerPolicy = 'no-referrer';
+              button.append(img);
+            }
+            button.append(el('b', '', item.title), el('small', 'muted', item.description || item.id));
+            button.onclick = () => search(item.id);
+            choices.append(button);
+          }
+          results.append(choices);
+          return;
+        }
         status.textContent = (cacheOnly ? 'Rastgele keşif · ' : '') + j.sourceTitle + ' · ' + j.channels.length + ' benzer kanal';
-        simState.filter = 'all';
         showMatches(results, j, () => search(q, false, true));
       } catch (err) { status.textContent = err.message; }
       finally {
@@ -482,7 +551,8 @@
         search(pick(seeds.filter(q => q !== form.elements.q.value)));
       });
       const cached = options.filter(o => o.dataset.cache === '1');
-      if (cached.length) search(pick(cached).dataset.yt, true);
+      if (params.get('handle')) search(params.get('handle'));
+      else if (cached.length) search(pick(cached).dataset.yt, true);
       return;
     }
     render();

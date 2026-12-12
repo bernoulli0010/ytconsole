@@ -327,6 +327,117 @@ test('kayıtlı kanalın benzerleri önbellekten gelir ve yeniden aranabilir', a
   await postJson(`/api/kanal/${id}/sil`, admin, {});
 });
 
+test('Depth Theory adı kaynak kartına dönüşür, aynı adlı kanallar kullanıcıya sorulur', async t => {
+  const id = 'UCskKty8VpO8S7eLX0xU_u3A', title = 'Depth Theory';
+  const yt = require('../kanalyt');
+  const choices = [{ id, title }];
+  t.mock.method(require('../postgen'), 'searchChannels', async () => choices);
+  t.mock.method(yt, 'fetchStats', async channelId => ({ id: channelId, title, videos: [] }));
+  const run = t.mock.method(yt, 'similarChannels', async st => ({
+    sourceId: st.id, sourceCard: st, channels: [], at: Date.now(),
+  }));
+  process.env.YOUTUBE_API_KEY = 'test';
+  try {
+    const find = async q => (await postJson('/api/kanal/benzer', admin, { q })).json();
+    const data = await find(title);
+    assert.equal(data.sourceCard.id, id);
+    assert.equal(data.sourceTitle, title);
+    assert.equal((await find(id)).sourceCard.title, title);
+    assert.equal(run.mock.callCount(), 1);
+    choices.push({ id: 'UC' + 'c'.repeat(22), title });
+    assert.deepEqual((await find(title)).choices, choices);
+    assert.equal(run.mock.callCount(), 1);
+  } finally { delete process.env.YOUTUBE_API_KEY; }
+});
+
+test('seri eşleşmesi tekil kopyanın önündedir, alev toplam izlenmeyi aboneye böler', () => {
+  const { rankCandidates } = require('../kanalyt');
+  const make = (id, prefix, duration) => ({
+    id, videos: ['A', 'B', 'C', 'D'].map((suffix, i) => ({ title: prefix + ' ' + suffix, duration, views: 100 - i })),
+  });
+  const seed = make('seed', "Why You’d Never Want To Meet", 900);
+  seed.views = 20400000; seed.subscribers = 45100;
+  const first = make('one', 'Por Que Você Nunca Iria Querer Encontrar', 760);
+  const second = make('two', 'Por qué nunca querrías encontrarte con', 600);
+  const single = make('three', 'A different topic every week', 900);
+  single.videos[0].title = seed.videos[0].title;
+  single.subscribers = 0; single.views = 300;
+  const result = rankCandidates(seed, [single, second, first, seed]);
+  assert.deepEqual(result.channels.map(c => [c.id, c.seriesMatch]), [['one', true], ['two', true], ['three', false]]);
+  assert.equal(result.sourceCard.reach, 452.3);
+  assert.equal(result.channels[2].reach, null);
+  const original = make('original', 'Inside the workshop of', 480);
+  original.videos.forEach((v, i) => { v.translated = { tr: 'Bu hafta atölyesine girdiğimiz ' + i }; });
+  const tr = make('tr', 'Bu hafta atölyesine girdiğimiz', 500);
+  assert.equal(rankCandidates(original, [tr]).channels[0].seriesMatch, true);
+});
+
+test('sayısal seri, ondalık ve binlik ayırıcıları ile ölçek değişse de eşleşir', async t => {
+  const yt = require('../kanalyt');
+  const channel = (id, titles) => ({
+    id, videos: titles.map((title, i) => ({ title, duration: 1200, views: 4 - i })),
+  });
+  const source = channel('seed', ['Glacier story', 'Life 20,000 Years Ago | Snow', 'Life 20,000 Years Ago | Ice', 'Winter']);
+  const related = channel('related', ['Another story', 'Life 2.6 Million Years Ago | Hunt', 'Life 4.8 Million Years Ago | Rain']);
+  const unrelated = channel('other', ['Winter', 'Life 20,000 Years Ago | Ice', 'Life 20,000 Years Ago | Ice']);
+  const { channels } = yt.rankCandidates(source, [unrelated, related]);
+  assert.deepEqual(channels.map(c => [c.id, c.seriesMatch]), [['related', true], ['other', false]]);
+  const queries = [];
+  t.mock.method(global, 'fetch', async url => {
+    queries.push(new URL(url).searchParams.get('q'));
+    return { ok: true, json: async () => ({ items: [] }) };
+  });
+  process.env.YOUTUBE_API_KEY = 'test';
+  try {
+    await yt.similarChannels(source);
+    assert.ok(queries.includes('life "years ago"'));
+    assert.ok(queries.every(q => !q.includes('#')));
+  } finally { delete process.env.YOUTUBE_API_KEY; }
+});
+
+test('benzerlik, sık görünen alakasız kanalın önüne çevrilmiş başlık ve konu eşleşmesini taşır', async t => {
+  const source = 'UCskKty8VpO8S7eLX0xU_u3A';
+  const url = '/kanallar?handle=' + source + '&sort_by=similarity_desc&type=1';
+  assert.match(await (await req(url, admin)).text(), /data-discover/);
+  const a = 'UC' + 'a'.repeat(22), b = 'UC' + 'b'.repeat(22);
+  const title = 'Why whales dive so deep', translated = 'Por que as baleias mergulham tão fundo';
+  const queries = [];
+  t.mock.method(global, 'fetch', async raw => {
+    const u = new URL(raw), ids = u.searchParams.get('id')?.split(',');
+    let items;
+    switch (u.pathname.split('/').pop()) {
+      case 'search':
+        queries.push(u.searchParams.get('q'));
+        items = [b, b, b, a, source].map(channelId => ({ snippet: { channelId } }));
+        break;
+      case 'channels':
+        items = ids.map(id => ({ id, snippet: { title: id }, contentDetails: { relatedPlaylists: { uploads: id } } }));
+        break;
+      case 'playlistItems':
+        items = [{ contentDetails: { videoId: u.searchParams.get('playlistId').slice(-11) } }];
+        break;
+      case 'videos':
+        items = ids.map(id => id.startsWith('a') ? {
+          id, snippet: { title: translated, defaultAudioLanguage: 'pt-BR' },
+          contentDetails: { duration: 'PT12M' }, topicDetails: { topicCategories: ['https://en.wikipedia.org/wiki/Wildlife'] },
+        } : { id, snippet: { title: 'Recipe for dinner', defaultLanguage: 'en' }, contentDetails: { duration: 'PT20S' } });
+        break;
+      default: throw Error('Beklenmeyen istek');
+    }
+    return { ok: true, json: async () => ({ items }) };
+  });
+  process.env.YOUTUBE_API_KEY = 'test';
+  try {
+    const result = await require('../kanalyt').similarChannels({ id: source, videos: [
+      { title, translated: { pt: translated }, topics: ['Wildlife'], duration: 720 },
+    ] });
+    assert.ok(queries.includes(translated));
+    assert.deepEqual(result.channels.map(c => [c.id, c.type, c.language]), [[a, '1', 'pt'], [b, '2', 'en']]);
+    assert.deepEqual(result.channels.map(c => c.rank), [1, 2]);
+    assert.equal(result.sourceId, source);
+  } finally { delete process.env.YOUTUBE_API_KEY; }
+});
+
 test('kanal bilgi: benzer kanallar YouTube aramasından derlenir', async () => {
   const kanalyt = require('../kanalyt');
   const real = global.fetch;
@@ -337,8 +448,8 @@ test('kanal bilgi: benzer kanallar YouTube aramasından derlenir', async () => {
     const ok = (o) => ({ ok: true, status: 200, json: async () => o });
     if (u.pathname.endsWith('/search')) return ok({ items: [A, B, A, SELF].map((channelId) => ({ snippet: { channelId } })) });
     if (u.pathname.endsWith('/channels')) {
-      const id = u.searchParams.get('id');
-      return ok({ items: [{ id, snippet: { title: 'Kanal ' + id.slice(2, 3), customUrl: '@k' + id.slice(2, 3), publishedAt: '2025-01-01T00:00:00Z', thumbnails: {} }, statistics: { subscriberCount: id === A ? '500' : '90000', viewCount: '1000', videoCount: '3' }, contentDetails: {} }] });
+      const ids = u.searchParams.get('id').split(',');
+      return ok({ items: ids.map(id => ({ id, snippet: { title: 'Kanal ' + id.slice(2, 3), customUrl: '@k' + id.slice(2, 3), publishedAt: '2025-01-01T00:00:00Z', thumbnails: {} }, statistics: { subscriberCount: id === A ? '500' : '90000', viewCount: '1000', videoCount: '3' }, contentDetails: {} })) });
     }
     return ok({ items: [] });
   };

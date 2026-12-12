@@ -496,6 +496,16 @@
 .kn-discover [role=status] { margin: 24px 0 16px; font-weight: 700; overflow-wrap: anywhere; }
 .kn-discover .kn-i-wall { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
 .kn-discover .kn-i-fright { flex-wrap: wrap; }
+.kn-discover .kn-i-fbar { border: 1px solid var(--kn-line); border-radius: 14px; background: var(--kn-bg); padding: 12px; margin-top: 14px; }
+.kn-discover .kn-i-chips button { padding: 9px 14px; font-size: 14px; font-weight: 600; }
+.kn-discover .kn-i-card .kn-i-top { padding-bottom: 10px; border-bottom: 1px solid var(--kn-line); }
+.kn-discover .kn-i-card .kn-i-ring { color: #23c98d; border-color: #23c98d; }
+.kn-score { color: var(--accent-text); font-weight: 700; }
+.kn-choice { cursor: pointer; text-align: left; color: var(--text); font: inherit; overflow-wrap: anywhere; }
+.kn-choice img { width: 48px; height: 48px; border-radius: 50%; }
+.kn-match-help { margin: 12px 0 18px; }
+.kn-match-help summary { cursor: pointer; }
+.kn-i-modal .kn-i-fright { flex-wrap: wrap; }
 .kn-discover [data-matches] > p { overflow-wrap: anywhere; }
 .kn-i-card { display: grid; gap: 12px; align-content: start; padding: 14px; border-radius: 16px; border: 1px solid var(--border); background: linear-gradient(170deg, rgba(190, 18, 60, .16), transparent 40%), var(--kn-card); }
 .kn-i-card:hover { border-color: rgba(184, 50, 90, .6); }
