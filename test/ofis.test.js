@@ -76,6 +76,40 @@ test('ofis: canlı pano yalnızca yöneticiye veri verir', async () => {
   assert.ok(snap.rev);
 });
 
+test('ofis: her adresin ve video aşamasının kalıcı sorumlusu var', () => {
+  const o = require('../ofis');
+  for (const r of o.routesOf(app)) assert.ok(o.ownerOf(r.path, o.AGENTS), r.path);
+  for (const stage of require('../kanal').STAGE_IDS) assert.ok(o.AGENTS.some(a => a.stat === stage), stage);
+});
+
+test('ofis: yerel raporlar, yönlendirme, hat uyarısı ve geçmiş', async () => {
+  const url = '/api/ofis/rapor';
+  const send = (request, agent, cookie = admin) => fetch(base + url, {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ request, agent }),
+  });
+  for (const cookie of ['', member]) {
+    assert.equal((await get(url, cookie)).status, 404);
+    assert.equal((await send('özet', '', cookie)).status, 404);
+  }
+  assert.equal((await send('  ')).status, 400);
+  assert.equal((await send('özet', 'yok')).status, 400);
+  const db = require('../db');
+  const channel = await db.one("INSERT INTO forum.yt_channels(title,created_at) VALUES ('Deneme',1) RETURNING id");
+  await db.query(`INSERT INTO forum.yt_tasks(channel_id,title,stage,created_at,updated_at,hatti)
+    VALUES ($1,'Deneme videosu','editing',1,1,$2)`, [channel.id, JSON.stringify({durum:'soru', istek:{adim:'final'}, soru:{metin:'Nasıl?'}})]);
+  const snap = await (await get('/api/ofis', admin)).json();
+  assert.equal(snap.agents.find(a => a.id === 'baris').status.label, '1 soru');
+  assert.equal(snap.stats.pipeline, 1);
+  assert.equal((await (await send('Genel durum')).json()).agent, 'Oya');
+  assert.equal((await (await send('Onay bekleyenler')).json()).agent, 'Orhan');
+  assert.equal((await (await send('Genel durum', 'kaya')).json()).agent, 'Kaya');
+  const result = await (await send('Kurgudaki kartlar')).json();
+  assert.equal(result.agent, 'Eren');
+  assert.match(result.report, /1 kurgu kartı/);
+  assert.match(result.report, /Deneme videosu/);
+  assert.deepEqual((await (await get(url, admin)).json())[0], result);
+});
+
 test('ofis: sunucuya eklenen yeni özellik kendiliğinden yeni çalışan olur', async () => {
   const before = await (await get('/api/ofis', admin)).json();
   app.get('/canli-yayin', (req, res) => res.end());

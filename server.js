@@ -11,6 +11,7 @@ const thumb = require('./thumb');
 const postgen = require('./postgen');
 const stil = require('./stil');
 const ofis = require('./ofis');
+const reports = require('./ofis-rapor');
 const fish = require('./fish');
 const kanal = require('./kanal');
 const kanalyt = require('./kanalyt');
@@ -739,11 +740,35 @@ app.post('/api/stil/cevap', thumbApi, express.json({ limit: '200kb' }), (req, re
 // Forumun her parçası bir ofis çalışanı olarak gösterilir. Sunucuya eklenen yeni
 // adresler kendiliğinden yeni çalışan olur; pano /api/ofis ile canlı tazelenir. Konum etiketi verilmez.
 async function ofisData() {
-  const [st, pending, sessions, online, kc] = await Promise.all([one(q.stats), one(q.countPending), one(q.countSessions, [Date.now()]), onlineStats(), one(kq.counts)]);
-  const stats = { users: st.users, threads: st.threads, posts: st.posts, pending: pending.c, sessions: sessions.c, online: online.total, channels: kc.channels, ytTasks: kc.tasks };
+  const [st, pending, sessions, online, kc, hats] = await Promise.all([one(q.stats), one(q.countPending), one(q.countSessions, [Date.now()]), onlineStats(), one(kq.counts), all(kq.officeHats)]);
+  const stats = { users: st.users, threads: st.threads, posts: st.posts, pending: pending.c, sessions: sessions.c, online: online.total, ...kc, ytTasks: kc.tasks, pipeline: 0, questions: 0, errors: 0 };
+  for (const row of hats) {
+    let state;
+    try { state = JSON.parse(row.hatti); } catch { stats.errors++; continue; }
+    const h = kanal.cleanHat(state);
+    if (h.durum === 'hata') stats.errors++;
+    if (h.durum === 'soru' && h.soru && !h.cevap) stats.questions++;
+    if (h.istek) stats.pipeline++;
+  }
   const flags = { google: google.enabled(), mail: mail.enabled(), youtube: thumb.youtubeOn(), fish: fish.enabled() };
   return { stats, flags };
 }
+app.get('/api/ofis/rapor', adminApi, async (req, res) => {
+  const rows = await all('SELECT agent, request, report, created_at FROM forum.office_reports WHERE user_id = $1 ORDER BY id DESC LIMIT 10', [req.user.id]);
+  res.json(rows);
+});
+app.post('/api/ofis/rapor', adminApi, express.json({ limit: '4kb' }), async (req, res) => {
+  const request = typeof req.body?.request === 'string' ? req.body.request.trim() : '';
+  const staff = ofis.staff(app);
+  const agent = req.body?.agent ? staff.find((a) => a.id === req.body.agent) : reports.choose(staff, request);
+  if (!agent || !request || request.length > 300) return res.status(400).json({ error: 'Ajanı ve rapor isteğini kontrol et.' });
+  const { flags, stats } = await ofisData();
+  const report = await reports.build(agent, staff, flags, stats, all);
+  const row = await one(`INSERT INTO forum.office_reports(user_id, created_at, agent, request, report)
+    VALUES ($1, $2, $3, $4, $5) RETURNING agent, request, report, created_at`, [req.user.id, Date.now(), agent.name, request, report]);
+  res.json(row);
+});
+
 app.get('/ofis', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const { stats, flags } = await ofisData();
@@ -752,6 +777,7 @@ app.get('/ofis', requireAdmin, async (req, res) => {
 });
 app.get('/api/ofis', adminApi, async (req, res) => {
   const { stats, flags } = await ofisData();
+  res.set('Cache-Control', 'private, no-store');
   res.json(ofis.snapshot(app, flags, stats));
 });
 
@@ -960,7 +986,11 @@ const kq = {
   thumb: 'SELECT thumb_type, thumb_data FROM forum.yt_tasks WHERE id = $1',
   thumbCopy: 'SELECT thumb_type, thumb_data FROM forum.yt_tasks WHERE id = $1',
   setThumb: 'UPDATE forum.yt_tasks SET thumb_type = $1, thumb_data = $2, updated_at = $3 WHERE id = $4',
-  counts: 'SELECT (SELECT COUNT(*)::int FROM forum.yt_channels) AS channels, (SELECT COUNT(*)::int FROM forum.yt_tasks WHERE stage <> \'published\') AS tasks',
+  counts: `SELECT (SELECT COUNT(*)::int FROM forum.yt_channels) AS channels,
+    COUNT(*) FILTER (WHERE stage <> 'published')::int AS tasks,
+    ${kanal.STAGE_IDS.map((id) => `COUNT(*) FILTER (WHERE stage = '${id}')::int AS "${id}"`).join(', ')}
+    FROM forum.yt_tasks`,
+  officeHats: "SELECT hatti FROM forum.yt_tasks WHERE hatti <> '{}'",
 };
 const kJson = express.json({ limit: '300kb' });
 const kFail = (res, err) => {

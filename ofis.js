@@ -8,6 +8,7 @@ const ROOMS = [
   { id: 'moderasyon', name: 'Moderasyon Odası', note: 'Neyin yayına çıkacağına, kimin ne yapabileceğine karar verir.', color: '#e0706a' },
   { id: 'salon', name: 'Topluluk Salonu', note: 'Konuları, mesajları ve üyeleri düzenli tutar.', color: '#3ecf72' },
   { id: 'studyo', name: 'Yapım Stüdyosu', note: 'Yöneticiye özel içerik araçları. Kanal için iş üretir.', color: '#b07cf0' },
+  { id: 'uretim', name: 'Video Üretimi', note: 'Başlık seçiminden yayına kadar kartların aşamalarını ve videoHatti isteklerini izler.', color: '#16adab' },
   { id: 'oryantasyon', name: 'Oryantasyon · Yeni Gelenler', note: 'Foruma yeni eklenen özellikler buraya kendiliğinden işe alınır. ofis.js dosyasında kalıcı masası verilince odasına geçer.', color: '#2fb3c9' },
   { id: 'bodrum', name: 'Bodrum · Altyapı', note: 'Görünmeyen ama her şeyi ayakta tutan ekip.', color: '#e8b04a' },
 ];
@@ -98,10 +99,10 @@ const AGENTS = [
     does: ['Strateji başlıklarını düğümlere ayırır', 'Her düğüm için ayrıntı sayfası verir'],
     talks: ['tuna', 'melis'], link: '/strateji', statLabel: '',
     lines: ['Plan: önce niş.', 'Bu hafta 2 video.', 'Haritayı güncelledim.'] },
-  { id: 'tuna', name: 'Tuna', title: 'Thumbnail Analisti', room: 'studyo', routes: ['/thumbnail-analiz', '/api/thumbnail'], skin: '#f0c4a0', shirt: '#b07cf0', hair: '#3d2a1c',
+  { id: 'tuna', name: 'Tuna', title: 'Thumbnail Analisti', room: 'studyo', routes: ['/thumbnail-analiz', '/api/thumbnail', '/api/kanal/kart/:tid/kapak', '/api/kanal/kart/:tid/kapak-sil', '/api/kanal/kart/:tid/kapak-ana'], skin: '#f0c4a0', shirt: '#b07cf0', hair: '#3d2a1c',
     job: 'Kapak görsellerini inceler, güçlü ve zayıf yanlarını söyler.',
     does: ['YouTube\'dan video ve kapak getirir', 'Claude için hazır komut yazar', 'Cevabı okunur rapora çevirir'],
-    talks: ['sinan', 'deniz', 'melis'], link: '/thumbnail-analiz', needs: 'youtube', statLabel: '',
+    talks: ['sinan', 'deniz', 'melis'], link: '/thumbnail-analiz', needs: 'youtube', stat: 'thumbnail', statLabel: 'kapak kartı',
     lines: ['Yazı çok küçük.', 'Kontrast güzel.', 'Yüz ifadesi iyi.'] },
   { id: 'deniz', name: 'Deniz', title: 'Stil Dedektifi', room: 'studyo', routes: ['/video-stil', '/api/stil'], skin: '#c88b60', shirt: '#9a6be0', hair: '#0f0f0f',
     job: 'Bir videonun kurgu ritmini ve renklerini çıkarıp Claude Code skill\'ine çevirir.',
@@ -121,7 +122,7 @@ const AGENTS = [
   { id: 'sevda', name: 'Sevda', title: 'Seslendirme Sanatçısı', room: 'studyo', routes: ['/ses-studyo', '/api/ses'], skin: '#eebd94', shirt: '#a66be8', hair: '#3b2214',
     job: 'Fish Audio ile metni seslendirir, ses klonlar ve tariften yeni ses tasarlar.',
     does: ['Uzun metni parçalara bölüp seslendirir', 'İzinli kayıttan ses klonlar', 'Yazılı tariften aday sesler üretir'],
-    talks: ['melis', 'defne'], link: '/ses-studyo', needs: 'fish', statLabel: '',
+    talks: ['melis', 'defne'], link: '/ses-studyo', needs: 'fish', stat: 'voice', statLabel: 'ses kartı',
     lines: ['Mikrofon hazır.', 'Bir tekrar alalım.', 'Ses kaydedildi.'] },
 
   { id: 'kaya', name: 'Kaya', title: 'Kanal Yöneticisi', room: 'studyo', routes: ['/kanallar', '/api/kanal'], skin: '#dba67c', shirt: '#6d4bd1', hair: '#1c140e',
@@ -135,6 +136,35 @@ const AGENTS = [
     does: ['Kişisel MCP anahtarı üretir, yalnızca özetini saklar', 'Claude\'un forumda arama ve okuma isteklerini karşılar', 'Yöneticinin Claude\'uyla Kanallarım kartlarını günceller', 'İptal edilen anahtarı kapıda çevirir'],
     talks: ['gul', 'kubra', 'kaya'], link: '/ayarlar', statLabel: '',
     lines: ['Anahtarın hazır, kopyala!', 'Claude bağlandı.', 'Bu anahtar iptal edilmiş.'] },
+
+  { id: 'ece', name: 'Ece', title: 'Kanal Araştırmacısı', room: 'studyo', routes: ['/api/kanal/ara', '/api/kanal/benzer', '/api/kanal/:id/benzer', '/api/kanal/:id/bilgi'], skin: '#e9b48a', hair: '#532e26', shirt: '#5876cd',
+    job: 'Benzer kanalları bulur ve kanal istatistiklerini günceller.',
+    does: ['Kanal adına göre arar', 'Benzer kanalları listeler', 'Abone ve izlenme verilerini getirir'],
+    talks: ['kaya', 'sinan', 'ada'], link: '/kanallar?sekme=benzer', stat: 'channels', statLabel: 'kayıtlı kanal' },
+  { id: 'ada', name: 'Ada', title: 'Trend ve Başlık Editörü', room: 'uretim', routes: ['/kanallar/trendler', '/api/kanal/:id/basliklar', '/api/kanal/:id/baslik-istem'], skin: '#cf9466', hair: '#2e1b0f', shirt: '#119d98',
+    job: 'Trend formatlardan başlık fikirleri çıkarır.',
+    does: ['Trend örneklerini listeler', 'Başlık üretme komutu hazırlar', 'Seçilen fikirleri panoya ekler'],
+    talks: ['ece', 'sinan', 'can'], link: '/kanallar/trendler', stat: 'ideas', statLabel: 'başlık' },
+  { id: 'can', name: 'Can', title: 'Senaryo Editörü', room: 'uretim', routes: ['/api/kanal/ceviri'], skin: '#f1c7a1', hair: '#342318', shirt: '#3180bb',
+    job: 'Senaryo aşamasındaki kartları ve metin çevirilerini takip eder.',
+    does: ['Senaryo komutunu hazırlar', 'Metni hedef dile çevirme adımını yönetir', 'Seslendirmeye geçecek metni kartta tutar'],
+    talks: ['ada', 'sevda', 'kaya'], link: '/kanallar', stat: 'script', statLabel: 'senaryo kartı' },
+  { id: 'nil', name: 'Nil', title: 'SEO Editörü', room: 'uretim', routes: [], skin: '#dca57a', hair: '#171820', shirt: '#078997',
+    job: 'YouTube yayın paketini kart üzerinde düzenler.',
+    does: ['SEO komutunu hazırlar', 'Başlık, açıklama ve etiketleri karta işler'],
+    talks: ['kaya', 'tuna', 'elif'], link: '/kanallar', stat: 'seo', statLabel: 'SEO kartı' },
+  { id: 'eren', name: 'Eren', title: 'Kurgu Sorumlusu', room: 'uretim', routes: ['/hat/ses', '/api/kanal/kart/:tid/ses-parca'], skin: '#c98d62', hair: '#24160e', shirt: '#296f76',
+    job: 'Ses aktarımını ve kurgu aşamasındaki kartları takip eder.',
+    does: ['Ses parçalarını karta kaydeder', 'Sesi videoHatti için sunar', 'Taslak ve final adımlarını takip eder'],
+    talks: ['sevda', 'baris', 'elif'], link: '/kanallar', stat: 'editing', statLabel: 'kurgu kartı' },
+  { id: 'baris', name: 'Barış', title: 'Üretim Hattı Sorumlusu', room: 'uretim', routes: ['/api/kanal/kart/:tid/hat', '/api/kanal/kart/:tid/hat-cevap', '/api/kanal/kart/:tid/hat-iptal'], skin: '#e2ae85', hair: '#343041', shirt: '#4371aa',
+    job: 'videoHatti isteklerini, hataları ve yanıt bekleyen soruları izler.',
+    does: ['Karttan iş isteği alır', 'Soruları ve cevapları iletir', 'İptal isteklerini işler'],
+    talks: ['cem', 'eren', 'elif'], link: '/kanallar', stat: 'pipeline', statLabel: 'açık hat işi' },
+  { id: 'elif', name: 'Elif', title: 'Yayın Planlayıcısı', room: 'uretim', routes: [], skin: '#f3cfae', hair: '#823b22', shirt: '#097879',
+    job: 'Yayın takvimini ve kademeli yayın sürecini takip eder.',
+    does: ['Yayın saatini kartta tutar', 'Gizli, liste dışı ve herkese açık aşamalarını izler'],
+    talks: ['baris', 'nil', 'kaya'], link: '/kanallar', stat: 'published', statLabel: 'yayında kart' },
 
   // Bodrum
   { id: 'veli', name: 'Veli', title: 'Veritabanı Bekçisi', room: 'bodrum', routes: ['/healthz'], skin: '#d4996b', shirt: '#c99a3c', hair: '#444',
@@ -161,12 +191,13 @@ const FLOW = [
 
 // Bir videonun Kanallarım panosundaki yolculuğu
 const VIDEO_FLOW = [
-  { agent: 'kaya', text: 'Video kartını açar, senaryoyu yazdırır' },
-  { agent: 'sevda', text: 'Senaryoyu seslendirir' },
-  { agent: 'tuna', text: 'Kapağı hazırlatır ve inceler' },
-  { agent: 'kaya', text: 'SEO paketini tamamlar' },
-  { agent: 'kaya', text: 'Yayın tarihine koyar' },
-  { agent: 'veli', text: 'Kalıcı olarak saklar' },
+  { agent: 'ada', text: 'Başlığı seçer' },
+  { agent: 'can', text: 'Senaryoyu düzenler' },
+  { agent: 'sevda', text: 'Metni seslendirir' },
+  { agent: 'tuna', text: 'Kapağı inceler' },
+  { agent: 'nil', text: 'SEO paketini hazırlar' },
+  { agent: 'eren', text: 'Kurguyu takip eder' },
+  { agent: 'elif', text: 'Yayını planlar' },
 ];
 
 // ---------- Otomatik işe alım ----------
@@ -230,7 +261,7 @@ function discover(app, agents = AGENTS) {
     const admin = rs.some((r) => r.admin);
     return {
       id: 'yeni-' + key.replace(/[^a-z0-9-]/gi, '').toLowerCase(), auto: true, name, title: `${label} Sorumlusu`, room: 'oryantasyon',
-      routes: [], skin: SKINS[hx % SKINS.length], hair: HAIRS[(hx >> 3) % HAIRS.length], shirt: `hsl(${hx % 360} 55% 52%)`,
+      routes: [], skin: SKINS[hx % SKINS.length], hair: HAIRS[(hx >>> 3) % HAIRS.length], shirt: `hsl(${hx % 360} 55% 52%)`,
       job: `Foruma yeni eklenen "${label}" özelliğinden sorumlu. Kendiliğinden işe alındı${admin ? '; yalnızca yöneticilere açık' : ''}.`,
       does: rs.slice(0, 6).map((r) => `${r.method} ${r.path}`),
       talks: ['oya'], link: page ? page.path : null, statLabel: '',
@@ -242,9 +273,14 @@ function discover(app, agents = AGENTS) {
 // Ajanın durumu: kurulum bekliyor, alarm (iş birikmiş) ya da çalışıyor
 function status(agent, flags, stats) {
   if (agent.needs && !flags[agent.needs]) return { key: 'setup', label: 'Kurulum bekliyor' };
-  if (agent.alert && stats[agent.stat] > 0) return { key: 'busy', label: 'İş birikti' };
+  if (agent.id === 'baris') {
+    const issues = [stats.errors && stats.errors + ' hata', stats.questions && stats.questions + ' soru'].filter(Boolean);
+    if (issues.length) return { key: 'busy', label: issues.join(' · ') };
+    if (stats.pipeline) return { key: 'ok', label: 'İstek var' };
+  }
+  if (agent.alert && stats[agent.stat] > 0) return { key: 'busy', label: 'Onay bekliyor' };
   if (agent.auto) return { key: 'new', label: 'Yeni işe alındı' };
-  return { key: 'ok', label: 'Çalışıyor' };
+  return { key: 'ok', label: agent.needs ? 'Yapılandırıldı' : 'Görev atandı' };
 }
 
 // Tüm kadro: sabit çalışanlar + otomatik işe alınanlar

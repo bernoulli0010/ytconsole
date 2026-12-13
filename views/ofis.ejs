@@ -1,29 +1,51 @@
 <%- include('partials/header') %>
 <%
   const byId = Object.fromEntries(agents.map((a) => [a.id, a]));
-  // Masada oturan çalışan: kafa, saç, gövde, masa ve ekran
-  const person = (a, size) => `<svg class="of-p" viewBox="0 0 80 80" width="${size}" height="${size}" aria-hidden="true">
-    <rect x="18" y="12" width="44" height="26" rx="3" class="of-mon"/><rect x="21" y="15" width="38" height="20" rx="2" class="of-scr" style="--c:${a.shirt}"/>
-    <rect x="37" y="38" width="6" height="5" class="of-mon"/>
-    <path d="M20 80 Q20 56 40 54 Q60 56 60 80 Z" fill="${a.shirt}"/>
-    <circle cx="40" cy="44" r="11" fill="${a.skin}"/>
-    <path d="M29 43 Q29 31 40 31 Q51 31 51 43 Q47 37 40 37 Q33 37 29 43 Z" fill="${a.hair}"/>
-    <rect x="6" y="66" width="68" height="8" rx="2" class="of-desk"/>
-  </svg>`;
+  const person = (a, size) => {
+    const variant = a.id.split('').reduce((n,c) => n + c.charCodeAt(0), 0);
+    const hair = ['M21 36Q17 9 42 11Q62 10 59 36L52 24Q41 32 26 27Z','M21 35Q17 18 30 15Q56 1 60 34Q47 33 34 23Z','M21 34Q16 22 23 20Q24 10 34 13Q40 5 48 12Q62 10 59 34L52 26L28 26Z'][variant % 3];
+    return `<svg class="of-p" viewBox="0 0 80 80" width="${size}" height="${size}" aria-hidden="true">
+      <rect width="80" height="80" rx="26" fill="${a.shirt}" opacity=".16"/>
+      ${variant % 2 ? '<rect x="19" y="15" width="42" height="49" rx="18" fill="'+a.hair+'"/>' : ''}
+      <path d="M10 72Q14 54 40 54T70 72Q65 80 54 80H26Q15 80 10 72" fill="${a.shirt}"/>
+      <rect x="33" y="46" width="14" height="16" rx="7" fill="${a.skin}"/>
+      <rect x="22" y="17" width="36" height="38" rx="17" fill="${a.skin}"/>
+      <path d="${hair}" fill="${a.hair}"/>
+      <g fill="#29212a"><circle cx="32" cy="36" r="2"/><circle cx="48" cy="36" r="2"/></g>
+      <g stroke="#342536" stroke-width="1.8" fill="none" stroke-linecap="round">
+        <path d="M36 45q4 4 8 0"/>
+        ${variant % 4 < 2 ? '<circle cx="32" cy="36" r="6"/><circle cx="48" cy="36" r="6"/><path d="M38 36h4"/>' : ''}
+      </g>
+      <path d="M29 57L40 68L51 57" stroke="white" stroke-opacity=".5" stroke-width="3" fill="none"/>
+    </svg>`;
+  };
   const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
-  const pub = agents.map((a) => ({ id: a.id, name: a.name, title: a.title, job: a.job, does: a.does, lines: a.lines, link: a.link,
+  const pub = agents.map((a) => ({ room: a.room, skin: a.skin, hair: a.hair, id: a.id, name: a.name, title: a.title, job: a.job, does: a.does, link: a.link,
     talks: a.talks.map((t) => byId[t] && { id: t, name: byId[t].name, title: byId[t].title }).filter(Boolean) }));
   const total = agents.length;
-  const newCount = agents.filter((a) => a.auto).length;
   const setupCount = rooms.reduce((n, r) => n + r.agents.filter((a) => a.status.key === 'setup').length, 0);
 %>
 <nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Ajan Ofisi</span></nav>
 
 <section class="of" data-of data-rev="<%= rev %>">
+  <section class="of-scene" aria-label="Etkileşimli ajan ofisi">
+    <canvas aria-hidden="true"></canvas>
+    <div data-pins></div>
+    <div class="of-tour">
+      <div><span data-team></span><span data-index></span></div>
+      <button type="button" data-profile></button>
+      <p data-person></p>
+      <div><button type="button" data-room>Oda değiştir</button>
+        <button type="button" data-prev aria-label="Önceki ajan">‹</button>
+        <button type="button" data-play aria-label="Turu başlat">▶</button>
+        <button type="button" data-next aria-label="Sonraki ajan">›</button>
+      </div>
+    </div>
+  </section>
   <header class="card of-head">
     <div>
       <h1>Ajan Ofisi</h1>
-      <p class="muted">ytconsole'un her parçası bir çalışan. Kim ne iş yapıyor, kiminle konuşuyor, şu an ne durumda: hepsi tek katta. Bir çalışana tıkla, görev kartını aç.</p>
+      <p class="muted">Görevleri ve açık işleri incelemek için bir ajan seç. Sayılar son kaydı gösterir. Görev ataması, işlemin şu anda çalıştığını göstermez.</p>
     </div>
     <ul class="of-kpi">
       <li><b data-kpi="agents"><%= total %></b><span>çalışan</span></li>
@@ -34,17 +56,41 @@
     </ul>
   </header>
 
+  <section class="card of-reports">
+    <h2>Yerel rapor al</h2>
+    <p class="muted">Oya, isteğindeki anahtar kelimelere göre ajan seçer. Eşleşme yoksa genel özet verir. Yalnızca forum kayıtları okunur.</p>
+    <form data-report>
+      <select name="agent" aria-label="Raporu hazırlayacak ajan">
+        <option value="">Oya yönlendirsin</option>
+        <% rooms.forEach(r => { %><optgroup label="<%= r.name %>">
+          <% r.agents.forEach(a => { %><option value="<%= a.id %>"><%= a.name %> · <%= a.title %></option><% }) %>
+        </optgroup><% }) %>
+      </select>
+      <input name="request" required maxlength="300" placeholder="Örn. Kurguda hangi videolar var?" aria-label="Rapor isteği">
+      <button class="btn" type="submit">Rapor oluştur</button>
+    </form>
+    <div class="of-presets">
+      <% ['Genel durum', 'Onay bekleyen konular', 'Kanal kartları', 'Üretim hattı', 'Kurgu'].forEach(label => { %>
+        <button type="button" class="of-chip" data-preset><%= label %></button>
+      <% }) %>
+    </div>
+    <p data-feedback role="status"></p>
+    <div data-result hidden><div data-output></div><button class="of-chip" data-download type="button">Raporu indir (.txt)</button></div>
+    <details><summary>Son 10 raporum</summary><div data-history></div></details>
+  </section>
   <div class="of-legend">
-    <span><i class="of-dot ok"></i>Çalışıyor</span>
-    <span><i class="of-dot busy"></i>İş birikti</span>
-    <span><i class="of-dot setup"></i>Kurulum bekliyor</span>
-    <span><i class="of-dot new"></i>Yeni işe alındı<% if (newCount) { %> (<%= newCount %>)<% } %></span>
-    <span class="of-live" data-of-live title="Pano birkaç saniyede bir kendiliğinden tazelenir"><i class="of-dot ok"></i>Canlı · <span data-of-time>şimdi</span></span>
+    <input type="search" data-search aria-label="Ajan veya görev ara" placeholder="Ajan veya görev ara">
+    <select data-filter aria-label="Duruma göre filtrele">
+      <option value="">Tüm durumlar</option><option value="busy">İlgilenilecek işler</option>
+      <option value="setup">Kurulum bekleyenler</option><option value="ok">Görevi tanımlı</option><option value="new">Yeni ajanlar</option>
+    </select>
+    <span class="of-live" data-of-live><i class="of-dot ok"></i><span data-of-state>Son kontrol</span> · <span data-of-time>şimdi</span></span>
+    <button type="button" class="of-chip" data-refresh>Yenile</button>
   </div>
-
+  <p hidden data-empty role="status">Bu aramaya uygun ajan bulunamadı.</p>
   <div class="of-floor">
     <% rooms.forEach((r) => { %>
-      <section class="of-room of-room-<%= r.id %>" style="--rc:<%= r.color %>">
+      <section data-room-id="<%= r.id %>" class="of-room of-room-<%= r.id %>" style="--rc:<%= r.color %>">
         <header class="of-room-h">
           <h2><%= r.name %></h2>
           <span class="of-room-n"><%= r.agents.length %> kişi</span>
@@ -53,11 +99,10 @@
         <div class="of-desks">
           <% r.agents.forEach((a) => { %>
             <button type="button" class="of-agent st-<%= a.status.key %>" data-agent="<%= a.id %>" aria-label="<%= a.name %>, <%= a.title %>: <%= a.status.label %>">
-              <span class="of-bubble" data-bubble><%= a.status.key === 'setup' ? 'Anahtar bekliyorum…' : a.lines[0] %></span>
-              <%- person(a, 76) %>
+              <%- person(a, 56) %>
               <span class="of-name"><i class="of-dot <%= a.status.key %>" title="<%= a.status.label %>" data-dot></i><%= a.name %></span>
               <span class="of-title"><%= a.title %></span>
-              <% if (a.auto) { %><span class="of-new">YENİ</span><% } %>
+              <span class="of-status" data-status><%= a.status.label %></span>
               <% if (a.value !== null && a.value !== undefined) { %><span class="of-val"><b data-val><%= fmt(a.value) %></b> <%= a.statLabel %></span><% } %>
             </button>
           <% }) %>
@@ -92,17 +137,20 @@
       <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
     <div class="of-card-top"><span data-of-face></span><div><h2 id="of-card-h" data-of-name></h2><p class="muted" data-of-title></p></div></div>
+    <strong data-detail></strong>
     <p data-of-job></p>
     <h3>Görevleri</h3>
     <ul data-of-does></ul>
     <h3>Birlikte çalıştığı kişiler</h3>
     <div class="of-talks" data-of-talks></div>
+    <button type="button" class="of-chip" data-assign>Bu ajandan rapor al</button>
     <a class="btn sm" data-of-link hidden>Masasına git</a>
   </aside>
 </div>
 
 <% agents.forEach((a) => { %><template data-face="<%= a.id %>"><%- person(a, 64) %></template><% }) %>
 <script type="application/json" data-of-data><%- JSON.stringify(pub).replace(/</g, '\\u003c') %></script>
-<link rel="stylesheet" href="/static/ofis.css?v=3">
-<script src="/static/ofis.js?v=2" defer></script>
+<link rel="stylesheet" href="/static/ofis.css?v=5">
+<script src="/static/ofis.js?v=5" defer></script>
+<script src="/static/ofis-sahne.js?v=1" defer></script>
 <%- include('partials/footer') %>
