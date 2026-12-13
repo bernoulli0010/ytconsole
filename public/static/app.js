@@ -1,6 +1,37 @@
 (function () {
   'use strict';
 
+  const nav = document.getElementById('studio-nav');
+  if (nav) {
+    const narrow = window.matchMedia('(max-width: 1250px)');
+    const showActive = () => nav.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+    function syncNav() {
+      if (nav.open) nav.close();
+      if (!narrow.matches) {
+        nav.setAttribute('open', '');
+        showActive();
+      }
+    }
+    syncNav();
+    narrow.addEventListener('change', syncNav);
+    document.querySelector('[data-nav-open]').addEventListener('click', () => {
+      nav.showModal();
+      showActive();
+    });
+    nav.querySelector('[data-nav-close]').addEventListener('click', () => nav.close());
+    nav.addEventListener('click', e => {
+      if (e.target === nav && e.clientX >= nav.getBoundingClientRect().right) nav.close();
+    });
+    nav.addEventListener('keydown', e => {
+      const account = nav.querySelector('.usermenu[open]');
+      if (e.key === 'Escape' && account) {
+        e.preventDefault();
+        account.open = false;
+        account.querySelector('summary').focus();
+      }
+    });
+  }
+
   // Tema
   var toggle = document.querySelector('[data-theme-toggle]');
   if (toggle) toggle.addEventListener('click', function () {

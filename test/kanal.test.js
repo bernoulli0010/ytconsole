@@ -259,7 +259,7 @@ test('kanal: claude komutu ve cevabı', async () => {
 test('kanal: ofiste Kaya çalışanı ve sayacı', async () => {
   const kaya = ofis.AGENTS.find((a) => a.id === 'kaya');
   assert.ok(kaya);
-  assert.deepEqual(kaya.routes, ['/kanallar', '/api/kanal']);
+  assert.deepEqual(kaya.routes, ['/kanallar', '/channels', '/api/kanal']);
   // Kanal adresleri sahipsiz kalmaz: oryantasyona düşmez
   assert.ok(!ofis.discover(app).some((a) => a.id === 'yeni-kanallar' || a.id === 'yeni-kanal'));
   for (const f of ofis.VIDEO_FLOW) assert.ok(ofis.AGENTS.some((a) => a.id === f.agent));
