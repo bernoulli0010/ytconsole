@@ -28,17 +28,19 @@
 <nav class="crumbs"><a href="/">Forum</a><span>›</span><span>Ajan Ofisi</span></nav>
 
 <section class="of" data-of data-rev="<%= rev %>">
-  <section class="of-scene" aria-label="Etkileşimli ajan ofisi">
+  <section class="of-scene" aria-label="Etkileşimli 3B ajan ofisi" tabindex="-1">
     <canvas aria-hidden="true"></canvas>
-    <div data-pins></div>
+    <div class="of-pins" data-pins></div>
+    <p class="of-hint">Sürükle: döndür · Tekerlek: yakınlaş · Tıkla: ajan seç</p>
     <div class="of-tour">
       <div><span data-team></span><span data-index></span></div>
       <button type="button" data-profile></button>
       <p data-person></p>
-      <div><button type="button" data-room>Oda değiştir</button>
+      <div><span class="of-badge" data-badge></span>
         <button type="button" data-prev aria-label="Önceki ajan">‹</button>
         <button type="button" data-play aria-label="Turu başlat">▶</button>
         <button type="button" data-next aria-label="Sonraki ajan">›</button>
+        <button type="button" data-close aria-label="Tüm ofisi göster">✕</button>
       </div>
     </div>
   </section>
@@ -150,7 +152,7 @@
 
 <% agents.forEach((a) => { %><template data-face="<%= a.id %>"><%- person(a, 64) %></template><% }) %>
 <script type="application/json" data-of-data><%- JSON.stringify(pub).replace(/</g, '\\u003c') %></script>
-<link rel="stylesheet" href="/static/ofis.css?v=5">
+<link rel="stylesheet" href="/static/ofis.css?v=6">
 <script src="/static/ofis.js?v=5" defer></script>
-<script src="/static/ofis-sahne.js?v=1" defer></script>
+<script type="module" src="/static/ofis-sahne.js?v=3"></script>
 <%- include('partials/footer') %>
