@@ -129,7 +129,7 @@
 .of-pin {
   position: absolute; left: 0; top: 0; pointer-events: auto; will-change: transform;
   display: inline-flex; align-items: center; gap: 6px; max-width: 320px;
-  border-radius: 999px; padding: 4px 6px 4px 9px; font: 500 11.5px/1.2 system-ui, sans-serif;
+  border-radius: 999px; padding: 4px 6px 4px 9px; font: 500 11.5px/1.2 var(--font-sans);
   white-space: nowrap; cursor: pointer; transition: background .15s, color .15s;
 }
 .of-pin b { font-weight: 750; }

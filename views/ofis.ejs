@@ -152,7 +152,7 @@
 
 <% agents.forEach((a) => { %><template data-face="<%= a.id %>"><%- person(a, 64) %></template><% }) %>
 <script type="application/json" data-of-data><%- JSON.stringify(pub).replace(/</g, '\\u003c') %></script>
-<link rel="stylesheet" href="/static/ofis.css?v=6">
+<link rel="stylesheet" href="/static/ofis.css?v=7">
 <script src="/static/ofis.js?v=5" defer></script>
 <script type="module" src="/static/ofis-sahne.js?v=3"></script>
 <%- include('partials/footer') %>
