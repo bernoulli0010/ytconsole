@@ -1,0 +1,59 @@
+<%- include('partials/header') %>
+<link rel="stylesheet" href="/static/egitim.css">
+<% const lesson = lessons[index], url = l => '/egitim?kanal=' + encodeURIComponent(teacher.handle) + '&ders=' + l.id + '#ders'; %>
+<section class="edu" data-account="<%= user.id %>" data-video="<%= lesson.id %>">
+  <header><h1>Eğitim</h1><span id="edu-count"></span></header>
+  <div class="edu-grid">
+    <aside>
+      <h2>Eğitimciler</h2>
+      <% for (const t of teachers) { %>
+        <a class="edu-person" href="/egitim?kanal=<%= encodeURIComponent(t.handle) %>" aria-current="<%= t === teacher %>">
+          <img src="<%= t.avatar %>" alt="" width="44" height="44">
+          <span><b><%= t.name %></b><small><%= new Set(t.lessons.map(l=>l.topic)).size %> modül · <%= t.lessons.length %> ders</small></span>
+        </a>
+      <% } %>
+      <progress value="0" max="<%= lessons.length %>" aria-label="Tamamlanan dersler"></progress>
+      <details open id="edu-list">
+        <summary>Ders programı</summary>
+        <input type="search" placeholder="Derslerde ara" aria-label="Derslerde ara" id="edu-search">
+        <div class="edu-scroll">
+          <% for (const topic of new Set(lessons.map(l => l.topic))) { %>
+          <section>
+            <h3><%= topic %></h3>
+            <% lessons.forEach((l,i) => { if(l.topic !== topic) return; %>
+              <a href="<%= url(l) %>" data-id="<%= l.id %>" data-source="<%= l.source %>" aria-current="<%= i === index ? 'page' : 'false' %>">
+                <span><%= i+1 %></span><%= l.title %><small><%= l.duration %></small>
+              </a>
+            <% }) %>
+          </section>
+          <% } %>
+          <p hidden>Bu aramayla eşleşen ders yok.</p>
+        </div>
+      </details>
+    </aside>
+    <article id="ders">
+      <small><%= lesson.topic %> · Ders <%= index+1 %> / <%= lessons.length %> · <%= lesson.duration %></small>
+      <h2><%= lesson.title %></h2>
+      <iframe title="<%= lesson.source %>" src="https://www.youtube-nocookie.com/embed/<%= lesson.id %>" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+      <a class="edu-source" href="https://www.youtube.com/watch?v=<%= lesson.id %>" target="_blank" rel="noopener">Kaynak ↗ <%= lesson.source %></a>
+      <h3>Ders özeti</h3>
+      <p><%= lesson.summary %></p>
+      <div class="edu-task"><b>Şimdi uygula</b><p><%= lesson.task %></p></div>
+      <h3>Kendini sına</h3>
+      <p><%= lesson.question %></p>
+      <details><summary>Yanıtı göster</summary><p><%= lesson.answer %></p></details>
+      <label for="edu-note">Ders notlarım</label>
+      <textarea id="edu-note" placeholder="Bu dersten kanalıma ne uygulayacağım?"></textarea>
+      <small role="status" id="edu-status">Notlar ve ilerleme yalnızca bu tarayıcıda saklanır.</small>
+      <footer>
+        <button type="button" class="btn" id="edu-done" aria-pressed="false">Dersi tamamla</button>
+        <% if(index) { %><a href="<%= url(lessons[index-1]) %>">← Önceki</a><% } %>
+        <% if(index+1 < lessons.length) { %><a href="<%= url(lessons[index+1]) %>">Sonraki ders →</a><% } %>
+      </footer>
+      <small>Çalışma notları video başlıkları ve açıklamalarından yararlanılarak YTConsole için hazırlandı.</small>
+      <a class="edu-source" href="https://www.youtube.com/channel/<%= teacher.channelId %>/videos" target="_blank" rel="noopener"><%= teacher.name %> kanalına git ↗</a>
+    </article>
+  </div>
+</section>
+<script src="/static/egitim.js"></script>
+<%- include('partials/footer') %>

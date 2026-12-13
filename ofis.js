@@ -94,8 +94,8 @@ const AGENTS = [
     lines: ['Alkışlar sana!', '+1 beğeni.', 'Haftanın yıldızı kim?'] },
 
   // Yapım Stüdyosu
-  { id: 'sinan', name: 'Sinan', title: 'Strateji Uzmanı', room: 'studyo', routes: ['/strateji'], skin: '#d9a47c', shirt: '#8f5ad8', hair: '#151515',
-    job: 'Kanal için içerik stratejisi haritasını sunar.',
+  { id: 'sinan', name: 'Sinan', title: 'Strateji Uzmanı', room: 'studyo', routes: ['/strateji', '/egitim'], skin: '#d9a47c', shirt: '#8f5ad8', hair: '#151515',
+    job: 'Kanal için içerik stratejisi haritasını ve YouTube eğitimlerini sunar.',
     does: ['Strateji başlıklarını düğümlere ayırır', 'Her düğüm için ayrıntı sayfası verir'],
     talks: ['tuna', 'melis'], link: '/strateji', statLabel: '',
     lines: ['Plan: önce niş.', 'Bu hafta 2 video.', 'Haritayı güncelledim.'] },

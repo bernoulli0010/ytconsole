@@ -1042,6 +1042,17 @@ app.get('/kanallar', requireAdmin, async (req, res) => {
   const discover = req.query.sekme === 'benzer' || !!req.query.handle;
   await page(req, res, 'kanallar', { title: discover ? 'Benzer Kanallar' : 'Kanallarım', discover, channels, hub, hubs, stages: kanal.STAGES, ytOn: postgen.youtubeOn() }, null);
 });
+const teachers = require('./egitim.json');
+app.get('/egitim', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const teacher = teachers.find(t => t.handle === (req.query.kanal ?? teachers[0].handle));
+  if (!teacher) return notFound(req, res);
+  const lessons = teacher.lessons;
+  const index = lessons.findIndex(l => l.id === (req.query.ders ?? lessons[0].id));
+  if (index < 0) return notFound(req, res);
+  await page(req, res, 'egitim', { title: 'Eğitim', teachers, teacher, lessons, index }, 'Eğitim');
+});
+
 // Trend başlık formatlarından seçilenler başlık üretme komutuna referans olur.
 app.get('/kanallar/trendler', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');

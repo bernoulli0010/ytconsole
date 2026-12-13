@@ -122,3 +122,29 @@ test('ofis: sunucuya eklenen yeni özellik kendiliğinden yeni çalışan olur',
   assert.match(html, /Canli Yayin Sorumlusu/);
   assert.match(html, /POST \/api\/canli-yayin\/baslat/);
 });
+
+test('Eğitim yalnızca yöneticinin stüdyo menüsünde açılır', async () => {
+  for (const cookie of ['', member]) {
+    assert.equal((await get('/egitim', cookie)).status, 404);
+    assert.doesNotMatch(await (await get('/', cookie)).text(), /href="\/egitim"/);
+  }
+  const html = await (await get('/egitim', admin)).text();
+  assert.match(html, /href="\/egitim" aria-current="page"/);
+  assert.match(html, /Burak Turanlı/);
+  assert.equal((await get('/egitim?ders=bad', admin)).status, 404);
+  assert.equal((await get('/egitim?kanal=bad', admin)).status, 404);
+  const catalog = require('../egitim.json');
+  const ids = new Set();
+  for (const teacher of catalog) {
+    assert.ok(teacher.lessons.length);
+    for (const lesson of teacher.lessons) {
+      assert.match(lesson.id, /^[\w-]{11}$/);
+      assert.ok(!ids.has(lesson.id));
+      ids.add(lesson.id);
+      for (const key of ['title','topic','summary','task','question','answer','duration','source']) assert.ok(lesson[key]?.trim());
+    }
+    const last = teacher.lessons.at(-1);
+    const page = await (await get('/egitim?kanal=' + teacher.handle + '&ders=' + last.id, admin)).text();
+    assert.ok(page.includes('youtube-nocookie.com/embed/' + last.id));
+  }
+});
