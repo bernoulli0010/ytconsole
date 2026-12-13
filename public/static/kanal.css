@@ -386,7 +386,7 @@
   background: linear-gradient(160deg, rgba(190, 18, 60, .16), transparent 45%), var(--surface); color: var(--text);
 }
 .kn-info-wait { margin: 0; grid-column: 1 / -1; }
-.kn-info svg, .kn-i-modal svg, .kn-discover [data-matches] svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kp svg, .kn-info svg, .kn-i-modal svg, .kn-discover [data-matches] svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .kn-i-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kn-i-x { display: flex; align-items: baseline; gap: 2px; cursor: help; }
 .kn-i-x b { font-size: 26px; font-weight: 800; margin-left: 10px; }
@@ -483,9 +483,9 @@
 .kn-i-modal.wide .kn-i-mb { max-height: calc(92vh - 60px); }
 
 /* Kanal profili */
-.kn-i-modal.kp { width: min(1100px,96vw); max-height: 94dvh; background: #04080f; color: #f5f7fb; --text: #f5f7fb; --muted: #adb6c8; --border: #242c39; --kn-card: #0d131d; }
-.kp .kn-i-mh { height: 54px; padding: 8px 24px; }
-.kp .kn-i-mb { max-height: calc(94dvh - 54px); gap: 20px; padding: clamp(12px,2vw,26px); grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
+.kp { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; color: #f5f7fb; --text: #f5f7fb; --muted: #adb6c8; --border: #242c39; --kn-card: #0d131d; }
+:root[data-theme="light"] .kp { background: #04080f; border-radius: 20px; padding: 16px; }
+.kp p { margin: 0; }
 .kp-hero { display: grid; grid-template-columns: 136px minmax(0,1fr); gap: 24px; padding: 26px; border: 1px solid #33394a; border-radius: 20px; background: radial-gradient(circle at 0 100%,#27184088,transparent 32%),radial-gradient(circle at 100% 0,#35182655,transparent 32%),#090e16; }
 .kp-avatar { display: grid; place-items: center; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 2px solid #a63c57; box-shadow: 0 0 36px #7b39cf47; font-size: 36px; }
 .kp-name { display: block; font-size: clamp(20px,3vw,26px); letter-spacing: -.04em; }

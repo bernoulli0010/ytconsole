@@ -1052,6 +1052,37 @@ app.get('/kanallar/trendler', requireAdmin, async (req, res) => {
     data: { asOf: trendler.ASOF, groups: trendler.GROUPS, formats: trendler.FORMATS, niche: trendler.NICHE },
   }, null);
 });
+async function comparisonChannels(id) {
+  const rows = await all(kq.others, [id]);
+  return rows.map(o => ({ id: o.id, title: o.title, stats: kanalyt.parse(o.stats) })).filter(o => o.stats);
+}
+
+app.get('/channels/:ytId', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const id = req.params.ytId;
+  if (!/^UC[\w-]{22}$/.test(id)) return notFound(req, res);
+  const saved = await one(kq.channelByYt, [id]);
+  const channel = saved && await one(kq.channel, [saved.id]);
+  let stats = kanalyt.parse(channel?.stats);
+  if (stats?.id !== id) stats = null;
+  if (!stats || !stats.at || Date.now() - stats.at > kanalyt.STALE) {
+    if (tooMany('knb' + req.user.id, 60, HOUR)) {
+      if (!stats) return fail(req, res, 429, 'Çok sık sorgu yaptın. Biraz bekle.');
+    } else {
+      try {
+        stats = (channel ? await refreshStats(channel) : await kanalyt.fetchStats(id)) || stats;
+      } catch {
+        if (!stats) return fail(req, res, 502, "YouTube'dan kanal bilgisi alınamadı. Biraz sonra tekrar dene.");
+      }
+    }
+  }
+  if (!stats) return notFound(req, res);
+  const boardId = channel?.id || null;
+  await page(req, res, 'kanal-profil', {
+    title: stats.title, boardId, stats, others: await comparisonChannels(boardId || 0),
+  }, null);
+});
+
 app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   const id = toInt(req.params.id);
   const c = id && await one(kq.channel, [id]);
@@ -1059,7 +1090,7 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const tasks = (await all(kq.tasks, [id])).map(kanal.card);
   // Karşılaştırma için bilgisi çekilmiş diğer kanallar
-  const others = (await all(kq.others, [id])).map((o) => ({ id: o.id, title: o.title, stats: kanalyt.parse(o.stats) })).filter((o) => o.stats);
+  const others = await comparisonChannels(id);
   await page(req, res, 'kanal', {
     title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), others, ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES, langs: fish.LANGS, tags: fish.TAGS,
   }, null);
@@ -1861,7 +1892,7 @@ app.get('/giris/google/donus', googleOnly, async (req, res) => {
     return loginError(req, res, 400, 'Google ile giriş isteğinin süresi doldu ya da geçersiz. Lütfen tekrar dene.');
   }
   if (flow.analytics) {
-    const { board, id, user } = flow.analytics;
+    const { id, user } = flow.analytics;
     if (!isAdmin(req.user) || req.user.id !== user) return notFound(req, res);
     const result = { id, user };
     try {
@@ -1872,7 +1903,7 @@ app.get('/giris/google/donus', googleOnly, async (req, res) => {
       result.error = 'Gelir raporu alınamadı. Kanal hesabını ve Analytics izinlerini kontrol edin.';
     }
     setCookie(res, 'kn_income', google.seal('income', result), google.TTL_MS / 1000);
-    return res.redirect('/kanallar/' + board + '?profil=gelir');
+    return res.redirect('/channels/' + id);
   }
   const r = safeRedirect(flow.r);
   const bad = (status, msg) => (flow.link ? fail(req, res, status, msg) : loginError(req, res, status, msg, r));

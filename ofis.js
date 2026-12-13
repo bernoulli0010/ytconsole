@@ -125,7 +125,7 @@ const AGENTS = [
     talks: ['melis', 'defne'], link: '/ses-studyo', needs: 'fish', stat: 'voice', statLabel: 'ses kartı',
     lines: ['Mikrofon hazır.', 'Bir tekrar alalım.', 'Ses kaydedildi.'] },
 
-  { id: 'kaya', name: 'Kaya', title: 'Kanal Yöneticisi', room: 'studyo', routes: ['/kanallar', '/api/kanal'], skin: '#dba67c', shirt: '#6d4bd1', hair: '#1c140e',
+  { id: 'kaya', name: 'Kaya', title: 'Kanal Yöneticisi', room: 'studyo', routes: ['/kanallar', '/channels', '/api/kanal'], skin: '#dba67c', shirt: '#6d4bd1', hair: '#1c140e',
     job: 'Kanalları ve her kanalın iş panosunu yönetir: bir video fikrini senaryodan yayına kadar sütun sütun yürütür.',
     does: ['Kanal düğümlerini ve panoları tutar', 'Senaryo ve SEO için Claude komutu hazırlar', 'Sesi Sevda\'ya, kapağı Tuna\'ya yönlendirir', 'Yayın tarihini takvimde tutar'],
     talks: ['melis', 'sevda', 'tuna', 'sinan'], link: '/kanallar', stat: 'ytTasks', statLabel: 'açık kart',

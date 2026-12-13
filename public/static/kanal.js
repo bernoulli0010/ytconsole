@@ -197,9 +197,11 @@
   const board = document.querySelector('[data-kn-board]');
   const discovery = document.querySelector('[data-discover]');
   if (discovery) channelCards(null, {}, discovery);
-  if (!board) return;
+  const profile = document.querySelector('[data-kn-profile]');
+  if (!board && !profile) return;
   const boot = JSON.parse(document.getElementById('kn-boot').textContent);
   const CH = boot.channel.id;
+  if (profile) return channelCards(null, boot, null, profile);
   const STAGES = boot.stages;
   const FISH = board.dataset.fish === '1';
   const MAX_BYTES = Number(board.dataset.max) || 2000;
@@ -209,7 +211,7 @@
   // ---------- Kanal bilgi kartı (YouTube'dan) ----------
   const info = board.querySelector('[data-kn-info]');
   if (info) channelCards(info, boot, null);
-  function channelCards(info, boot, discovery) {
+  function channelCards(info, boot, discovery, profile) {
     const NS = 'http://www.w3.org/2000/svg';
     const icon = (d) => { const v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); v.append(p); return v; };
     const I = {
@@ -241,6 +243,14 @@
     }
     const tipBtn = (ic, tip, fn) => { const b = el('button', 'kn-i-btn'); b.type = 'button'; b.dataset.tip = tip; b.setAttribute('aria-label', tip); b.append(icon(ic)); b.addEventListener('click', fn); return b; };
     const goBtn = (id) => { const a = el('a', 'kn-i-btn'); a.href = 'https://www.youtube.com/channel/' + id; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dataset.tip = 'Kanala Git'; a.setAttribute('aria-label', "Kanalı YouTube'da aç"); a.append(icon(I.out)); return a; };
+    function profileButton(id) {
+      const a = el('a', 'kn-i-btn');
+      a.href = '/channels/' + id;
+      a.dataset.tip = 'Kanal Detayı';
+      a.setAttribute('aria-label', a.dataset.tip);
+      a.append(icon(I.doc));
+      return a;
+    }
     // Bir kanal kartının parçaları: üst şerit (oran + düğmeler), profil, video başlığı, video ızgarası
     function cardParts(st, btns, vmode, onMode) {
       const top = el('div', 'kn-i-top');
@@ -261,7 +271,8 @@
       if (value) x.append(el('small', '', 'x'));
       top.append(x, btns);
 
-      const prof = el('div', 'kn-i-prof');
+      const prof = el('a', 'kn-i-prof');
+      prof.href = '/channels/' + st.id;
       const av = el('span', 'kn-i-ava');
       if (st.avatar) { const im = el('img'); im.src = st.avatar; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; av.append(im); } else av.textContent = (st.title || '?').slice(0, 1).toLocaleUpperCase('tr-TR');
       const txt = el('div', 'kn-i-txt');
@@ -296,7 +307,7 @@
       const btns = el('div', 'kn-i-btns');
       const re = tipBtn(I.sync, 'Yenile', () => refresh()); re.disabled = busy; re.classList.toggle('spin', busy);
       if (at) re.title = 'Son çekilme: ' + new Date(at).toLocaleString('tr-TR');
-      btns.append(re, tipBtn(I.doc, 'Kanal Detayı', () => detail(stats)), tipBtn(I.spark, 'Benzer Kanalları Gör', similar), tipBtn(I.shuffle, 'Bu kanalı karşılaştır', () => compare(stats)), goBtn(stats.id));
+      btns.append(re, profileButton(stats.id), tipBtn(I.spark, 'Benzer Kanalları Gör', similar), tipBtn(I.shuffle, 'Bu kanalı karşılaştır', () => compare(stats)), goBtn(stats.id));
       const [top, prof, vh, grid] = cardParts(stats, btns, mode, (k) => { mode = k; render(); });
       const kids = [top, prof, vh, grid];
       if (stats.source === 'rss') kids.push(el('p', 'hint kn-i-note', "YOUTUBE_API_KEY tanımlı olmadığı için abone, toplam izlenme, ülke ve süre bilgisi gösterilemiyor."));
@@ -316,7 +327,7 @@
       f.addEventListener('submit', (e) => { e.preventDefault(); if (inp.value.trim()) refresh(inp.value.trim()); else inp.focus(); });
       info.replaceChildren(f);
     }
-    // ---------- Pencereler: detay, benzer kanallar, karşılaştır ----------
+    // ---------- Kanal profili ve karşılaştırma pencereleri ----------
     let modal;
     function openModal(title) {
       if (!modal) {
@@ -324,7 +335,7 @@
         modal.addEventListener('click', (e) => { if (e.target === modal) modal.close(); });
         document.body.append(modal);
       }
-      modal.classList.remove('wide', 'kp');
+      modal.classList.remove('wide');
       modal.setAttribute('aria-label', title);
       const head = el('div', 'kn-i-mh'); const h = el('h2', '', title);
       const close = el('button', 'icon-btn', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Kapat'); close.addEventListener('click', () => modal.close());
@@ -344,9 +355,7 @@
         ['Kanal yaşı', st.createdAt ? age(st.createdAt) : '–'], ['Ülke', st.country ? (COUNTRY ? COUNTRY.of(st.country) : st.country) : '–'],
       ];
     }
-    async function detail(st, peers, back) {
-      const body = openModal('Kanal Profili');
-      modal.classList.add('kp');
+    async function detail(st, body) {
       const videos = st.videos || [];
       const panel = el('section', 'kp-panel');
       const hero = el('div', 'kp-hero');
@@ -366,12 +375,10 @@
       const yt = goBtn(st.id); yt.className = 'kp-yt'; delete yt.dataset.tip;
       yt.prepend("YouTube’da Aç");
       actions.append(yt, button('Benzer Kanallar', () => {
-        if (st === stats) return similar();
-        if (discovery) { modal.close(); search(st.id); }
-        else location.assign('/kanallar?sekme=benzer&handle=' + encodeURIComponent(st.id));
-      }, I.spark), button('Karşılaştır', () => compare(st, peers), I.shuffle));
-      if (back) actions.append(button('Sonuçlara dön', back));
-      main.append(el('strong', 'kp-name', st.title), el('small', '', st.handle || st.id), money, about, actions);
+        if (CH) return similar();
+        location.assign('/kanallar?sekme=benzer&handle=' + encodeURIComponent(st.id));
+      }, I.spark), button('Karşılaştır', () => compare(st), I.shuffle));
+      main.append(el('h1', 'kp-name', st.title), el('small', '', st.handle || st.id), money, about, actions);
       hero.append(avatar, main);
       const cards = el('div', 'kp-cards');
       const nav = el('div', 'kp-nav');
@@ -414,7 +421,7 @@
         badge.append(el('b', '', '$'), 'Para kazanma · ' + status + (inferred ? ' (tahmin)' : ''));
         money.replaceChildren(badge);
         const amount = (value, unit = '$') => value == null ? '—' : unit + value.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
-        if (!loading && st === stats && data.analytics) {
+        if (!loading && CH && data.analytics) {
           const connect = el('form', 'kp-connect');
           connect.method = 'post';
           connect.action = '/kanallar/' + CH + '/gelir';
@@ -617,15 +624,16 @@
           }
           history.replaceState(null, '', url);
         }
-        const peers = [j.sourceCard || stats, ...j.channels].filter(Boolean).map(c => ({ id: c.id, stats: c }));
-        const inspect = c => detail(c, peers.filter(p => p.id !== c.id), discovery ? null : () => {
-          const target = openModal('Benzer Kanallar');
-          modal.classList.add('wide');
-          target.append(...b.childNodes);
-          b = target;
-        });
-        wall.replaceChildren(...list.map((c) => simCard(c, j.hubId, inspect)));
-        if (discovery && j.sourceCard) wall.prepend(simCard(j.sourceCard, j.hubId, inspect, true));
+        // Profil sayfasına geçerken aramadaki diğer kanalları karşılaştırma için koru.
+        wall.onclick = e => {
+          const link = e.target.closest('a[href^="/channels/"]');
+          if (!link) return;
+          const id = link.pathname.split('/').pop();
+          const peers = [j.sourceCard || stats, ...j.channels].filter(c => c && c.id !== id);
+          try { sessionStorage.setItem('kn-comparison', JSON.stringify({ id, peers })); } catch {}
+        };
+        wall.replaceChildren(...list.map((c) => simCard(c, j.hubId)));
+        if (discovery && j.sourceCard) wall.prepend(simCard(j.sourceCard, j.hubId, true));
         if (!list.length) wall.append(el('p', 'muted small', j.channels.length ? 'Bu filtreye uyan kanal yok.' : 'Benzer kanal bulunamadı. Başka bir kanal dene.'));
       };
       sel.addEventListener('change', () => { simState.sort = sel.value; draw(); });
@@ -636,7 +644,7 @@
         el('p', '', 'Taze nişler son bir yılda açılan kanalları, yükselenler çıkış oranı en az 3 olanları gösterir. Abone eşiği 100 bin, izlenme eşiği 1 milyondur.'));
       b.replaceChildren(chips, bar, note, help, wall); draw();
     }
-    function simCard(c, hubId, inspect, source = false) {
+    function simCard(c, hubId, source = false) {
       const card = el('article', source ? 'kn-i-card kn-source' : 'kn-i-card');
       let vmode = 'pop';
       const paint = () => {
@@ -650,7 +658,7 @@
           btns.append(add);
         }
         if (discovery && !source) btns.append(tipBtn(I.shuffle, 'Bu kanalın benzerlerini bul', () => search(c.id)));
-        btns.append(tipBtn(I.doc, 'Kanal Detayı', () => inspect(c)), goBtn(c.id));
+        btns.append(profileButton(c.id), goBtn(c.id));
         card.replaceChildren(...cardParts(c, btns, vmode, (k) => { vmode = k; paint(); }));
         const label = source ? 'Aranan kanal' : 'Benzerlik sırası #' + c.rank;
         const score = el('small', 'kn-score', label);
@@ -733,6 +741,16 @@
         box.querySelectorAll('button,input,select').forEach(x => { x.disabled = false; });
       }
     }
+    if (profile) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('kn-comparison'));
+        sessionStorage.removeItem('kn-comparison');
+        if (saved?.id === stats.id && saved.peers.length) {
+          boot.others = saved.peers.map(c => ({ id: c.id, stats: c }));
+        }
+      } catch {}
+      return detail(stats, profile);
+    }
     if (discovery) {
       const form = discovery.querySelector('form');
       const select = discovery.querySelector('select');
@@ -755,8 +773,7 @@
     }
     render();
     if (stats && new URLSearchParams(location.search).get('profil') === 'gelir') {
-      detail(stats);
-      history.replaceState(null, '', location.pathname);
+      return location.replace('/channels/' + stats.id);
     }
     if (!stats || Date.now() - at > 6 * 3600 * 1000) refresh();
   }

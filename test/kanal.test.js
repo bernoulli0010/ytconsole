@@ -344,6 +344,25 @@ test('Benzer Kanallar sekmesi ve kaydetmeden keşif', async () => {
   } finally { Object.assign(yt, orig); delete process.env.YOUTUBE_API_KEY; }
 });
 
+test('kanal profili YouTube kimliğiyle açılır ve yönetici erişimi gerektirir', async t => {
+  const id = 'UCqI-evnRNQI8zDMr6xn8l8Q';
+  const url = '/channels/' + id;
+  const fetchStats = t.mock.method(require('../kanalyt'), 'fetchStats', async key =>
+    key === id ? { id, title: 'Örnek </script>', videos: [], at: Date.now() } : null);
+  for (const cookie of ['', member]) assert.equal((await req(url, cookie)).status, 404);
+  assert.equal((await req('/channels/123', admin)).status, 404);
+  assert.equal(fetchStats.mock.callCount(), 0);
+  const res = await req(url, admin);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('cache-control'), /no-store/);
+  const html = await res.text();
+  assert.match(html, /data-kn-profile/);
+  const boot = JSON.parse(html.match(/id="kn-boot">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(boot.stats.id, id);
+  assert.equal(boot.channel.id, null);
+  assert.equal((await req('/channels/UC' + 'z'.repeat(22), admin)).status, 404);
+});
+
 test('kayıtlı kanalın benzerleri önbellekten gelir ve yeniden aranabilir', async (t) => {
   const yt = require('../kanalyt');
   t.mock.method(require('../postgen'), 'channelInfo', async () => null);
@@ -353,6 +372,9 @@ test('kayıtlı kanalın benzerleri önbellekten gelir ve yeniden aranabilir', a
   }));
   const add = await postJson('/api/kanal/ekle', admin, { title: 'Kahve', ytId: 'UC' + 'x'.repeat(22) });
   const { id } = await add.json();
+  const profile = await (await req('/channels/UC' + 'x'.repeat(22), admin)).text();
+  assert.ok(profile.includes(`href="/kanallar/${id}"`));
+  assert.equal(yt.fetchStats.mock.callCount(), 1);
   const url = `/api/kanal/${id}/benzer`;
   assert.equal((await (await postJson(url, admin, { cacheOnly: true })).json()).expired, true);
   assert.equal(find.mock.callCount(), 0);

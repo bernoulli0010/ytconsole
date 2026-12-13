@@ -1,7 +1,7 @@
 :root {
   --font-sans: "TASA Orbiter", system-ui, sans-serif;
   --font-mono: "Google Sans Code", ui-monospace, monospace;
-  --bg: #141212;
+  --bg: #02060d;
   --surface: #181616;
   --surface-2: #201c1c;
   --surface-3: #2c2626;
@@ -54,6 +54,14 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+:root:not([data-theme="light"]) body {
+  --grid-line: rgb(255 255 255 / 2.8%);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: 15px 23px;
 }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--accent-text); }
