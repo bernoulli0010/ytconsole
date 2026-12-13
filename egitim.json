@@ -336,5 +336,255 @@
         "answer": "25 saat 1500 dakikadır. Ortalama üç dakika için haftada 500 izlenme gerekir."
       }
     ]
+  },
+  {
+    "handle": "MrSVKTcom",
+    "name": "Mr. SVKT",
+    "channelId": "UC_rYDgzKdJjxGDeR0S9yqrQ",
+    "avatar": "https://yt3.googleusercontent.com/iLUKkpbVkIn4qgULLU_FNZdLO9Q40xcj9CcImI8t1VLMvszfGDeDx32yd7T1XO11LBCojXQ4WA=s900-c-k-c0x00ffffff-no-rj",
+    "lessons": [
+      {
+        "id": "0ZdLMU9fYaI",
+        "source": "2026 için 15 Youtube Kanal Fikri | Yüzünü Göstermeden 11 Günde 8 video - 87 Bin Takipçi!",
+        "duration": "21:56",
+        "topic": "Kanal fikri ve izleyici",
+        "title": "Kamerasız kanal fikrini seç",
+        "summary": "Videodaki 15 fikri elemek için her fikrin hangi izleyici sorusunu yanıtladığını belirle. Düzenli olarak bulabileceğin görüntü ve örnekleri hesaba kat.",
+        "task": "Üç fikir seç. Her birine üç bölüm başlığı yazıp ilk bölümün görsel kaynaklarını listele.",
+        "question": "İki fikir eşit ilgi çekiyorsa hangisini önce denersin?",
+        "answer": "Kendi örneklerimle düzenli üretebildiğim ve görsel kaynaklarına erişebildiğim fikri."
+      },
+      {
+        "id": "kG8t5n4uMWQ",
+        "source": "18 Günde Milyonlarca İzlenen YouTube Shorts Nişi Baştan Sona Nasıl Yapılır?",
+        "duration": "6:44",
+        "topic": "Kanal fikri ve izleyici",
+        "title": "Bir Shorts nişini pilot bölümle sına",
+        "summary": "Hızlı büyüyen bir kanal örneğini incelerken tekrar eden anlatım biçimini bul. Bu biçimi yeni bir konuya uygulayarak ne kadar esnek olduğunu ölç.",
+        "task": "Videodaki örneğin açılış, gelişme ve sonuç bölümlerini yaz. Aynı yapıyla kendi konunda 20 saniyelik bir metin hazırla.",
+        "question": "Bir fikrin seriye dönüşebildiğini nasıl anlarsın?",
+        "answer": "İzleyiciye verilen söz aynı kalırken her bölümde farklı bir soruya cevap verebilirim."
+      },
+      {
+        "id": "GZBBxANu9mk",
+        "source": "sıFırdAn yOutubE üStADı oLmA kUrSu (BELEŞ)",
+        "duration": "9:47",
+        "topic": "Kanal fikri ve izleyici",
+        "title": "Eğitim vaatlerini değerlendir",
+        "summary": "Mr. SVKT, kurs satın alan birinin kurs satmaya başlamasını mizahla anlatıyor. Gelir iddialarını incelerken hangi ürünün satıldığını ve eğitimin sonunda ne üretebileceğini sor.",
+        "task": "Bir kurs tanıtımından üç vaat seç. Her vaadin yanına onu sınayacak bir kanıt yaz.",
+        "question": "Bir gelir ekranı eğitimin etkisini gösterir mi?",
+        "answer": "Tek başına göstermez. Gelirin kaynağı, dönemi ve katılımcıların elde ettiği sonuçlar ayrı ayrı incelenmeli."
+      },
+      {
+        "id": "V4ismuavJmw",
+        "source": "20-30 YouTube Kanalı Açıp Birkaç Ayda Milyonları Nasıl Kaldırıyorlar?",
+        "duration": "11:02",
+        "topic": "Kanal fikri ve izleyici",
+        "title": "Çok kanallı üretimin sınırlarını gör",
+        "summary": "Çok sayıda kanalı aynı anda yürütmek, her videoya ayrılan kontrol süresini azaltabilir. Videodaki örnekleri özgünlük ve iş yükü açısından değerlendir.",
+        "task": "Haftada on saat ayırabildiğini varsay. Araştırma, üretim ve son izleme sürelerinden sürdürebileceğin bölüm sayısını hesapla.",
+        "question": "İkinci kanalı açmadan önce hangi darboğazı ararsın?",
+        "answer": "İlk kanalda düzenli olarak aksayan işi bulurum. Özellikle kaynak ve kalite kontrolüne zaman kalıp kalmadığını ölçerim."
+      },
+      {
+        "id": "T1hJan2eNhU",
+        "source": "Youtube Shorts Keşfete Nasıl Düşülür? | İzlenmeni Arttır Milyonlarca Abone ve Para Kazan",
+        "duration": "6:58",
+        "topic": "Shorts yayın ve analiz",
+        "title": "İlk saniyelerde merak uyandır",
+        "summary": "Bir Shorts açılışı izleyicinin neyi merak edeceğini belirler. Süreyi, açılıştaki sorunun yanıtını vermek için gereken sahnelere göre ayarla.",
+        "task": "Aynı konu için biri soruyla, diğeri sonuç görüntüsüyle başlayan iki açılış kaydet.",
+        "question": "Açılıştan sonra hangi cümleyi çıkarabilirsin?",
+        "answer": "Soruyu tekrarlayan ve cevaba yeni bilgi eklemeyen cümleyi."
+      },
+      {
+        "id": "3HNsh6WXPPE",
+        "source": "Milyonlarca İzlenmek İstiyorsan Youtube Shorts Videolarını BÖYLE YÜKLE!",
+        "duration": "10:19",
+        "topic": "Shorts yayın ve analiz",
+        "title": "Yükleme rutinini standartlaştır",
+        "summary": "Yükleme aşamasında yapılan seçimleri kaydetmek, sonraki videoları karşılaştırmayı kolaylaştırır. Başlıkla ilk kareyi telefon ekranında birlikte değerlendir.",
+        "task": "Başlık, ilk kare, ses, altyazı ve görünürlük için bir yayın kontrol listesi oluştur. İlk yüklemede kullan.",
+        "question": "Yükleme saatinin etkisini sınarken neleri sabit tutarsın?",
+        "answer": "Benzer konu, süre ve format seçer, sonuçları yayından sonra aynı zaman aralığında ölçerim."
+      },
+      {
+        "id": "QF4ioSJAex4",
+        "source": "Youtube Shorts Videoların Neden İzlenmiyor? |  0 İzlenme ve Takılma Sorunu",
+        "duration": "8:56",
+        "topic": "Shorts yayın ve analiz",
+        "title": "Sıfır izlenmeyle duraklamayı ayır",
+        "summary": "Hiç izlenmeyen bir video ile bir süre izlenip duran video farklı inceleme gerektirir. Önce görünürlük ve akışta gösterim verisine, ardından izleyici davranışına bak.",
+        "task": "İki Shorts için yayın yaşı, akışta gösterim ve izlemeyi seçenlerin oranını kaydet.",
+        "question": "Akışta gösterim yoksa açılışın zayıf olduğu söylenebilir mi?",
+        "answer": "Henüz yeterli izleyici tepkisi yoktur. Önce videonun yayın durumunu ve veri dönemini kontrol ederim."
+      },
+      {
+        "id": "JMxQyhOp7Gc",
+        "source": "Shorts Görüntüleme Sistemi Değişti! İzlenmeleriniz 2 Katına Çıkacak. AMA...",
+        "duration": "1:11",
+        "topic": "Shorts yayın ve analiz",
+        "title": "Görüntüleme değişimini yorumla",
+        "summary": "Shorts sayım yöntemi değiştiğinde aynı isimli metrik farklı dönemlerde farklı davranışları yansıtabilir. Karşılaştırmada kullanılan tanımı kaydet.",
+        "task": "İki dönemde de bulunan bir ölçü seç. Örneğin toplam izlenme süresini aynı uzunlukta iki hafta için karşılaştır.",
+        "question": "Görüntüleme ikiye katlanırsa izleyici ilgisi de ikiye katlanmış mıdır?",
+        "answer": "Bunu anlamak için izlenme süresi ve izlemeye devam edenlerin oranı gibi ek veriler gerekir."
+      },
+      {
+        "id": "gW0emmXoao4",
+        "source": "Youtube Shorts'tan 23 Günde 188 BİN TL Para Kazanma (ÖLÜ KANALI DİRİLTTİM)",
+        "duration": "9:20",
+        "topic": "Shorts yayın ve analiz",
+        "title": "Atıl kanalda yayın deneyi tasarla",
+        "summary": "Eğitimci uzun süre kullanmadığı bir kanalda 23 gün boyunca her gün bir Shorts yayımladığı deneyi anlatıyor. Kendi denemende başlangıç değerlerini kaydet.",
+        "task": "Yedi günlük yayın çizelgesi hazırla. Her bölümün üretim süresini ve ilk 24 saatteki izlenme süresini yaz.",
+        "question": "Son günün videosunu ilk günle nasıl adil karşılaştırırsın?",
+        "answer": "İki videonun da yayından sonraki ilk 24 saatini karşılaştırırım."
+      },
+      {
+        "id": "6huk8DW7ua0",
+        "source": "Yapay Zeka ile TAMAMEN ÜCRETSİZ Dans Eden Influencer Oluşturma (Adım Adım)",
+        "duration": "4:36",
+        "topic": "Yapay zekâ ve otomasyon",
+        "title": "Sanal karakterde görsel tutarlılık kur",
+        "summary": "Hareketli bir sanal karakter oluştururken sabit kalması gereken yüz, kıyafet ve renk ayrıntılarını önceden belirle. Hareket boyunca bu ayrıntıları kontrol et.",
+        "task": "Özgün bir karakter için üç özellik yaz. Deneme klibinin ilk, orta ve son karesini karşılaştır.",
+        "question": "Tek bir iyi kare neden yeterli olmaz?",
+        "answer": "Hareket sırasında karakterin yüzü, kıyafeti veya oranları değişebilir."
+      },
+      {
+        "id": "KpCXEjUD6_I",
+        "source": "Seedance 2.0: Geleneksel Film Yapımcılığının Sonu Geldi!",
+        "duration": "8:08",
+        "topic": "Yapay zekâ ve otomasyon",
+        "title": "Bir video modelini sahneyle değerlendir",
+        "summary": "Seedance 2.0 hakkında ilk örnekleri ele alan bu videoyu izlerken gösterilen sonuçlarla geleceğe dönük tahminleri ayır.",
+        "task": "Bir örneği kamera hareketi, nesne sürekliliği ve hareket doğallığı üzerinden puanla. Her puana bir gözlem ekle.",
+        "question": "Tanıtım klibinden hangi bilgiyi çıkaramazsın?",
+        "answer": "Aynı sonucu almak için kaç deneme gerektiğini ve ortalama üretim maliyetini."
+      },
+      {
+        "id": "GaHvEVCp6tM",
+        "source": "Yapay Zeka ile \"FERN\" Tarzında Animasyon Videosu Nasıl Yapılır?",
+        "duration": "5:51",
+        "topic": "Yapay zekâ ve otomasyon",
+        "title": "Üç boyutlu anlatım için plan çiz",
+        "summary": "Açıklayıcı animasyonda kamera bir nesnenin yerini, ölçeğini veya hareketini anlatabilir. Her planın hangi bilgiyi görünür kılacağını seç.",
+        "task": "Bir limanın işleyişini geniş plan, yakın plan ve üstten görünüşle anlatan üç kare çiz.",
+        "question": "Üstten görünüş hangi soruyu yanıtlar?",
+        "answer": "Nesnelerin birbirine göre konumunu ve izledikleri yolu gösterir."
+      },
+      {
+        "id": "1BwJ17z8AlQ",
+        "source": "Sıfırdan Kendi YouTube Otomasyonumuzu Kuruyoruz (İŞTE SONUÇ...)",
+        "duration": "9:38",
+        "topic": "Yapay zekâ ve otomasyon",
+        "title": "Başlıktan kurguya iş akışı tasarla",
+        "summary": "Mr. SVKT yerel çalışan bir uygulamada araştırma, senaryo, seslendirme ve kurguyu bir araya getiriyor. Her aşamanın çıktısı bir sonrakinin girdisini oluşturuyor.",
+        "task": "Bir başlık seç. Dört aşamanın her biri için teslim edilecek dosyayı ve kontrol ölçütünü yaz.",
+        "question": "Kaynakta hata varsa hangi adıma geri dönersin?",
+        "answer": "Araştırmaya dönerim. Düzeltilen bilginin metne, sese ve görsele yansıdığını kontrol ederim."
+      },
+      {
+        "id": "CYe9DQobPNY",
+        "source": "Yapay Zekayla Video Üreten ve Paylaşan YouTube OTOMASYONU Kurdum",
+        "duration": "11:32",
+        "topic": "Yapay zekâ ve otomasyon",
+        "title": "Otomatik yayına kontrol ekle",
+        "summary": "Üretimden yüklemeye uzanan örnekte başlık, açıklama ve video birlikte hazırlanıyor. Son bir izleme adımıyla dosyaların aynı bölüme ait olduğunu doğrula.",
+        "task": "Örnek bir taslak için yayını durduracak üç hata tanımla ve her birinin nasıl düzeltileceğini yaz.",
+        "question": "Başlıkta vaat edilen örnek videoda yoksa ne yaparsın?",
+        "answer": "Yayını bekletir, başlığı içerikle eşleştirir veya eksik örneği ekleyip tekrar izlerim."
+      },
+      {
+        "id": "VsqZbX7g_sM",
+        "source": "Telefon Mikrofonu ile Studio Kalitesinde Ses Kaydı!",
+        "duration": "3:14",
+        "topic": "Ses ve kurgu",
+        "title": "Telefon kaydını temizle",
+        "summary": "Adobe Enhance Speech örneğinde dip ses, yankı ve konuşma netliğini ayrı dinle. Fazla işlem bazı hecelerin doğallığını azaltabilir.",
+        "task": "On saniyelik bir konuşma kaydet. Ham ve işlenmiş sürümleri eşit ses düzeyinde kulaklıkla karşılaştır.",
+        "question": "Ses düzeyini neden eşitlersin?",
+        "answer": "Daha yüksek sesi yanlışlıkla daha net algılamamak için."
+      },
+      {
+        "id": "tv5WEJuVUis",
+        "source": "Keşke Daha Önce Bilseydim Diyeceğiniz 17 KISAYOL | Adobe Premiere Pro",
+        "duration": "6:34",
+        "topic": "Ses ve kurgu",
+        "title": "Premiere Pro kısayollarını işine uyarla",
+        "summary": "Videodaki 17 kısayoldan en sık tekrarladığın işlemlere karşılık gelenleri seç. Küçük bir kurgu üzerinde sırayla dene.",
+        "task": "Bir dakikalık kaydı keserken üç işlemin tekrar sayısını tut. Aynı kurguyu kısayollarla yeniden yap.",
+        "question": "Hangi kısayolu önce öğrenmek daha yararlı olur?",
+        "answer": "Sık kullandığım ve her seferinde birkaç adım gerektiren işlemin kısayolunu."
+      },
+      {
+        "id": "Km6clKic5K8",
+        "source": "Adobe Premiere Pro Otomatik Altyazı Ekleme | Tek Tuşla Ses Kaydından Otomatik Altyazı Oluşturun!",
+        "duration": "4:38",
+        "topic": "Ses ve kurgu",
+        "title": "Otomatik altyazıyı yayına hazırla",
+        "summary": "Premiere Pro içinde sesten üretilen altyazıyı bir ilk taslak olarak ele al. Özel adları, sayıları ve satırların ekrana gelişini kontrol et.",
+        "task": "Otuz saniyelik bir kayda altyazı üret. Önce sesle karşılaştır, ardından sessiz izleyerek satırları düzelt.",
+        "question": "Sessiz izleme neyi ortaya çıkarır?",
+        "answer": "Hızlı kaybolan satırları ve anlamı bölen satır geçişlerini."
+      },
+      {
+        "id": "3eUTHN-t2XM",
+        "source": "Youtube Shorts Kanalı 123 MİLYON İzlenmeye Ne Kadar Kazandırdı? | Youtube Shorts Para Kazanma",
+        "duration": "8:32",
+        "topic": "Gelir ve kanal yönetimi",
+        "title": "Shorts gelir örneğini çözümle",
+        "summary": "Eğitimci İngilizce Shorts kanalının 2025 sonuçlarını paylaşıyor. Görüntüleme ve geliri karşılaştırırken aynı döneme ait verileri kullan.",
+        "task": "Videodaki dönem, gelir ve izlenme değerlerini bul. İki değerin aynı tarih aralığını kapsadığını kontrol et.",
+        "question": "Tek kanalın sonucunu kendi kanalına doğrudan uygulayabilir misin?",
+        "answer": "İzleyici ülkeleri, dönem ve içerik türü değişebildiği için bu sonuç yalnızca bir örnektir."
+      },
+      {
+        "id": "1dmEHTIi_IY",
+        "source": "Yabancı Shorts Kanalımın Para Kazanması Kapatıldı! Ama...",
+        "duration": "2:58",
+        "topic": "Gelir ve kanal yönetimi",
+        "title": "Para kazanma bildirimini incele",
+        "summary": "Yabancı dildeki bir Shorts kanalının para kazanma özelliğinin askıya alınması üzerinden bildirimin gerekçesi ile üreticinin yorumunu ayır.",
+        "task": "Videoda aktarılan gerekçeyi yaz. Kendi videonun üretim sürecini gösterecek üç dosya belirle.",
+        "question": "Özgün katkını hangi kayıtlarla açıklayabilirsin?",
+        "answer": "Kendi senaryo taslaklarım, ham ses kayıtlarım ve kurgu projemle süreci gösterebilirim."
+      },
+      {
+        "id": "byo0C136yKA",
+        "source": "YouTube Shorts’ta Yapay Zeka Videoları Para Kazanamayacak mı? (Soru & Cevap)",
+        "duration": "13:44",
+        "topic": "Gelir ve kanal yönetimi",
+        "title": "Sık sorulan soruları sınıflandır",
+        "summary": "Soru cevap bölümünde yapay zekâ içeriği, yayın saati ve yabancı dilde kanal açma gibi konular ele alınıyor. Her sorunun yanıtını nerede sınayacağını belirle.",
+        "task": "İki soru seç. Birini YouTube Yardım üzerinden doğrula, diğeri için kendi kanalında bir deney tasarla.",
+        "question": "Yayın saati ile program koşulları neden farklı kaynaklar gerektirir?",
+        "answer": "Kitlemin aktif olduğu zamanı kanal verilerinden incelerim. Program koşullarını güncel resmî belgelerden kontrol ederim."
+      },
+      {
+        "id": "wzkUhBoYPtY",
+        "source": "YouTube'dan AI Karakterlerle AYDA $273.000 Kazanan Zimbabveli Adam!",
+        "duration": "7:25",
+        "topic": "Gelir ve kanal yönetimi",
+        "title": "Avatar kanalının gelir modelini incele",
+        "summary": "Videodaki kanal örneğinde konu seçimi, avatar kullanımı ve e-kitap satışı birlikte ele alınıyor. Başlıktaki gelir iddiasının hangi kalemlerden oluştuğunu sorgula.",
+        "task": "Örneği izleyici ihtiyacı, ücretsiz içerik ve ücretli ürün olarak üç sütuna ayır. Doğrulayamadığın rakamları işaretle.",
+        "question": "Görüntüleme sayısından kitap satışını hesaplayabilir misin?",
+        "answer": "Satış bağlantısına kaç kişinin gittiğini ve kaçının satın aldığını bilmeden hesaplayamam."
+      },
+      {
+        "id": "1K1J_9hczeA",
+        "source": "AI Avatarla YouTube’dan E-Kitap Satıp Nasıl Binlerce Dolar Kazanıyorlar?",
+        "duration": "9:28",
+        "topic": "Gelir ve kanal yönetimi",
+        "title": "Videodan e-kitaba geçiş tasarla",
+        "summary": "Bir eğitim videosunun ardından izleyicinin uygulamada takılacağı adımı belirle. Kitabın örnek sayfası bu ihtiyaca nasıl cevap verdiğini gösterebilir.",
+        "task": "Bir videon için e-kitap adı, üç bölüm ve bir örnek çalışma sayfası hazırla.",
+        "question": "İzleyiciye ürünün katkısını nasıl gösterirsin?",
+        "answer": "Videodaki bir örneği çalışma sayfasıyla tamamlar, okuyucunun elde edeceği sonucu gösteririm."
+      }
+    ]
   }
 ]
