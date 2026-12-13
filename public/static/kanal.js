@@ -1091,31 +1091,55 @@
     });
   }
 
-  // ---------- Thumbnail ----------
-  function thumbUi() {
-    const src = thumbSrc(); const img = $('[data-kn-thumb-img]');
-    img.hidden = !src; $('[data-kn-thumb-empty]').hidden = !!src; $('[data-kn-thumb-del]').hidden = !src;
-    if (src) { img.referrerPolicy = 'no-referrer'; img.src = src; } else img.removeAttribute('src');
+  // ---------- Thumbnail: en fazla 3 kapak, 1. kapak ana kapaktır ----------
+  const slots = $$('[data-kn-tslot]').map((box) => ({ n: Number(box.dataset.knTslot), box, q: (s) => box.querySelector(s) }));
+  function slotSrc(n) {
+    if (n === 1) return thumbSrc();
+    return (cur.thumbs || []).includes(n) ? `/api/kanal/kart/${cur.id}/kapak?n=${n}&v=${cur.updatedAt}` : '';
   }
-  $('[data-kn-thumb-file]').addEventListener('change', async (e) => {
-    const file = e.target.files[0]; e.target.value = ''; const box = errBox('thumbnail'); show(box, '');
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { show(box, 'Görsel 2 MB\'tan büyük. YouTube da kabul etmez; küçültüp tekrar dene.'); return; }
-    try {
-      await save();
-      const j = await (await api(`/api/kanal/kart/${cur.id}/kapak`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })).json();
-      cur.hasThumb = j.task.hasThumb; cur.updatedAt = j.task.updatedAt; put(j.task); thumbUi(); refresh();
-    } catch (er) { show(box, er.message); }
-  });
-  $('[data-kn-thumb-link]').addEventListener('click', async () => {
-    const url = await askText('Görsel bağlantısı', cur.thumbUrl); if (url === null) return;
-    const box = errBox('thumbnail'); show(box, '');
-    try { await save(); const j = await post(`/api/kanal/kart/${cur.id}`, { thumbUrl: url }); cur.thumbUrl = j.task.thumbUrl; put(j.task); thumbUi(); refresh(); } catch (e) { show(box, e.message); }
-  });
-  $('[data-kn-thumb-del]').addEventListener('click', async () => {
-    if (!confirm('Kapak kaldırılsın mı?')) return;
-    try { await save(); const j = await post(`/api/kanal/kart/${cur.id}/kapak-sil`); cur.hasThumb = false; cur.thumbUrl = ''; put(j.task); thumbUi(); refresh(); } catch (e) { show(errBox('thumbnail'), e.message); }
-  });
+  function thumbUi() {
+    for (const s of slots) {
+      const src = slotSrc(s.n); const img = s.q('[data-kn-thumb-img]');
+      img.hidden = !src; s.q('[data-kn-thumb-empty]').hidden = !!src; s.q('[data-kn-thumb-del]').hidden = !src;
+      s.q('[data-kn-thumb-up]').hidden = !src; s.q('.kn-thumb').classList.toggle('has', !!src);
+      const main = s.q('[data-kn-thumb-main]'); if (main) main.hidden = !src;
+      if (src) { img.referrerPolicy = 'no-referrer'; img.src = src; } else img.removeAttribute('src');
+    }
+  }
+  function thumbDone(t) {
+    Object.assign(cur, { hasThumb: t.hasThumb, thumbUrl: t.thumbUrl, thumbs: t.thumbs, updatedAt: t.updatedAt });
+    put(t); thumbUi(); refresh();
+  }
+  for (const s of slots) {
+    const file = s.q('[data-kn-thumb-file]');
+    // Görsel varken kutuya tıklamak dosya seçtirmez (yanlışlıkla değişmesin); "Değiştir" seçtirir
+    s.q('.kn-thumb').addEventListener('click', (e) => { if (slotSrc(s.n) && e.target !== file) e.preventDefault(); });
+    s.q('[data-kn-thumb-up]').addEventListener('click', () => file.click());
+    file.addEventListener('change', async (e) => {
+      const f0 = e.target.files[0]; e.target.value = ''; const box = errBox('thumbnail'); show(box, '');
+      if (!f0) return;
+      if (f0.size > 2 * 1024 * 1024) { show(box, 'Görsel 2 MB\'tan büyük. YouTube da kabul etmez; küçültüp tekrar dene.'); return; }
+      try {
+        await save();
+        const j = await (await api(`/api/kanal/kart/${cur.id}/kapak?n=${s.n}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f0 })).json();
+        thumbDone(j.task);
+      } catch (er) { show(box, er.message); }
+    });
+    s.q('[data-kn-thumb-del]').addEventListener('click', async () => {
+      if (!confirm(`Kapak ${s.n} kaldırılsın mı?`)) return;
+      try { await save(); thumbDone((await post(`/api/kanal/kart/${cur.id}/kapak-sil?n=${s.n}`)).task); } catch (e) { show(errBox('thumbnail'), e.message); }
+    });
+    const main = s.q('[data-kn-thumb-main]');
+    if (main) main.addEventListener('click', async () => {
+      try { await save(); thumbDone((await post(`/api/kanal/kart/${cur.id}/kapak-ana?n=${s.n}`)).task); } catch (e) { show(errBox('thumbnail'), e.message); }
+    });
+    const link = s.q('[data-kn-thumb-link]');
+    if (link) link.addEventListener('click', async () => {
+      const url = await askText('Görsel bağlantısı', cur.thumbUrl); if (url === null) return;
+      const box = errBox('thumbnail'); show(box, '');
+      try { await save(); thumbDone((await post(`/api/kanal/kart/${cur.id}`, { thumbUrl: url })).task); } catch (e) { show(box, e.message); }
+    });
+  }
 
   // ---------- Ses (ana Ses Stüdyosu'ndaki Seslendir akışıyla aynı) ----------
   const enc = new TextEncoder(); const bytes = (s) => enc.encode(s).length;
@@ -1610,7 +1634,7 @@
       if (t.title !== f('title').value) f('title').value = t.title;
       if (t.seo.description !== f('description').value) f('description').value = t.seo.description;
       chips.hashtags = [...t.seo.hashtags]; chips.tags = [...t.seo.tags]; renderChips();
-      Object.assign(cur, { title: t.title, script: t.script, seo: t.seo, stage: t.stage, publish: t.publish, hasThumb: t.hasThumb, thumbUrl: t.thumbUrl, updatedAt: t.updatedAt, done: t.done });
+      Object.assign(cur, { title: t.title, script: t.script, seo: t.seo, stage: t.stage, publish: t.publish, hasThumb: t.hasThumb, thumbUrl: t.thumbUrl, thumbs: t.thumbs, updatedAt: t.updatedAt, done: t.done });
       f('videoUrl').value = t.publish.videoUrl || '';
       thumbUi(); preview(); refresh();
       if (!$('[data-kn-pane="publish"]').hidden) { readiness(); calendar(); }

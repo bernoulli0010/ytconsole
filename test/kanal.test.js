@@ -193,6 +193,46 @@ test('kanal: kapak yalnızca gerçek görsel olarak kabul edilir', async () => {
   assert.equal((await r.json()).task.done.thumbnail, false);
 });
 
+test('kanal: kartta 3 kapak seçeneği olur, ek kapak ana kapak yapılır', async () => {
+  const up = (n, body) => req(`/api/kanal/kart/${t1.id}/kapak?n=${n}`, admin, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body });
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]);
+  assert.equal((await up(4, png)).status, 400);
+  assert.equal((await up(2, Buffer.from('düz metin dosyası'))).status, 400);
+  let t = (await (await up(2, png)).json()).task;
+  assert.deepEqual(t.thumbs, [2]);
+  assert.equal(t.done.thumbnail, false); // ek kapak ana kapak sayılmaz
+  t = (await (await up(3, jpg)).json()).task;
+  assert.deepEqual(t.thumbs, [2, 3]);
+  let r = await req(`/api/kanal/kart/${t1.id}/kapak?n=3`, admin);
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await req(`/api/kanal/kart/${t1.id}/kapak?n=3`, member)).status, 404);
+  assert.equal((await req(`/api/kanal/kart/${t1.id}/kapak?n=1`, admin)).status, 404);
+
+  // Ana kapak yokken 3. kapak ana olur, 3. yuva boşalır
+  t = (await (await postJson(`/api/kanal/kart/${t1.id}/kapak-ana?n=3`, admin)).json()).task;
+  assert.equal(t.hasThumb, true);
+  assert.deepEqual(t.thumbs, [2]);
+  assert.equal((await req(`/api/kanal/kart/${t1.id}/kapak`, admin)).headers.get('content-type'), 'image/jpeg');
+  // Ana kapak varken yer değiştirirler
+  t = (await (await postJson(`/api/kanal/kart/${t1.id}/kapak-ana?n=2`, admin)).json()).task;
+  assert.deepEqual(t.thumbs, [2]);
+  assert.equal((await req(`/api/kanal/kart/${t1.id}/kapak`, admin)).headers.get('content-type'), 'image/png');
+  assert.equal((await req(`/api/kanal/kart/${t1.id}/kapak?n=2`, admin)).headers.get('content-type'), 'image/jpeg');
+  assert.equal((await postJson(`/api/kanal/kart/${t1.id}/kapak-ana?n=3`, admin)).status, 404);
+  assert.equal((await postJson(`/api/kanal/kart/${t1.id}/kapak-ana?n=1`, admin)).status, 400);
+
+  // Kopyalanan kart ek kapakları da alır
+  const copy = (await (await postJson(`/api/kanal/kart/${t1.id}/kopyala`, admin)).json()).task;
+  assert.deepEqual(copy.thumbs, [2]);
+  assert.equal((await postJson(`/api/kanal/kart/${copy.id}/sil`, admin)).status, 200);
+
+  t = (await (await postJson(`/api/kanal/kart/${t1.id}/kapak-sil?n=2`, admin)).json()).task;
+  assert.deepEqual(t.thumbs, []);
+  assert.equal(t.hasThumb, true);
+  await postJson(`/api/kanal/kart/${t1.id}/kapak-sil`, admin);
+});
+
 test('kanal: claude komutu ve cevabı', async () => {
   let r = await postJson('/api/kanal/komut', admin, { kind: 'script', tid: t1.id, options: { style: 'hikaye', length: 'kisa', lang: 'en' } });
   const { prompt } = await r.json();

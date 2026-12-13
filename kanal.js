@@ -37,6 +37,7 @@ const DELIVERY = {
 
 const MAX = { title: 100, script: 60000, desc: 5000, tags: 500, hashtag: 15, url: 500 };
 const THUMB_MAX = 2 * 1024 * 1024; // YouTube kapak sınırı
+const THUMB_SLOTS = 3;              // kartta en fazla 3 kapak seçeneği (1. kapak ana kapaktır)
 const THUMB_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 // videoHatti (yerel üretim hattı) adımları ve durumları. Site isteği yazar, yerel oturum işi yapıp durumu geri yazar.
@@ -258,7 +259,8 @@ function card(row) {
   const t = {
     id: row.id, channelId: row.channel_id, title: row.title, stage: pick(row.stage, Object.fromEntries(STAGE_IDS.map((s) => [s, 1])), 'script'),
     sort: row.sort, script: row.script || '', scriptTr: row.script_tr || '', scriptLang: cleanLang(row.script_lang), voice: cleanVoice(json(row.voice)), seo: cleanSeo(json(row.seo)), publish: cleanPublish(json(row.publish)),
-    thumbUrl: row.thumb_url || '', hasThumb: !!row.has_thumb, updatedAt: row.updated_at,
+    thumbUrl: row.thumb_url || '', hasThumb: !!row.has_thumb,
+    thumbs: [...new Set(str(row.extra_thumbs).split(',').map(Number).filter((n) => n >= 2 && n <= THUMB_SLOTS))], updatedAt: row.updated_at,
     folder: row.hatti_folder || '', hat: cleanHat(json(row.hatti)), audioSize: Number(row.audio_size) || 0,
   };
   t.done = progress(t);
@@ -475,7 +477,7 @@ function youtubeText(t) {
 
 module.exports = {
   STAGES, STAGE_IDS, HAT_STEPS, HAT_STATES, YAYIN, YAYIN_ARA, AUDIO_MAX, AUDIO_PART, STYLES,
-  yayinPlan, yayinSonraki, yayinIlerle, hatRequest, hatAnswer, hatCancel, hatDue, hatClaimed, hatClaim, hatOwner, hatMoveQa, HAT_CLAIM_MS, AUDIENCES, LENGTHS, LANGS, DELIVERY, MAX, THUMB_MAX, THUMB_TYPES, KanalError,
+  yayinPlan, yayinSonraki, yayinIlerle, hatRequest, hatAnswer, hatCancel, hatDue, hatClaimed, hatClaim, hatOwner, hatMoveQa, HAT_CLAIM_MS, AUDIENCES, LENGTHS, LANGS, DELIVERY, MAX, THUMB_MAX, THUMB_SLOTS, THUMB_TYPES, KanalError,
   cleanTitle, cleanLang, translateJob, cleanTranslation, cleanUrl, cleanHat, hatLog, cleanFolder, cleanHatKey, cleanVoice, cleanSeo, cleanPublish, cleanHashtags, card, progress, imageType,
   scriptPrompt, seoPrompt, thumbPrompt, parseReply, youtubeText, titleFromLine, titleKey, splitTitles, titlePrompt, TITLES_MAX, TITLE_COUNTS,
 };

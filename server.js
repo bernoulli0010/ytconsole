@@ -971,10 +971,12 @@ const kq = {
   setStats: `UPDATE forum.yt_channels SET stats = $1, stats_at = $2, subscribers = COALESCE($3, subscribers),
     thumb = CASE WHEN $4 <> '' THEN $4 ELSE thumb END WHERE id = $5`,
   tasks: `SELECT id, channel_id, title, stage, sort, script, script_tr, script_lang, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
-    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
+    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size,
+    (SELECT string_agg(slot::text, ',' ORDER BY slot) FROM forum.yt_thumbs x WHERE x.task_id = forum.yt_tasks.id) AS extra_thumbs
     FROM forum.yt_tasks WHERE channel_id = $1 ORDER BY sort, id`,
   task: `SELECT id, channel_id, title, stage, sort, script, script_tr, script_lang, voice, seo, publish, thumb_url, thumb_data IS NOT NULL AS has_thumb, updated_at, hatti_folder, hatti,
-    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size
+    (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size,
+    (SELECT string_agg(slot::text, ',' ORDER BY slot) FROM forum.yt_thumbs x WHERE x.task_id = forum.yt_tasks.id) AS extra_thumbs
     FROM forum.yt_tasks WHERE id = $1`,
   insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_type, thumb_data, created_at, updated_at)
     VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING id`,
@@ -986,6 +988,12 @@ const kq = {
   thumb: 'SELECT thumb_type, thumb_data FROM forum.yt_tasks WHERE id = $1',
   thumbCopy: 'SELECT thumb_type, thumb_data FROM forum.yt_tasks WHERE id = $1',
   setThumb: 'UPDATE forum.yt_tasks SET thumb_type = $1, thumb_data = $2, updated_at = $3 WHERE id = $4',
+  extraThumb: 'SELECT type, data FROM forum.yt_thumbs WHERE task_id = $1 AND slot = $2',
+  setExtraThumb: `INSERT INTO forum.yt_thumbs(task_id, slot, type, data) VALUES($1,$2,$3,$4)
+    ON CONFLICT (task_id, slot) DO UPDATE SET type = EXCLUDED.type, data = EXCLUDED.data`,
+  delExtraThumb: 'DELETE FROM forum.yt_thumbs WHERE task_id = $1 AND slot = $2',
+  touchTask: 'UPDATE forum.yt_tasks SET updated_at = $1 WHERE id = $2',
+  copyExtraThumbs: 'INSERT INTO forum.yt_thumbs(task_id, slot, type, data) SELECT $1, slot, type, data FROM forum.yt_thumbs WHERE task_id = $2',
   counts: `SELECT (SELECT COUNT(*)::int FROM forum.yt_channels) AS channels,
     COUNT(*) FILTER (WHERE stage <> 'published')::int AS tasks,
     ${kanal.STAGE_IDS.map((id) => `COUNT(*) FILTER (WHERE stage = '${id}')::int AS "${id}"`).join(', ')}
@@ -1338,6 +1346,7 @@ app.post('/api/kanal/kart/:tid/kopyala', adminApi, async (req, res) => {
   const img = await one(kq.thumbCopy, [row.id]);
   const title = kanal.cleanTitle(row.title + ' (kopya)');
   const r = await one(kq.insTask, [row.channel_id, title, row.stage, row.script, row.voice, row.seo, '{}', row.thumb_url, img.thumb_type, img.thumb_data, Date.now()]);
+  await all(kq.copyExtraThumbs, [r.id, row.id]);
   res.json({ task: kanal.card(await one(kq.task, [r.id])) });
 });
 app.post('/api/kanal/kart/:tid/sil', adminApi, async (req, res) => {
@@ -1346,27 +1355,54 @@ app.post('/api/kanal/kart/:tid/sil', adminApi, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Kapak görseli: ham bayt olarak gelir, en fazla 2 MB JPG/PNG/WEBP
+// Kapak görseli: ham bayt olarak gelir, en fazla 2 MB JPG/PNG/WEBP.
+// ?n=2 ya da ?n=3 ek kapak seçeneğidir; n yoksa 1. (ana) kapak.
+const thumbSlot = (req) => { const n = toInt(req.query.n) || 1; return n >= 1 && n <= kanal.THUMB_SLOTS ? n : 0; };
 app.post('/api/kanal/kart/:tid/kapak', adminApi, express.raw({ type: () => true, limit: kanal.THUMB_MAX }), async (req, res) => {
   const row = await loadTask(req, res);
   if (!row) return;
+  const n = thumbSlot(req);
+  if (!n) return res.status(400).json({ error: 'Geçersiz kapak numarası.' });
   const type = kanal.imageType(req.body);
   if (!type) return res.status(400).json({ error: 'Yalnızca JPG, PNG ya da WEBP görsel yükleyebilirsin.' });
-  await all(kq.setThumb, [type, req.body, Date.now(), row.id]);
+  if (n === 1) await all(kq.setThumb, [type, req.body, Date.now(), row.id]);
+  else { await all(kq.setExtraThumb, [row.id, n, type, req.body]); await all(kq.touchTask, [Date.now(), row.id]); }
   res.json({ task: kanal.card(await one(kq.task, [row.id])) });
 });
 app.post('/api/kanal/kart/:tid/kapak-sil', adminApi, async (req, res) => {
   const row = await loadTask(req, res);
   if (!row) return;
-  await all(kq.setThumb, [null, null, Date.now(), row.id]);
-  await all('UPDATE forum.yt_tasks SET thumb_url = \'\' WHERE id = $1', [row.id]);
+  const n = thumbSlot(req);
+  if (!n) return res.status(400).json({ error: 'Geçersiz kapak numarası.' });
+  if (n === 1) {
+    await all(kq.setThumb, [null, null, Date.now(), row.id]);
+    await all('UPDATE forum.yt_tasks SET thumb_url = \'\' WHERE id = $1', [row.id]);
+  } else { await all(kq.delExtraThumb, [row.id, n]); await all(kq.touchTask, [Date.now(), row.id]); }
+  res.json({ task: kanal.card(await one(kq.task, [row.id])) });
+});
+// Ek kapağı ana kapak yapar: iki görsel yer değiştirir (ana kapak yalnızca bağlantıysa bağlantı kalır, görsel ana olur)
+app.post('/api/kanal/kart/:tid/kapak-ana', adminApi, async (req, res) => {
+  const row = await loadTask(req, res);
+  if (!row) return;
+  const n = thumbSlot(req);
+  if (n < 2) return res.status(400).json({ error: 'Geçersiz kapak numarası.' });
+  const extra = await one(kq.extraThumb, [row.id, n]);
+  if (!extra) return res.status(404).json({ error: 'Bu kapak yok.' });
+  const main = await one(kq.thumb, [row.id]);
+  await all(kq.setThumb, [extra.type, extra.data, Date.now(), row.id]);
+  if (main && main.thumb_data) await all(kq.setExtraThumb, [row.id, n, main.thumb_type, main.thumb_data]);
+  else await all(kq.delExtraThumb, [row.id, n]);
   res.json({ task: kanal.card(await one(kq.task, [row.id])) });
 });
 app.get('/api/kanal/kart/:tid/kapak', adminApi, async (req, res) => {
-  const r = await one(kq.thumb, [toInt(req.params.tid)]);
-  if (!r || !r.thumb_data) return res.status(404).json({ error: 'Kapak yok.' });
+  const n = thumbSlot(req);
+  const tid = toInt(req.params.tid);
+  let type = null; let data = null;
+  if (n === 1) { const r = await one(kq.thumb, [tid]); if (r) { type = r.thumb_type; data = r.thumb_data; } }
+  else if (n) { const r = await one(kq.extraThumb, [tid, n]); if (r) { type = r.type; data = r.data; } }
+  if (!data) return res.status(404).json({ error: 'Kapak yok.' });
   res.set('X-Content-Type-Options', 'nosniff');
-  res.type(r.thumb_type).send(Buffer.from(r.thumb_data));
+  res.type(type).send(Buffer.from(data));
 });
 
 // Anahtarsız yazım: claude.ai'ye yapıştırılacak komut ve geri yapıştırılan cevap

@@ -273,6 +273,15 @@ CREATE TABLE IF NOT EXISTS forum.yt_audio_parts (
   PRIMARY KEY (task_id, idx)
 );
 ALTER TABLE forum.yt_audio ENABLE ROW LEVEL SECURITY;
+-- Ek kapak seçenekleri (2. ve 3. kapak). 1. kapak yt_tasks.thumb_data'dadır ve yayında o kullanılır.
+CREATE TABLE IF NOT EXISTS forum.yt_thumbs (
+  task_id INTEGER NOT NULL REFERENCES forum.yt_tasks(id) ON DELETE CASCADE,
+  slot INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  PRIMARY KEY (task_id, slot)
+);
+ALTER TABLE forum.yt_thumbs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE forum.yt_audio_parts ENABLE ROW LEVEL SECURITY;
 
 -- Claude.ai bağlayıcısı (MCP) için kişisel anahtarlar. Anahtarın kendisi değil, özeti saklanır.

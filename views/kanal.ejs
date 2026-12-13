@@ -289,16 +289,24 @@
     <!-- Thumbnail -->
     <div class="kn-pane" data-kn-pane="thumbnail" hidden>
       <div class="kn-left">
-        <div class="kn-thumb" data-kn-thumb>
-          <img alt="Kapak önizlemesi" data-kn-thumb-img hidden>
-          <div class="kn-thumb-empty" data-kn-thumb-empty><b>Henüz kapak yok</b><span>Kendi görselini yükle, bağlantı ekle ya da sağdaki komutla bir görsel yapay zekâsına ürettir.</span></div>
-          <div class="kn-thumb-bar">
-            <label class="kn-txtbtn">Yükle<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-kn-thumb-file></label>
-            <button class="kn-txtbtn" type="button" data-kn-thumb-link>Görsel bağlantısı</button>
-            <button class="kn-txtbtn" type="button" data-kn-thumb-del hidden>Kaldır</button>
+        <div class="kn-thumbs">
+          <% for (let n = 1; n <= k.THUMB_SLOTS; n++) { %>
+          <div class="kn-tslot" data-kn-tslot="<%= n %>">
+            <div class="kn-tslot-h"><b>Kapak <%= n %></b><% if (n === 1) { %><span class="kn-tslot-main">Ana kapak</span><% } %></div>
+            <label class="kn-thumb">
+              <img alt="Kapak <%= n %> önizlemesi" data-kn-thumb-img hidden>
+              <span class="kn-thumb-empty" data-kn-thumb-empty><b>+ Görsel yükle</b><span><%= n === 1 ? 'Yayında bu kapak kullanılır' : 'İsteğe bağlı seçenek' %></span></span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden data-kn-thumb-file>
+            </label>
+            <div class="kn-tslot-bar">
+              <button class="kn-txtbtn" type="button" data-kn-thumb-up hidden>Değiştir</button>
+              <% if (n === 1) { %><button class="kn-txtbtn" type="button" data-kn-thumb-link>Görsel bağlantısı</button><% } else { %><button class="kn-txtbtn" type="button" data-kn-thumb-main hidden>Ana kapak yap</button><% } %>
+              <button class="kn-txtbtn" type="button" data-kn-thumb-del hidden>Kaldır</button>
+            </div>
           </div>
+          <% } %>
         </div>
-        <p class="hint">JPG, PNG ya da WEBP · en fazla 2 MB · 1280×720 önerilir.</p>
+        <p class="hint">En fazla 3 kapak: seçenekleri yükle, beğendiğini "Ana kapak yap" ile öne al. JPG, PNG ya da WEBP · en fazla 2 MB · 1280×720 önerilir.</p>
       </div>
       <aside class="kn-side">
         <div class="kn-hatbox" data-kn-hat="kapak"></div>
