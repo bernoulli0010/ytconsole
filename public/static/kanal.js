@@ -296,7 +296,7 @@
       const btns = el('div', 'kn-i-btns');
       const re = tipBtn(I.sync, 'Yenile', () => refresh()); re.disabled = busy; re.classList.toggle('spin', busy);
       if (at) re.title = 'Son çekilme: ' + new Date(at).toLocaleString('tr-TR');
-      btns.append(re, tipBtn(I.doc, 'Kanal Detayı', detail), tipBtn(I.spark, 'Benzer Kanalları Gör', similar), tipBtn(I.shuffle, 'Bu kanalı karşılaştır', compare), goBtn(stats.id));
+      btns.append(re, tipBtn(I.doc, 'Kanal Detayı', () => detail(stats)), tipBtn(I.spark, 'Benzer Kanalları Gör', similar), tipBtn(I.shuffle, 'Bu kanalı karşılaştır', () => compare(stats)), goBtn(stats.id));
       const [top, prof, vh, grid] = cardParts(stats, btns, mode, (k) => { mode = k; render(); });
       const kids = [top, prof, vh, grid];
       if (stats.source === 'rss') kids.push(el('p', 'hint kn-i-note', "YOUTUBE_API_KEY tanımlı olmadığı için abone, toplam izlenme, ülke ve süre bilgisi gösterilemiyor."));
@@ -324,7 +324,8 @@
         modal.addEventListener('click', (e) => { if (e.target === modal) modal.close(); });
         document.body.append(modal);
       }
-      modal.classList.remove('wide');
+      modal.classList.remove('wide', 'kp');
+      modal.setAttribute('aria-label', title);
       const head = el('div', 'kn-i-mh'); const h = el('h2', '', title);
       const close = el('button', 'icon-btn', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Kapat'); close.addEventListener('click', () => modal.close());
       head.append(h, close);
@@ -343,14 +344,194 @@
         ['Kanal yaşı', st.createdAt ? age(st.createdAt) : '–'], ['Ülke', st.country ? (COUNTRY ? COUNTRY.of(st.country) : st.country) : '–'],
       ];
     }
-    function detail() {
-      const b = openModal(stats.title + ' · Kanal detayı');
-      const dl = el('dl', 'kn-i-facts');
-      for (const [k, v] of facts(stats)) dl.append(el('dt', '', k), el('dd', '', v));
-      b.append(dl);
-      if (stats.createdAt) b.append(el('p', 'muted small', 'Açılış tarihi: ' + day(stats.createdAt)));
-      if (stats.keywords && stats.keywords.length) { const t = el('div', 'kn-i-tags'); stats.keywords.forEach((k) => t.append(el('span', '', k))); b.append(el('h3', '', 'Kanal etiketleri'), t); }
-      b.append(el('h3', '', 'Açıklama'), el('p', 'kn-i-desc', stats.description || (stats.source === 'rss' ? 'Açıklama için YOUTUBE_API_KEY gerekli.' : 'Kanalın açıklaması yok.')));
+    async function detail(st, peers, back) {
+      const body = openModal('Kanal Profili');
+      modal.classList.add('kp');
+      const videos = st.videos || [];
+      const panel = el('section', 'kp-panel');
+      const hero = el('div', 'kp-hero');
+      const avatar = el(st.avatar ? 'img' : 'span', 'kp-avatar', st.avatar ? '' : st.title?.[0]);
+      if (st.avatar) { avatar.src = st.avatar; avatar.alt = ''; avatar.referrerPolicy = 'no-referrer'; }
+      const main = el('div', 'kp-main');
+      const money = el('div', 'kp-money');
+      money.setAttribute('aria-live', 'polite');
+      const about = el('div', 'kp-pair');
+      const actions = el('div', 'kp-actions');
+      function button(label, action, ic) {
+        const btn = el('button'); btn.type = 'button'; btn.onclick = action;
+        if (ic) btn.append(icon(ic));
+        btn.append(label);
+        return btn;
+      }
+      const yt = goBtn(st.id); yt.className = 'kp-yt'; delete yt.dataset.tip;
+      yt.prepend("YouTube’da Aç");
+      actions.append(yt, button('Benzer Kanallar', () => {
+        if (st === stats) return similar();
+        if (discovery) { modal.close(); search(st.id); }
+        else location.assign('/kanallar?sekme=benzer&handle=' + encodeURIComponent(st.id));
+      }, I.spark), button('Karşılaştır', () => compare(st, peers), I.shuffle));
+      if (back) actions.append(button('Sonuçlara dön', back));
+      main.append(el('strong', 'kp-name', st.title), el('small', '', st.handle || st.id), money, about, actions);
+      hero.append(avatar, main);
+      const cards = el('div', 'kp-cards');
+      const nav = el('div', 'kp-nav');
+      body.append(hero, cards, nav, panel);
+      let data = {}, loading = true, failed = false, active = 0;
+      const tags = () => [...new Set(videos.flatMap(v => v.topics || []).map(t => t.replaceAll('_', ' ')))];
+      function box(title, text) {
+        const section = el('section', 'kp-box');
+        const head = el('h3', '', title);
+        section.append(head);
+        if (text) {
+          const copy = button('Kopyala', async () => flash(copy, await copyText(text) ? 'Kopyalandı' : 'Hata'));
+          head.append(copy);
+        }
+        return section;
+      }
+      function paragraph(title, text) {
+        const section = box(title, text);
+        const p = el('p', '', text || 'Bilgi yok');
+        section.append(p);
+        if (text?.length > 165) {
+          const toggle = button('Devamını gör', () => {
+            const open = p.classList.toggle('expanded');
+            toggle.textContent = open ? 'Daralt' : 'Devamını gör';
+          });
+          section.append(toggle);
+        }
+        return section;
+      }
+      function revenue(views) {
+        const key = 'kn-income-' + st.id;
+        let local;
+        try { local = JSON.parse(localStorage.getItem(key)); } catch {}
+        const report = data.report;
+        const below = st.subscribers != null && st.subscribers < 500;
+        const enabled = report ? true : local?.enabled ?? data.monetized ?? (!loading && below ? false : null);
+        const inferred = !report && local?.enabled == null && enabled != null;
+        const status = enabled === true ? 'Açık' : enabled === false ? 'Kapalı' : loading ? 'Sorgulanıyor…' : 'Bilinmiyor';
+        const badge = el('span', 'kp-badge ' + (enabled === true ? 'yes' : enabled === false ? 'no' : ''));
+        badge.append(el('b', '', '$'), 'Para kazanma · ' + status + (inferred ? ' (tahmin)' : ''));
+        money.replaceChildren(badge);
+        const amount = (value, unit = '$') => value == null ? '—' : unit + value.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
+        if (!loading && st === stats && data.analytics) {
+          const connect = el('form', 'kp-connect');
+          connect.method = 'post';
+          connect.action = '/kanallar/' + CH + '/gelir';
+          connect.append(el('button', '', report ? 'Raporu yenile' : 'Kanalım · Analytics ile doğrula'));
+          money.append(connect);
+        }
+        if (report) {
+          money.append(el('span', '', 'RPM ' + amount(report.rpm)),
+            el('span', '', 'Tahmini kazanç ' + amount(report.revenue)),
+            el('small', '', 'YouTube Analytics · ' + day(report.startDate) + ' – ' + day(report.endDate) +
+              ' · ' + fmt(report.views) + ' izlenme · 1.000 görüntüleme başına gelir'));
+          return;
+        }
+        const sample = videos.filter(v => v.duration > 0 && v.views > 0);
+        const total = sample.reduce((n, v) => n + v.views, 0);
+        const long = sample.reduce((n, v) => n + (v.duration > 180 ? v.views : 0), 0);
+        const share = total ? long / total : null;
+        const manual = local?.rate != null;
+        const unit = manual ? local.currency : '$';
+        // Format mix is a proxy based on recent views, not a channel revenue measurement.
+        const rates = manual ? [local.rate] : share == null ? [] :
+          [3 * share + 0.02 * (1 - share), 6 * share + 0.2 * (1 - share)];
+        const range = factor => rates.map(n => amount(n * factor, unit)).join(' – ') || '—';
+        money.append(el('span', '', (manual ? 'RPM ' : 'Örnek RPM ') + range(1)));
+        const base = views ?? (videos.some(v => v.views != null) ? videos.reduce((n, v) => n + (v.views || 0), 0) : null);
+        const gain = enabled === false || base == null ? '—' : range(base / 1000);
+        money.append(el('span', '', 'Olası kazanç ' + gain));
+        if (loading) return;
+        const edit = el('details', 'kp-edit');
+        edit.append(el('summary', '', 'Düzenle'));
+        const form = el('form');
+        const select = el('select'); select.setAttribute('aria-label', 'Para kazanma');
+        select.append(new Option('Otomatik', ''), new Option('Açık', 'yes'), new Option('Kapalı', 'no'));
+        select.value = local?.enabled == null ? '' : local.enabled ? 'yes' : 'no';
+        const rpm = el('input'); rpm.type = 'number'; rpm.min = '0'; rpm.step = 'any'; rpm.placeholder = 'RPM'; rpm.value = local?.rate ?? '';
+        rpm.setAttribute('aria-label', 'Bin izlenme başına gelir');
+        const currency = el('select'); currency.setAttribute('aria-label', 'Para birimi');
+        for (const unit of ['₺', '$', '€']) currency.append(new Option(unit, unit));
+        currency.value = local?.currency || '₺';
+        const note = el('small', '', 'Bu tarayıcıda kaydedilir. Otomatik ve boş RPM ile sıfırlayın.');
+        form.append(select, rpm, currency, el('button', '', 'Kaydet'), note);
+        form.onsubmit = e => {
+          e.preventDefault();
+          try {
+            if (!select.value && !rpm.value) localStorage.removeItem(key);
+            else localStorage.setItem(key, JSON.stringify({ enabled: select.value ? select.value === 'yes' : null,
+              rate: rpm.value ? rpm.valueAsNumber : null, currency: currency.value }));
+          } catch { note.textContent = 'Kaydedilemedi.'; return; }
+          revenue(views);
+        };
+        edit.append(form);
+        const reason = inferred ? enabled ? 'YouTube’da Katıl düğmesi görüldü.' : 'Abone sayısı 500’ün altında.' :
+          local?.enabled != null ? 'Durum elle girildi.' : 'Para kazanma durumu doğrulanamadı.';
+        const basis = manual ? 'RPM elle girildi.' : rates.length ?
+          'Örnek RPM, son videolardaki izlenmelerin süreye göre dağılımından hesaplandı. Uzun video $3–6, kısa video $0,02–0,20.' :
+          'Senaryo için RPM girin.';
+        money.append(edit, el('small', '', [data.error, failed && 'YouTube bağlantısı kurulamadı.', reason, basis,
+          gain !== '—' && (views == null ? 'Son videoların' : 'Kanalın tüm') + ' izlenmeleri üzerinden varsayımsal hesap.'].filter(Boolean).join(' ')));
+      }
+      function draw() {
+        const views = st.views, count = st.videoCount;
+        revenue(views);
+        about.replaceChildren(paragraph('Kanal hakkında', st.description),
+          paragraph('Niş özeti', tags().slice(0, 6).join(' · ') || st.keywords?.slice(0, 6).join(' · ')));
+        cards.replaceChildren();
+        for (const [ic, label, n] of [[I.users, 'Abone', st.subscribers], [I.eye, 'İzlenme', views],
+          [I.vid, 'Video', count], [I.flame, 'Ort. izlenme', count && views != null ? Math.round(views / count) : null]]) {
+          const card = el('div'); card.append(icon(ic), label, el('strong', '', short(n))); cards.append(card);
+        }
+        showPanel();
+      }
+      function showPanel() {
+        [...nav.children].forEach((btn, i) => btn.setAttribute('aria-pressed', String(active === i)));
+        panel.replaceChildren();
+        if (active === 0) {
+          const summary = box('Kanal özeti');
+          const grid = el('div', 'kp-pair');
+          const rows = [['Kanal açılış tarihi', st.createdAt && day(st.createdAt) + ' · ' + age(st.createdAt)],
+            ['Kanal ülkesi', facts(st)[7][1]], ['Dil', st.language || videos.find(v => v.language)?.language],
+            ['Kategori', tags()[0]],
+            ...facts(st).slice(4, 6)];
+          for (const [label, value] of rows) {
+            if (!value) continue;
+            const row = el('div'); row.append(el('small', '', label), el('b', '', value)); grid.append(row);
+          }
+          summary.append(grid); panel.append(summary);
+        } else if (active === 1) {
+          const pair = el('div', 'kp-pair');
+          for (const [label, list] of [['Etiketler', tags()], ['Anahtar kelimeler', st.keywords || []]]) {
+            const items = Array.isArray(list) ? list : [];
+            const section = box(label, items.join(', '));
+            for (const t of items) section.append(el('span', 'kp-tag', t));
+            if (!items.length) section.append('Bilgi yok');
+            pair.append(section);
+          }
+          const geo = box('Coğrafi dağılım · 28 günlük izlenme payı');
+          if (!data.report?.countries?.length) geo.append('İzleyici dağılımı mevcut değil.');
+          else for (const c of data.report.countries) {
+            const row = el('div', 'kp-country');
+            const bar = el('progress'); bar.max = 100; bar.value = parseFloat(c.percentage) || 0;
+            row.append(COUNTRY?.of(c.code) || c.code, el('b', '', '%' + bar.value.toLocaleString('tr-TR')), bar); geo.append(row);
+          }
+          panel.append(pair, geo);
+        } else {
+          const grid = el('div', 'kp-videos');
+          const sorted = [...videos].sort((a, b) => (b.views || 0) - (a.views || 0));
+          grid.append(...sorted.map(video));
+          panel.append(el('h3', '', videos.length ? 'Son ' + videos.length + ' video · En çok izlenenler' : 'Video bulunamadı'), grid);
+        }
+      }
+      ['Genel Bakış', 'Etiket ve Coğrafyalar', 'Videolar · ' + videos.length].forEach((label, i) => {
+        nav.append(button(label, () => { active = i; showPanel(); }, [I.doc, I.spark, I.vid][i]));
+      });
+      draw();
+      try { data = await post('/api/kanal/profil', { id: st.id }); } catch { failed = true; }
+      loading = false;
+      if (body.isConnected) draw();
     }
     // Benzer kanallar: tam kartlar, hazır filtreler ve sıralama
     const FILTERS = [
@@ -436,8 +617,15 @@
           }
           history.replaceState(null, '', url);
         }
-        wall.replaceChildren(...list.map((c) => simCard(c, j.hubId)));
-        if (discovery && j.sourceCard) wall.prepend(simCard(j.sourceCard, j.hubId, true));
+        const peers = [j.sourceCard || stats, ...j.channels].filter(Boolean).map(c => ({ id: c.id, stats: c }));
+        const inspect = c => detail(c, peers.filter(p => p.id !== c.id), discovery ? null : () => {
+          const target = openModal('Benzer Kanallar');
+          modal.classList.add('wide');
+          target.append(...b.childNodes);
+          b = target;
+        });
+        wall.replaceChildren(...list.map((c) => simCard(c, j.hubId, inspect)));
+        if (discovery && j.sourceCard) wall.prepend(simCard(j.sourceCard, j.hubId, inspect, true));
         if (!list.length) wall.append(el('p', 'muted small', j.channels.length ? 'Bu filtreye uyan kanal yok.' : 'Benzer kanal bulunamadı. Başka bir kanal dene.'));
       };
       sel.addEventListener('change', () => { simState.sort = sel.value; draw(); });
@@ -448,7 +636,7 @@
         el('p', '', 'Taze nişler son bir yılda açılan kanalları, yükselenler çıkış oranı en az 3 olanları gösterir. Abone eşiği 100 bin, izlenme eşiği 1 milyondur.'));
       b.replaceChildren(chips, bar, note, help, wall); draw();
     }
-    function simCard(c, hubId, source = false) {
+    function simCard(c, hubId, inspect, source = false) {
       const card = el('article', source ? 'kn-i-card kn-source' : 'kn-i-card');
       let vmode = 'pop';
       const paint = () => {
@@ -462,7 +650,7 @@
           btns.append(add);
         }
         if (discovery && !source) btns.append(tipBtn(I.shuffle, 'Bu kanalın benzerlerini bul', () => search(c.id)));
-        btns.append(goBtn(c.id));
+        btns.append(tipBtn(I.doc, 'Kanal Detayı', () => inspect(c)), goBtn(c.id));
         card.replaceChildren(...cardParts(c, btns, vmode, (k) => { vmode = k; paint(); }));
         const label = source ? 'Aranan kanal' : 'Benzerlik sırası #' + c.rank;
         const score = el('small', 'kn-score', label);
@@ -472,9 +660,8 @@
       paint();
       return card;
     }
-    function compare() {
+    function compare(stats, others = boot.others || []) {
       const b = openModal('Karşılaştır');
-      const others = boot.others || [];
       if (!others.length) { b.append(el('p', 'muted small', "Karşılaştırmak için Kanallarım'da bilgisi çekilmiş başka bir kanal olmalı. Başka bir kanalın sayfasını bir kez açman yeterli.")); return; }
       const sel = el('select', 'kn-i-sel'); sel.setAttribute('aria-label', 'Karşılaştırılacak kanal');
       others.forEach((o) => { const op = el('option', '', o.stats.title || o.title); op.value = o.id; sel.append(op); });
@@ -567,6 +754,10 @@
       return;
     }
     render();
+    if (stats && new URLSearchParams(location.search).get('profil') === 'gelir') {
+      detail(stats);
+      history.replaceState(null, '', location.pathname);
+    }
     if (!stats || Date.now() - at > 6 * 3600 * 1000) refresh();
   }
   const STEP = [['script', 'Senaryo'], ['voice', 'Ses'], ['thumbnail', 'Kapak'], ['seo', 'SEO']];

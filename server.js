@@ -15,6 +15,7 @@ const reports = require('./ofis-rapor');
 const fish = require('./fish');
 const kanal = require('./kanal');
 const kanalyt = require('./kanalyt');
+const kanalProfile = require('./kanal-profile');
 const trendler = require('./trendler');
 const mcp = require('./mcp');
 
@@ -1115,8 +1116,18 @@ async function linkChannel(c, q, res) {
   c.yt_id = ytId;
   return ytId;
 }
+app.post('/api/kanal/profil', adminApi, kJson, async (req, res) => {
+  const id = str(req.body?.id);
+  if (!/^UC[\w-]{22}$/.test(id)) return res.status(400).json({ error: 'Geçersiz kanal.' });
+  if (tooMany('knp' + req.user.id, 100, HOUR)) return res.status(429).json({ error: 'Biraz bekle.' });
+  const saved = google.unseal('income', req.cookies.kn_income);
+  if (saved && saved.user === req.user.id && saved.id === id) {
+    return res.json({ report: saved.report, error: saved.error, analytics: true });
+  }
+  res.json({ monetized: await kanalProfile.publicStatus(id), analytics: google.enabled() });
+});
 // Kanalın YouTube bilgi kartını yeniler (abone, izlenme, son videolar).
-// Kanal henüz bağlı değilse: body.q ile ya da adı "@…" ise adıyla bağlanır.
+// Kanal henüz bağlı değilse: body.q ile ya da adı “@…” ise adıyla bağlanır.
 app.post('/api/kanal/:id/bilgi', adminApi, kJson, async (req, res) => {
   const c = await one(kq.channel, [toInt(req.params.id)]);
   if (!c) return res.status(404).json({ error: 'Kanal bulunamadı.' });
@@ -1836,12 +1847,32 @@ app.get('/giris/google', googleOnly, (req, res) => {
 
 app.post('/profil/google', googleOnly, requireUser, (req, res) => startGoogle(req, res, { link: req.user.id }));
 
+app.post('/kanallar/:id/gelir', googleOnly, requireAdmin, async (req, res) => {
+  const c = await one(kq.channel, [toInt(req.params.id)]);
+  if (!c?.yt_id) return notFound(req, res);
+  startGoogle(req, res, { analytics: { board: c.id, id: c.yt_id, user: req.user.id } });
+});
+
 app.get('/giris/google/donus', googleOnly, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const flow = google.unseal('flow', req.cookies[FLOW_COOKIE]);
   setCookie(res, FLOW_COOKIE, '', 0); // tek kullanımlık
   if (!flow || !str(req.query.state) || req.query.state !== flow.state) {
     return loginError(req, res, 400, 'Google ile giriş isteğinin süresi doldu ya da geçersiz. Lütfen tekrar dene.');
+  }
+  if (flow.analytics) {
+    const { board, id, user } = flow.analytics;
+    if (!isAdmin(req.user) || req.user.id !== user) return notFound(req, res);
+    const result = { id, user };
+    try {
+      if (req.query.error || !str(req.query.code)) throw new Error('Cancelled');
+      const { token } = await google.finish(flow, req.query.code);
+      result.report = await kanalProfile.report(id, token);
+    } catch {
+      result.error = 'Gelir raporu alınamadı. Kanal hesabını ve Analytics izinlerini kontrol edin.';
+    }
+    setCookie(res, 'kn_income', google.seal('income', result), google.TTL_MS / 1000);
+    return res.redirect('/kanallar/' + board + '?profil=gelir');
   }
   const r = safeRedirect(flow.r);
   const bad = (status, msg) => (flow.link ? fail(req, res, status, msg) : loginError(req, res, status, msg, r));

@@ -430,13 +430,12 @@ async function similarChannels(st) {
 
 function rankCandidates(st, cards, hits = new Map()) {
   const source = features(st);
-  const channels = cards.filter(c => c.id !== st.id).map(({ description, keywords, ...c }) => {
-    const f = features({ ...c, keywords }), h = hits.get(c.id) || { count: 0, weight: 0 };
+  const channels = cards.filter(c => c.id !== st.id).map(c => {
+    const f = features(c), h = hits.get(c.id) || { count: 0, weight: 0 };
     const match = relevance(source, f);
     return { ...c, hits: h.count, ...match, weight: h.weight, reach: reach(c), language: f.language, type: f.type };
   }).sort(compareMatches).map(({ content, weight, duration, ...c }, i) => ({ ...c, rank: i + 1 }));
-  const { description, keywords, ...sourceCard } = st;
-  sourceCard.reach = reach(st);
+  const sourceCard = { ...st, reach: reach(st) };
   return { sourceId: st.id, sourceCard, channels };
 }
 

@@ -51,7 +51,9 @@ function start(redirectUri, extra) {
     client_id: clientId(),
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: 'openid profile',
+    scope: flow.analytics
+      ? 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics-monetary.readonly'
+      : 'openid profile',
     state: flow.state,
     nonce: flow.nonce,
     code_challenge: crypto.createHash('sha256').update(flow.verifier).digest('base64url'),
@@ -80,6 +82,7 @@ async function finish(flow, code) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Google belirteç hatası: ${res.status} ${json.error || ''}`.trim());
 
+  if (flow.analytics) return { token: json.access_token };
   const part = String(json.id_token || '').split('.')[1] || '';
   const claims = JSON.parse(Buffer.from(part, 'base64url').toString('utf8') || 'null');
   if (!claims || !ISSUERS.includes(claims.iss)) throw new Error('Google kimliği: iss geçersiz');

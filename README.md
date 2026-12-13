@@ -1,5 +1,15 @@
 # ytconsole
 
+### Kanal profili
+
+Kanal panosunda **Kanal Detayı → Kanalım · Analytics ile doğrula** seçeneği, yöneticiye ait YouTube kanalının gelir raporunu açar. Google ile giriş yapılandırması (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, mevcut `/giris/google/donus` dönüş adresi), YouTube Data API v3 ve YouTube Analytics API gerekir. Google izin ekranına `youtube.readonly` ve `yt-analytics-monetary.readonly` kapsamlarını ekleyin. Bu izinler yalnızca rapor istendiğinde sorulur. Yanlış kanal seçilirse rapor gösterilmez. Erişim belirteci saklanmaz. Son rapor 10 dakika boyunca imzalı HttpOnly çerezinde kalır.
+
+[YouTube Analytics](https://developers.google.com/youtube/analytics/channel_reports) verileri son üç gün hariç 28 günü kapsar. RPM, USD cinsinden tahmini gelirin toplam görüntülemeye bölünüp 1.000 ile çarpılmasıyla hesaplanır. Shorts için Studio'nun etkileşimli izlenmeye dayalı RPM değeri farklı olabilir.
+
+Herkese açık kanallarda Katıl düğmesi varsa açık, [500 abone eşiğinin](https://support.google.com/youtube/answer/13429240?hl=tr) altındaysa kapalı tahmini gösterilir. Bu sinyaller reklam gelirini kanıtlamaz. Diğer durumlarda sonuç bilinmiyor olarak kalır. Düzenle ile durum ve RPM bu tarayıcıda değiştirilebilir. Otomatik ve boş RPM ile kaydetmek ayarı sıfırlar.
+
+Örnek senaryo, son videolardaki izlenme paylarını kullanır. Üç dakikayı aşan videolar için 3–6 USD, diğerleri için 0,02–0,20 USD örnek RPM uygulanır. Aralıklar [Digiday görüşmeleri](https://digiday.com/media/how-youtube-shorts-revenue-compares-to-long-form-video-revenue-for-creators/) ve [AIR verilerinden](https://air.io/en/air-data-findings) hareketle seçilmiştir. Süre, Shorts ayrımını kesin olarak vermez. Olası kazanç toplam izlenmeyi, bu bilgi yoksa son videoların izlenmelerini baz alır. Geçmişteki gelir değişimleri hesaba katılmaz.
+
 YouTube içerik üreticileri için basit, hızlı bir forum. Node.js + Express + Postgres (Supabase). Vercel'de çalışır.
 
 ## Yerelde çalıştırma

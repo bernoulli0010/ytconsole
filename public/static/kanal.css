@@ -481,6 +481,69 @@
 /* Benzer kanallar: geniş pencere, filtreler ve kart duvarı */
 .kn-i-modal.wide { width: min(1500px, 96vw); max-height: 92vh; }
 .kn-i-modal.wide .kn-i-mb { max-height: calc(92vh - 60px); }
+
+/* Kanal profili */
+.kn-i-modal.kp { width: min(1100px,96vw); max-height: 94dvh; background: #04080f; color: #f5f7fb; --text: #f5f7fb; --muted: #adb6c8; --border: #242c39; --kn-card: #0d131d; }
+.kp .kn-i-mh { height: 54px; padding: 8px 24px; }
+.kp .kn-i-mb { max-height: calc(94dvh - 54px); gap: 20px; padding: clamp(12px,2vw,26px); grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
+.kp-hero { display: grid; grid-template-columns: 136px minmax(0,1fr); gap: 24px; padding: 26px; border: 1px solid #33394a; border-radius: 20px; background: radial-gradient(circle at 0 100%,#27184088,transparent 32%),radial-gradient(circle at 100% 0,#35182655,transparent 32%),#090e16; }
+.kp-avatar { display: grid; place-items: center; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 2px solid #a63c57; box-shadow: 0 0 36px #7b39cf47; font-size: 36px; }
+.kp-name { display: block; font-size: clamp(20px,3vw,26px); letter-spacing: -.04em; }
+.kp-main > small,.kp-pair small,.kp-money small { display: block; color: #b1bbcd; font-size: 12px; margin: 3px 0; }
+.kp-money,.kp-actions,.kp-nav,.kp-edit form { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.kp-money { margin: 15px 0; font-size: 12px; font-weight: 600; }
+.kp-money > span,.kp-actions > * { display: inline-flex; gap: 7px; align-items: center; padding: 8px 13px; border-radius: 24px; border: 1px solid #364454; background: #0a111c; color: #e5edf9; }
+.kp-money > .yes { color: #58f3ad; background: #09241d; border-color: #147d58; }
+.kp-money > .no { color: #ff737e; background: #300f19; border-color: #ad3646; }
+.kp-badge b { font-size: 19px; line-height: 1; }
+.kp-money small { width: 100%; font-weight: 400; }
+.kp-edit summary { cursor: pointer; color: #d3bbff; }
+.kp-connect button { background: #17253a; color: #bbdfff; font: inherit; cursor: pointer; border-radius: 24px; padding: 8px 12px; border: 1px solid #34567e; }
+.kp-edit form { padding: 10px 0; }
+.kp-edit :is(input,select,button) { width: auto; max-width: 130px; padding: 7px; border-radius: 7px; color: white; background: #1d2839; border: 1px solid #41526a; }
+.kp-pair,.kp-panel { display: grid; gap: 14px; }
+.kp-pair { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.kp-box,.kp-pair > div { background: #090f18; padding: 18px; border: 1px solid #202939; border-radius: 13px; font-size: 13px; line-height: 1.6; }
+.kp-pair > div { background: #060a11; padding: 12px 16px; }
+.kp-box h3 { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin: 0 0 12px; }
+.kp-pair .kp-box:first-child h3 { color: #c7a1ff; }
+.kp-pair .kp-box:last-child h3 { color: #ff92a6; }
+.kp-box p { white-space: pre-line; }
+.kp-box p:not(.expanded) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.kp-box button,.kp-nav button { background: none; cursor: pointer; color: #bac5db; border: none; padding: 0; font-size: 12px; }
+.kp-box > button { text-decoration: underline; margin-top: 8px; }
+.kp-actions { margin-top: 18px; }
+.kp-actions > * { text-decoration: none; cursor: pointer; font-size: 13px; font-weight: 600; border-color: #993148; }
+.kp-actions .kp-yt { background: #e70822; border-color: transparent; color: white; }
+.kp-actions > :nth-child(3) { border-color: #0689a1; }
+.kp button:hover,.kp-actions a:hover { filter: brightness(1.3); color: white; }
+.kp-cards,.kp-videos { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
+.kp-cards > div { padding: 18px; border-radius: 14px; background: linear-gradient(130deg,#682eed,#8145ba); font-size: 12px; font-weight: 600; }
+.kp-cards > :nth-child(2) { background: linear-gradient(130deg,#ce4604,#b86b03); }
+.kp-cards > :nth-child(3) { background: linear-gradient(130deg,#ce0067,#af2b59); }
+.kp-cards > :nth-child(4) { background: linear-gradient(130deg,#007ba4,#008679); }
+.kp-cards svg { vertical-align: middle; background: #ffffff27; padding: 7px; width: 32px; height: 32px; border-radius: 10px; margin-right: 8px; }
+.kp-cards strong { display: block; margin-top: 8px; font-size: clamp(22px,3vw,30px); letter-spacing: -.04em; }
+.kp-nav { justify-self: center; justify-content: center; border: 1px solid #202939; border-radius: 14px; background: #090e16; padding: 6px; gap: 4px; }
+.kp-nav button { display: flex; align-items: center; gap: 7px; border-radius: 9px; padding: 10px 16px; font-weight: 600; }
+.kp-nav [aria-pressed=true] { background: #943548; color: white; }
+.kp-tag { display: inline-block; padding: 4px 9px; background: #131c28; border: 1px solid #233042; border-radius: 7px; margin: 3px; font-size: 12px; }
+.kp-box:nth-child(2) .kp-tag { background: #311c29; border-color: #6c3144; }
+.kp-country { margin-top: 12px; }
+.kp-country b { float: right; }
+.kp-country progress { display: block; width: 100%; height: 9px; margin-top: 5px; accent-color: #f45182; }
+.kp-videos { grid-template-columns: repeat(3,minmax(0,1fr)); }
+@media(max-width: 760px) {
+  .kp-hero { display: block; padding: 15px; }
+  .kp-avatar { float: left; width: 54px; margin-right: 12px; }
+  .kp-money { clear: both; padding-top: 8px; }
+  .kp-cards,.kp-videos { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .kp-cards > div { padding: 12px; }
+  .kp-pair { grid-template-columns: minmax(0,1fr); gap: 9px; }
+  .kp-nav button { padding: 8px; }
+  .kp-nav svg { display: none; }
+}
+@media(max-width: 480px) { .kp-videos { grid-template-columns: minmax(0,1fr); } }
 .kn-i-fbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .kn-i-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kn-i-chips button { border: 1px solid var(--border); background: var(--kn-card); color: var(--text); font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
