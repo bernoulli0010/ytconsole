@@ -16,3 +16,6 @@
 .warm details form{display:inline-block}
 .warm details .btn{margin-top:12px}
 @media(max-width:680px){.warm-grid{grid-template-columns:100%}.warm-grid nav{max-height:175px}}
+.warm-terms div{display:grid;gap:6px;max-height:290px;overflow:auto}
+.warm-terms button{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:10px 12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);border-radius:9px;font:inherit;text-align:left;cursor:pointer}
+.warm-terms button:hover,.warm-terms button[aria-pressed=true]{border-color:var(--accent-text);color:var(--accent-text)}

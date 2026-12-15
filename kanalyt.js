@@ -147,6 +147,21 @@ async function fetchStats(id) {
   return key() ? fromApi(id) : fromRss(id);
 }
 
+// Tek ortak örneklemde her video, eşleşen her ifade için bir kez sayılır.
+async function nicheSample(terms, region, lang, ownId) {
+  const search = await yt('search', {
+    part: 'snippet', type: 'video', maxResults: '50', regionCode: region, relevanceLanguage: lang,
+    q: terms.map(t => '"' + t.replace(/["|]/g, ' ') + '"').join('|'),
+    publishedAfter: new Date(Date.now() - 90 * 86400000).toISOString(), order: 'viewCount',
+  });
+  const ids = [...new Set((search.items || []).filter(v => v.snippet?.channelId !== ownId)
+    .map(v => v.id?.videoId).filter(id => /^[\w-]{11}$/.test(id || '')))];
+  if (!ids.length) return [];
+  const result = await yt('videos', { part: 'snippet,statistics', id: ids.join(',') });
+  return (result.items || []).filter(v => v.snippet && v.snippet.channelId !== ownId && v.statistics?.viewCount != null)
+    .map(v => ({ title: v.snippet.title, tags: v.snippet.tags || [], views: int(v.statistics.viewCount) }));
+}
+
 // "@ad", "youtube.com/@ad", "youtube.com/channel/UC…" ya da "UC…" girdisini çözümler
 function parseRef(input) {
   let s = String(input || '').trim().slice(0, 300);
@@ -447,4 +462,4 @@ function parse(s) {
   return o;
 }
 
-module.exports = { fetchStats, resolveChannel, parseRef, similarChannels, rankCandidates, topicQuery, keywordList, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };
+module.exports = { nicheSample, fetchStats, resolveChannel, parseRef, similarChannels, rankCandidates, topicQuery, keywordList, parse, outlier, seconds, RECENT, STALE: 6 * 3600 * 1000 };

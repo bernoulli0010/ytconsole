@@ -20,3 +20,52 @@
   }
   update();
 })();
+
+(() => {
+  const form = document.querySelector('.warm-start');
+  if (!form) return;
+  const { niche, region, lang } = form.elements;
+  const note = form.querySelector('.warm-terms p');
+  const list = form.querySelector('.warm-terms div');
+  let manual = !!niche.value, request = 0;
+  function highlight() {
+    for (const button of list.children) button.setAttribute('aria-pressed', String(button.value === niche.value));
+  }
+  niche.addEventListener('input', () => { manual = true; highlight(); });
+  async function load() {
+    const version = ++request;
+    list.replaceChildren();
+    if (!manual) niche.value = '';
+    note.textContent = 'Kanal etiketleri ve izlenmeler alınıyor…';
+    try {
+      const params = new URLSearchParams({ region: region.value, lang: lang.value });
+      const response = await fetch('/api/kanal/' + form.elements.namedItem('id').value + '/nis?' + params);
+      if (!response.ok) throw new Error();
+      const { rows, note: message } = await response.json();
+      if (version !== request) return;
+      note.textContent = message;
+      if (!manual && rows[0]?.count) niche.value = rows[0].term;
+      for (const [index, row] of rows.entries()) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.value = row.term;
+        button.textContent = (index + 1) + '. ' + row.term;
+        const detail = document.createElement('small');
+        detail.textContent = row.count ? row.views.toLocaleString('tr-TR') + ' izlenme · ' + row.count + ' video' : 'Veri yok';
+        button.append(detail);
+        button.addEventListener('click', () => {
+          manual = true;
+          niche.value = row.term;
+          highlight();
+        });
+        list.append(button);
+      }
+      highlight();
+    } catch {
+      if (version === request) note.textContent = 'Öneriler alınamadı. Arama ifadesini elle girebilirsin.';
+    }
+  }
+  region.addEventListener('change', load);
+  lang.addEventListener('change', load);
+  load();
+})();

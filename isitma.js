@@ -11,8 +11,56 @@ function progress(started, now = Date.now()) {
   return { end, finished: !left, day: Math.min(5, 6 - Math.ceil(left / DAY)), percent: Math.floor(100 * (1 - left / (5 * DAY))) };
 }
 
-module.exports = function warmupRoutes(app, { requireAdmin, one, all, page, fail, thumb, tooMany, toInt, str }) {
+const yt = require('./kanalyt');
+const normalize = s => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+function rankTerms(terms, videos) {
+  const sample = videos.map(v => ({
+    fields: [v.title, ...(v.tags || [])].map(s => ' ' + normalize(s) + ' '),
+    views: v.views,
+  }));
+  return terms.map(term => {
+    const phrase = ' ' + normalize(term) + ' ';
+    const hits = sample.filter(v => v.views != null && v.fields.some(f => f.includes(phrase)));
+    return { term, count: hits.length, views: hits.reduce((sum, v) => sum + v.views, 0) };
+  }).sort((a,b) => b.views - a.views || b.count - a.count);
+}
+
+module.exports = function warmupRoutes(app, { requireAdmin, adminApi, refreshStats, one, all, page, fail, thumb, tooMany, toInt, str }) {
   const path = '/kanallar/isitma';
+  app.get('/api/kanal/:id/nis', adminApi, async (req, res) => {
+    const region = str(req.query.region), lang = str(req.query.lang);
+    if (!Object.hasOwn(regions, region) || !Object.hasOwn(languages, lang)) return res.sendStatus(400);
+    const ch = await one('SELECT id,yt_id,stats,niche_cache FROM forum.yt_channels WHERE id=$1', [toInt(req.params.id)]);
+    if (!ch) return res.sendStatus(404);
+    if (!ch.yt_id) return res.json({ rows: [], note: 'Etiket önerileri için kanal panosundan YouTube kanalını bağla.' });
+    const api = thumb.youtubeOn();
+    let st = yt.parse(ch.stats);
+    if (api && (!st?.at || st.source !== 'api' || Date.now() - st.at > yt.STALE)) {
+      try { st = await refreshStats(ch) || st; } catch { /* Kayıtlı etiketleri kullan. */ }
+    }
+    const terms = [...new Map((st?.keywords || []).map(t => [normalize(t), t])).entries()]
+      .filter(([key]) => key).map(([, term]) => term);
+    if (!terms.length) return res.json({ rows: [], note: !api ? 'Etiketleri almak için YOUTUBE_API_KEY gerekli.'
+      : st?.source === 'api' ? 'Kanal etiketi bulunamadı. Arama ifadesini elle girebilirsin.' : 'Kanal bilgileri alınamadı. Daha sonra tekrar dene.' });
+    const key = JSON.stringify([ch.yt_id, terms, region, lang]);
+    const cached = ch.niche_cache;
+    if (cached?.key === key && Date.now() - cached.at < yt.STALE) return res.json(cached.result);
+    const fallback = { rows: rankTerms(terms, []), note: 'İzlenme verisi alınamadı. Etiketler kanal sırasıyla gösteriliyor.' };
+    if (!api || tooMany('niche' + req.user.id, 40, 3600000)) return res.json(fallback);
+    let sample;
+    try { sample = await yt.nicheSample(terms, region, lang, ch.yt_id); }
+    catch { return res.json(fallback); }
+    const rows = rankTerms(terms, sample);
+    const note = rows[0].count
+      ? 'Son 90 günde yayımlanan ' + sample.length + ' videoluk örneklemde başlık veya etiket eşleşmelerinin toplam izlenmesi. Arama hacmini göstermez.'
+      : 'Eşleşen video bulunamadı. Etiketler kanal sırasıyla gösteriliyor.';
+    const result = { rows, note };
+    await one('UPDATE forum.yt_channels SET niche_cache=$1 WHERE id=$2 RETURNING id',
+      [JSON.stringify({ key, at: Date.now(), result }), ch.id]);
+    res.json(result);
+  });
   app.get(path, requireAdmin, async (req, res) => {
     const channels = await all(`SELECT c.id,c.title,w.started,w.niche,w.region,w.lang,w.reviewed
       FROM forum.yt_channels c LEFT JOIN forum.yt_warmups w ON w.channel_id=c.id

@@ -209,6 +209,7 @@ ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS pos_y INTEGER;
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS stats TEXT;
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS stats_at BIGINT;
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS similar_json TEXT;
+ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS niche_cache JSONB;
 CREATE TABLE IF NOT EXISTS forum.yt_warmups (
   channel_id INTEGER PRIMARY KEY REFERENCES forum.yt_channels(id) ON DELETE CASCADE,
   started BIGINT NOT NULL,

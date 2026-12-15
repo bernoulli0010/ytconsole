@@ -1,5 +1,5 @@
 <%- include('partials/header') %>
-<link rel="stylesheet" href="/static/isitma.css">
+<link rel="stylesheet" href="/static/isitma.css?v=2">
 <nav class="crumbs"><a href="/kanallar">Kanallarım</a><span>›</span>Kanal Isıtma</nav>
 <section class="warm">
 <h1>🔥 Kanal Isıtma</h1>
@@ -22,6 +22,11 @@
 <label>Niş veya hedef dilde arama ifadesi<input required maxlength="100" name="niche" placeholder="Örn. walking after 60"></label>
 <label>Hedef ülke<select name="region"><% for (const [code,name] of Object.entries(regions)) { %><option value="<%= code %>"><%= name %></option><% } %></select></label>
 <label>İçerik dili<select name="lang"><% for (const [code,name] of Object.entries(languages)) { %><option value="<%= code %>"><%= name %></option><% } %></select></label>
+<section class="warm-terms">
+  <strong>Kanal etiketlerinden öneriler</strong>
+  <p class="muted small" role="status"></p>
+  <div></div>
+</section>
 <p class="muted"><%= api ? 'En fazla 25 video bulunup beş güne dağıtılacak.' : 'YOUTUBE_API_KEY tanımlı değil. Günlük listelerde YouTube arama bağlantısı kullanılacak.' %> Sayaç şimdi başlar. Video yüklemeyi engellemez.</p>
 <button class="btn" name="action" value="start">5 günlük planı başlat</button>
 </form>
@@ -64,6 +69,6 @@ for (let day=1;day<=5;day++) { const done = c.reviewed & (1 << (day-1)); %>
 </article></div>
 <% } %>
 </section>
-<script src="/static/isitma.js" defer></script>
+<script src="/static/isitma.js?v=2" defer></script>
 <%- include('partials/footer') %>
 

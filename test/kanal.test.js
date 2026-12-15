@@ -581,3 +581,35 @@ test('ısıtma: tek arama ile beş ayrı liste kaydedilir', async () => {
     assert.equal(calls[0].get('relevanceLanguage'),'tr');
   } finally { global.fetch=real; delete process.env.YOUTUBE_API_KEY; }
 });
+
+test('ısıtma: kanal etiketlerini izlenmeye göre sıralar, aynı videoyu iki kez saymaz ve sonucu saklar', async () => {
+  const ytId = 'UC' + 'Q'.repeat(22);
+  const {id} = await (await postJson('/api/kanal/ekle', admin, {title:'Kahve test',ytId})).json();
+  const url = '/api/kanal/' + id + '/nis?lang=tr&region=TR';
+  assert.equal((await req(url, member)).status, 404);
+  const real = global.fetch;
+  let calls = 0;
+  process.env.YOUTUBE_API_KEY = 'test';
+  global.fetch = (u, opts) => {
+    if (!String(u).startsWith('https://www.googleapis.com/')) return real(u, opts);
+    const api = new URL(u);
+    if (api.pathname.endsWith('/channels')) return Response.json({items:[{id:ytId,brandingSettings:{channel:{keywords:'latte "Türk kahvesi" LATTE çay'}}}]});
+    if (api.pathname.endsWith('/search')) {
+      calls++;
+      return Response.json({items:['11111111111','22222222222'].map(videoId=>({id:{videoId}}))});
+    }
+    return Response.json({items:[
+      {snippet:{title:'Latte tarifi',tags:['latte']},statistics:{viewCount:'30'}},
+      {snippet:{title:'Tarif',tags:['TÜRK KAHVESİ']},statistics:{viewCount:'200'}}
+    ]});
+  };
+  try {
+    for (let i=0;i<2;i++) {
+      const data = await (await req(url,admin)).json();
+      assert.deepEqual(data.rows.map(r=>[r.term.toLowerCase(),r.views]),[['türk kahvesi',200],['latte',30],['çay',0]]);
+    }
+    assert.equal(calls,1);
+    await req(url.replace('TR','US'),admin);
+    assert.equal(calls,2);
+  } finally { global.fetch=real; delete process.env.YOUTUBE_API_KEY; }
+});
