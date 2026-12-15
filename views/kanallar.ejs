@@ -4,6 +4,7 @@
 <nav class="kn-home kn-mtabs kn-tools" aria-label="Kanal araçları">
   <a class="kn-mtab<%= discover ? '' : ' on' %>" href="/kanallar?merkez=<%= hub.id %>" <%- discover ? '' : 'aria-current="page"' %>>Kanallarım</a>
   <a class="kn-mtab<%= discover ? ' on' : '' %>" href="/kanallar?sekme=benzer&amp;merkez=<%= hub.id %>" <%- discover ? 'aria-current="page"' : '' %>>Benzer Kanallar</a>
+  <a class="kn-mtab" href="/kanallar/isitma">🔥 Kanal Isıtma</a>
 </nav>
 <% if (discover) { const linked = channels.filter(c => c.ytId); %>
 <section class="kn-home kn-discover" data-discover data-hub="<%= hub.id %>">

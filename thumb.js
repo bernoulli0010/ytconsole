@@ -103,10 +103,17 @@ async function videoInfo(url) {
   return { id, title, channel, thumb: await thumbUrl(id) };
 }
 
-async function search(q) {
+async function search(q, market) {
   if (!youtubeOn()) return null;
-  const d = await getJson(`https://www.googleapis.com/youtube/v3/search?${new URLSearchParams({ part: 'snippet', type: 'video', q, maxResults: '12', key: youtubeKey() })}`);
+  const params = new URLSearchParams({ part: 'snippet', type: 'video', q, maxResults: '12', key: youtubeKey() });
+  if (market) {
+    params.set('maxResults', '25');
+    params.set('regionCode', market.region);
+    params.set('relevanceLanguage', market.lang);
+  }
+  const d = await getJson(`https://www.googleapis.com/youtube/v3/search?${params}`);
   return (d.items || []).filter((it) => it.id && it.id.videoId).map((it) => ({
+    ...(market ? { channelId: it.snippet.channelId } : {}),
     id: it.id.videoId, title: it.snippet.title, channel: it.snippet.channelTitle,
     thumb: `https://i.ytimg.com/vi/${it.id.videoId}/mqdefault.jpg`,
   }));

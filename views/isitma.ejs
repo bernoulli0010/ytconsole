@@ -1,0 +1,69 @@
+<%- include('partials/header') %>
+<link rel="stylesheet" href="/static/isitma.css">
+<nav class="crumbs"><a href="/kanallar">Kanallarım</a><span>›</span>Kanal Isıtma</nav>
+<section class="warm">
+<h1>🔥 Kanal Isıtma</h1>
+<p class="muted">İlk yayından önce 5 gün boyunca nişini araştır. İzleme, beğeni ve yorum tamamen senin kontrolünde.</p>
+<% if (!current) { %>
+<a class="btn" href="/kanallar">Önce kanal ekle</a>
+<% } else { const c = current, p = c.plan; %>
+<div class="warm-grid">
+<nav aria-label="Kanallar">
+<% for (const ch of channels) { %>
+<a href="?kanal=<%= ch.id %>" <%- ch.id===c.id ? 'aria-current="page"' : '' %>><b><%= ch.title %></b>
+<small><%= !ch.plan ? 'Başlamadı' : ch.plan.finished ? '✓ 5 gün doldu' : ch.plan.day + '. gün · %' + ch.plan.percent %></small></a>
+<% } %>
+</nav>
+<article>
+<h2><a href="/kanallar/<%= c.id %>"><%= c.title %> ↗</a></h2>
+<% if (!p) { %>
+<form method="post" class="warm-start">
+<input type="hidden" name="id" value="<%= c.id %>">
+<label>Niş veya hedef dilde arama ifadesi<input required maxlength="100" name="niche" placeholder="Örn. walking after 60"></label>
+<label>Hedef ülke<select name="region"><% for (const [code,name] of Object.entries(regions)) { %><option value="<%= code %>"><%= name %></option><% } %></select></label>
+<label>İçerik dili<select name="lang"><% for (const [code,name] of Object.entries(languages)) { %><option value="<%= code %>"><%= name %></option><% } %></select></label>
+<p class="muted"><%= api ? 'En fazla 25 video bulunup beş güne dağıtılacak.' : 'YOUTUBE_API_KEY tanımlı değil. Günlük listelerde YouTube arama bağlantısı kullanılacak.' %> Sayaç şimdi başlar. Video yüklemeyi engellemez.</p>
+<button class="btn" name="action" value="start">5 günlük planı başlat</button>
+</form>
+<% } else { %>
+<p><%= c.niche %> · <%= regions[c.region] %> · <%= languages[c.lang] %></p>
+<strong role="status" data-now="<%= now %>" data-end="<%= p.end %>"><%= p.finished ? '✓ 5 günlük bekleme süresi doldu.' : p.day + '. gün · %' + p.percent %></strong>
+<progress max="100" value="<%= p.percent %>"></progress>
+<p class="muted">Bitiş · <%= new Date(p.end).toLocaleString('tr-TR', {timeZone:'Europe/Istanbul', dateStyle:'medium', timeStyle:'short'}) %> (İstanbul)</p>
+<h3>Araştırma günlüğü · <%= c.reviewed.toString(2).split('1').length-1 %>/5</h3>
+<% if (!videos.length) { %><p>Video listesi alınamadı. Aşağıdaki bağlantılarla YouTube’da arama yapabilirsin.</p><% } %>
+<% const topics = ['Benzer kanalları keşfet','Başlıkları karşılaştır','Kapakları incele','Video girişlerini incele','İlk video fikrini seç'];
+for (let day=1;day<=5;day++) { const done = c.reviewed & (1 << (day-1)); %>
+<details <%= day===p.day ? 'open' : '' %>>
+<summary><%= day %>. gün · <%= topics[day-1] %> <%= done ? '✓' : '' %></summary>
+<% for (const v of videos.filter((_,i)=>i%5===day-1)) { %>
+<div class="warm-video">
+<a href="https://www.youtube.com/watch?v=<%= v.id %>" target="_blank" rel="noopener noreferrer"><%= v.title %> ↗</a>
+<% if (v.channelId) { %><a class="muted small" href="https://www.youtube.com/channel/<%= v.channelId %>" target="_blank" rel="noopener noreferrer"><%= v.channel %> ↗</a><% } %>
+</div>
+<% } %>
+<a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=<%= encodeURIComponent(c.niche) %>&amp;gl=<%= c.region %>&amp;hl=<%= c.lang %>">YouTube’da ara ↗</a>
+<% if (day<=p.day) { %>
+<form method="post">
+<input type="hidden" name="id" value="<%= c.id %>">
+<input type="hidden" name="started" value="<%= c.started %>">
+<input type="hidden" name="day" value="<%= day %>">
+<button class="btn" name="action" value="<%= done?'undo':'done' %>"><%= done?'İşareti kaldır':'Araştırmayı tamamladım' %></button>
+</form>
+<% } %>
+</details>
+<% } %>
+<details><summary class="muted">Planı sıfırla</summary>
+<form method="post">
+<input type="hidden" name="id" value="<%= c.id %>">
+<input type="hidden" name="started" value="<%= c.started %>">
+<p>Bu kanalın sayacı, listeleri ve günlük işaretleri silinecek.</p>
+<button class="btn ghost" name="action" value="reset">Evet, planı sil</button>
+</form></details>
+<% } %>
+</article></div>
+<% } %>
+</section>
+<script src="/static/isitma.js" defer></script>
+<%- include('partials/footer') %>
+

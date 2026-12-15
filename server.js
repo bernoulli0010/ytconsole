@@ -1094,6 +1094,8 @@ app.get('/channels/:ytId', requireAdmin, async (req, res) => {
   }, null);
 });
 
+require('./isitma')(app, { requireAdmin, one, all, page, fail, thumb, tooMany, toInt, str });
+
 app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   const id = toInt(req.params.id);
   const c = id && await one(kq.channel, [id]);

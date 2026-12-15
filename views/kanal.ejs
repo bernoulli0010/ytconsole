@@ -10,6 +10,7 @@
     <a class="kn-back" href="/kanallar<%= channel.hub_id ? '?merkez=' + channel.hub_id : '' %>" aria-label="Kanallarım'a dön">←</a>
     <span class="kn-ava sm"><% if (channel.thumb) { %><img src="<%= channel.thumb %>" alt="" referrerpolicy="no-referrer"><% } else { %><%= channel.title.slice(0, 1).toLocaleUpperCase('tr-TR') %><% } %></span>
     <h1><%= channel.title %></h1>
+    <a class="btn ghost" href="/kanallar/isitma?kanal=<%= channel.id %>">🔥 Kanal Isıtma</a>
     <span class="kn-conn off" title="Yayınlamak için kanal bağlantısı bir sonraki aşamada gelecek">Bağlı değil</span>
   </div>
 

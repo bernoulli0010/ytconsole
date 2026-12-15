@@ -525,3 +525,59 @@ test('kanal bilgi: benzer kanallar YouTube aramasından derlenir', async () => {
   } finally { global.fetch = real; delete process.env.YOUTUBE_API_KEY; }
   await assert.rejects(kanalyt.similarChannels({ id: SELF, videos: [] }), /YOUTUBE_API_KEY/);
 });
+
+test('ısıtma: beş tam gün, yetki, arama yedeği ve günlük ilerleme', async () => {
+  const { progress } = require('../isitma');
+  const day = 86400000;
+  assert.equal(progress(1, day).day, 1);
+  assert.equal(progress(1, day + 1).day, 2);
+  assert.equal(progress(1, 5 * day).finished, false);
+  assert.equal(progress(1, 5 * day + 1).finished, true);
+  const path = '/kanallar/isitma';
+  const id = (await (await postJson('/api/kanal/ekle', admin, { title: 'Isıtma testi' })).json()).id;
+  const post = (body, cookie = admin) => req(path, cookie, { method:'POST', body:new URLSearchParams({ id, ...body }) });
+  const read = async () => (await req(path + '?kanal=' + id, admin)).text();
+  assert.equal((await req(path, member)).status, 404);
+  const start = { action:'start', niche:'coffee & tea', lang:'en', region:'US' };
+  assert.equal((await post(start, member)).status, 404);
+  assert.match(await read(), /5 günlük planı başlat/);
+  assert.equal((await post(start)).status, 303);
+  const html = await read();
+  assert.match(html, /coffee%20%26%20tea/);
+  const started = html.match(/name="started" value="(\d+)"/)[1];
+  assert.equal((await post({ started, action:'done', day:2 })).status, 400);
+  assert.equal((await post({ started, action:'done', day:1 })).status, 303);
+  assert.match(await read(), /İşareti kaldır/);
+  assert.equal((await post({ started, action:'undo', day:1 })).status, 303);
+  assert.match(await read(), /Araştırmayı tamamladım/);
+  assert.equal((await post({ started, action:'reset' })).status, 303);
+  assert.match(await read(), /5 günlük planı başlat/);
+});
+
+test('ısıtma: tek arama ile beş ayrı liste kaydedilir', async () => {
+  const id = (await (await postJson('/api/kanal/ekle', admin, {title:'Deneme 2'})).json()).id;
+  const real = global.fetch;
+  const calls = [];
+  process.env.YOUTUBE_API_KEY = 'test';
+  global.fetch = (url, opts) => {
+    if (!String(url).startsWith('https://www.googleapis.com/')) return real(url, opts);
+    calls.push(new URL(url).searchParams);
+    return Response.json({items:Array.from({length:25}, (_,i)=>({
+      id:{videoId:String(i).padStart(11,'0')},
+      snippet:{title:'Video ' + i,channelTitle:'Kaynak',channelId:'UC123'}
+    }))});
+  };
+  try {
+    const path = '/kanallar/isitma';
+    const body = new URLSearchParams({id,action:'start',niche:'kahve',region:'TR',lang:'tr'});
+    assert.equal((await req(path,admin,{method:'POST',body})).status,303);
+    for (let i=0;i<2;i++) {
+      const html = await (await req(path+'?kanal='+id,admin)).text();
+      const lists = html.split('Araştırma günlüğü ·')[1].split('<details').slice(1,6);
+      assert.deepEqual(lists.map(s=>(s.match(/watch\?v=/g)||[]).length),[5,5,5,5,5]);
+    }
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].get('regionCode'),'TR');
+    assert.equal(calls[0].get('relevanceLanguage'),'tr');
+  } finally { global.fetch=real; delete process.env.YOUTUBE_API_KEY; }
+});
