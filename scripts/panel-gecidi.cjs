@@ -77,13 +77,15 @@ server.use(async (req, res) => {
     return stop(401);
   }
   if (route) {
-    if (req.method !== 'GET') return stop(405);
+    if (req.method === 'POST' && req.headers['x-video-panel'] !== '1') return stop(403);
     if (id === channel && !route[2]) return res.redirect('/');
     try {
       const page = route[2] === 'arsiv' ? '' : route[2];
       return await archive.serve(req, res, session.info, page, site, login(id));
-    } catch {
+    } catch (err) {
       if (res.headersSent) return res.destroy();
+      if (err.status === 413) return stop(413, 'Dosya en fazla 512 MB olabilir.');
+      if (err.status === 400 || err instanceof URIError) return stop(400, 'Geçersiz istek.');
       return stop(500, 'Kanal klasörü açılamadı.');
     }
   }

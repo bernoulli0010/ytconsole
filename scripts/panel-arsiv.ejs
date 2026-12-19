@@ -2,80 +2,156 @@
 <html lang="tr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title><%= info.title %> · Video Hattı</title>
+<title><%= info.title %> · Üretim paneli</title>
 <style>
 * { box-sizing:border-box }
-body { margin:0; background:#060911; color:#f1f5ff; font:16px/1.5 system-ui,sans-serif; color-scheme:dark }
-main { width:min(1180px,92%); margin:32px auto 80px }
-nav,header,.steps { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
-header { justify-content:space-between; margin:32px 0 20px }
-nav { border-bottom:1px solid #273048; padding-bottom:20px }
+body { margin:0; background:radial-gradient(ellipse at 75% -20%,#14213b99,transparent 60%),linear-gradient(90deg,#869ed309 1px,transparent 1px),linear-gradient(#869ed309 1px,transparent 1px),#04070d; background-size:auto,48px 48px,48px 48px; min-height:100vh; color:#f4f6ff; font:15px/1.5 "Segoe UI",sans-serif; color-scheme:dark }
+main,nav { width:min(1300px,93%); margin:auto }
+main { padding:38px 0 70px }
+nav,header,.row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+nav { min-height:79px; padding:10px 0; border-bottom:1px solid #273048 }
 a { text-decoration:none; color:#cbb8ff; overflow-wrap:anywhere }
-a:hover { text-decoration:underline }
-.button,input { border-radius:10px; background:#161c2c; border:1px solid #333d54; padding:10px 14px; color:inherit; font:inherit; max-width:100% }
-.primary { background:#cab0ff; color:#171029; font-weight:650 }
-h1,h2,h3 { line-height:1.25; letter-spacing:-.03em; overflow-wrap:anywhere }
-h1 { font-size:clamp(26px,4vw,40px); margin:0 }
-h2 { margin-top:36px }
-h3 { margin:8px 0 16px }
-small { color:#adb9d0 }
-.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr)); gap:16px }
-article,.file { padding:18px; border-radius:16px; border:1px solid #29334b; background:linear-gradient(135deg,#151b2b,#0c101b) }
-.steps { gap:8px }
-.steps a { color:var(--c); padding:6px 10px; border:1px solid color-mix(in srgb,var(--c) 40%,transparent); border-radius:9px; font-size:14px }
-.file { display:block; margin-bottom:8px; padding:12px 16px }
-[hidden] { display:none }
+button,input,textarea,.button { border-radius:11px; background:#141b2a; border:1px solid #303950; padding:10px 14px; color:inherit; font:inherit; max-width:100% }
+button,.button { cursor:pointer; font-weight:600 }
+button:hover,.button:hover { background:#242f49 }
+.primary { background:#cab0ff; color:#171029 }
+.primary:hover { background:#dfccff }
+h1,h2,h3 { line-height:1.2; letter-spacing:-.03em; overflow-wrap:anywhere; margin:0 }
+h1 { font-size:clamp(26px,4vw,39px); max-width:970px }
+small,.back { color:#adb9d0; font-size:13px }
+.back { display:inline-block; margin-bottom:22px }
+.label { color:#c5a6ff; font-size:12px; font-weight:700; letter-spacing:1.7px; margin-bottom:10px }
+.library,.steps { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr)); gap:18px; margin:28px 0 }
+.project,.new { display:flex; flex-direction:column; border-radius:21px; overflow:hidden; border:1px solid #263147; background:#0e131f; color:inherit; transition:.18s }
+.project:hover,.new:hover,.step:hover { transform:translateY(-3px); border-color:#c5a6ff }
+.cover { aspect-ratio:16/9; background:linear-gradient(130deg,#2d234a,#16283f); display:grid; place-items:center; position:relative; font-size:34px; color:#bea7ff }
+.cover img { position:absolute; width:100%; height:100%; object-fit:cover }
+.cover b { position:absolute; top:12px; left:12px; font-size:12px; color:white; padding:4px 9px; background:#050913de; border-radius:7px }
+.copy { padding:16px; display:flex; flex:1; flex-direction:column; gap:14px }
+.copy .row { margin-top:auto }
+.new { color:#cab0ff; align-items:center; justify-content:center; min-height:250px; border-style:dashed; font-size:18px }
+.new b { font-size:34px }
+progress { width:100%; height:7px; accent-color:#bc9aff }
+.steps { grid-template-columns:repeat(6,minmax(0,1fr)); gap:15px }
+.step { background:linear-gradient(150deg,color-mix(in srgb,var(--c) 11%,#060810),#090c13); border:1px solid var(--c); border-radius:21px; box-shadow:0 0 18px color-mix(in srgb,var(--c) 14%,transparent); color:var(--c); position:relative; transition:.18s }
+.step.active { box-shadow:0 0 0 2px var(--c) }
+.step button { background:transparent; border:0; color:inherit }
+.step .open { width:100%; min-height:162px; aspect-ratio:1; padding:16px; display:flex; flex-direction:column; justify-content:space-between; text-align:left; font-size:17px; letter-spacing:-.4px }
+.step .add { position:absolute; top:6px; right:4px; font-size:20px; color:white }
+.step .add:hover { background:#ffffff20 }
+.dot { display:inline-block; border-radius:50%; width:9px; height:9px; background:currentColor; box-shadow:0 0 10px currentColor; margin-right:6px }
+.ok { color:#6bedaa }
+.pane,dialog { padding:22px; border:1px solid #27334b; border-radius:20px; background:#0e1420 }
+.layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:24px; margin-top:20px }
+textarea { width:100%; resize:vertical; background:#080d16; margin:10px 0 }
+.files { max-height:410px; overflow:auto }
+.asset { width:100%; display:flex; align-items:center; gap:12px; text-align:left; margin:6px 0; overflow-wrap:anywhere }
+.asset img { width:64px; height:40px; object-fit:cover; border-radius:6px }
+dialog { width:min(850px,94%); color:inherit }
+dialog::backdrop { background:#000b }
+dialog video,dialog audio,dialog img { width:100%; max-height:65vh; object-fit:contain }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit }
+[hidden] { display:none!important }
+@media(max-width:1150px){ .steps { grid-template-columns:repeat(3,minmax(0,1fr)) } .step .open { aspect-ratio:1.5 } }
+@media(max-width:700px){ .steps { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px } .step .open { font-size:15px; padding:10px; min-height:133px } .step .add { top:0; padding:6px } .layout { grid-template-columns:1fr } .pane { padding:14px } }
 </style>
-<main>
-  <nav><a href="<%= board %>">← <%= info.title %></a>
-    <a href="<%= refresh %>">Yenile</a>
+<nav>
+  <a href="<%= board %>"><h3><%= info.title %></h3></a>
+  <div class="row">
     <% if (legacy) { %><a href="/">Her Strong Years stüdyosu</a><% } %>
-    <% if (project) { %><a href="<%= base %>arsiv">Tüm videolar</a><% } %>
-  </nav>
+    <a href="<%= refresh %>">Yenile</a>
+    <a class="button primary" href="<%= board %>#yeni-video" target="_blank" rel="noopener">＋ Yeni video</a>
+  </div>
+</nav>
+<main>
+<% if (!video) { %>
   <header>
-    <h1><%= project || 'Video Hattı' %></h1>
-    <div class="steps">
-      <a class="button" style="color:#cab0ff" href="<%= board %>#basliklar">Başlık üret</a>
-      <a class="button primary" style="color:#171029" href="<%= board %>#yeni-video?title=<%= encodeURIComponent(project.replace(/ - \d{4}-\d{2}-\d{2}$/, '')) %>"><%= project ? 'Panoya ekle' : '+ Yeni video' %></a>
+    <div><div class="label">VİDEO KÜTÜPHANESİ</div><h1>Videolarım</h1>
+      <p><small><%= library.length %> video · <%= library.filter(v => v.final).length %> final video</small></p>
     </div>
+    <input type="search" aria-label="Video ara" placeholder="Video ara…">
   </header>
-  <input type="search" aria-label="Ara" placeholder="<%= project ? 'Dosya ara…' : 'Video ara…' %>">
-  <% if (project) { %>
-    <h2>Dosyalar · <%= assets.length %></h2>
-    <% for (const name of assets) { %>
-      <a class="file" data-item href="<%= base %>proje/<%= encodeURIComponent(project) %>/dosya/<%= encodeURIComponent(name) %>"><%= name %></a>
+  <div class="library">
+    <% library.forEach((v,i) => { %>
+      <a class="project" href="<%= v.link %>">
+        <div class="cover">
+          <% if (v.cover) { %><img loading="lazy" src="<%= v.cover %>" alt=""><% } else { %>▷<% } %>
+          <b>VİDEO <%= String(library.length-i).padStart(2,'0') %></b>
+        </div>
+        <div class="copy">
+          <h3><%= v.title %></h3>
+          <div class="row"><small class="<%= v.final ? 'ok' : '' %>"><%= v.final ? '✓ Final video' : 'Üretimde' %></small><small><%= v.count %> / 6 aşama</small></div>
+          <progress value="<%= v.count %>" max="6"></progress>
+        </div>
+      </a>
+    <% }) %>
+    <a class="new" href="<%= board %>#yeni-video" target="_blank" rel="noopener"><b>＋</b>Yeni video</a>
+  </div>
+  <script>
+    document.querySelector('input').oninput = event => {
+      const term = event.target.value.toLocaleLowerCase('tr');
+      for (const item of document.querySelectorAll('.project')) item.hidden = !item.textContent.toLocaleLowerCase('tr').includes(term);
+    };
+  </script>
+<% } else {
+  const icons = { ideas:'M3 5h18M3 11h13M3 17h8M14 21l1-4 6-6 2 2-6 6z', script:'M5 3h11l4 4v14H5z M14 3v6h6 M9 12h7M9 16h5', voice:'M3 10v4M7 6v12M12 2v20M17 6v12M21 10v4', thumbnail:'M3 4h18v16H3z M3 17l6-6 4 4 3-3 5 5 M15 8h1', seo:'M16 16l5 5M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0M7 12v-2m3 2V6m3 6V8', editing:'M3 9h18v12H3zM3 9l-1-5 18-3 1 5-18 3 M7 4l3 4m4-5 3 4M10 13l5 2.5-5 2.5z' };
+%>
+  <a class="back" href="<%= base %>arsiv">← Tüm videolar</a>
+  <header>
+    <h1><%= video.title %></h1>
+    <div><div class="row"><span id="count"><%= video.count %> / 6 aşama</span><b id="percent">%<%= Math.round(video.count*100/6) %></b></div>
+    <progress value="<%= video.count %>" max="6"></progress></div>
+  </header>
+  <div class="steps">
+    <% for (const s of stages) {
+      const n = video.assets.filter(a => a.stage === s.id).length;
+      const done = video.done[s.id];
+    %>
+      <section class="step" style="--c:<%= s.color %>">
+        <button class="open" data-stage="<%= s.id %>" aria-expanded="false" aria-controls="pane-<%= s.id %>">
+          <span><i class="dot"></i><%= s.name %> <small><%= n %></small></span>
+          <svg width="34" height="34" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="<%= icons[s.id] %>"/></svg>
+          <small class="status <%= done ? 'ok' : '' %>" data-started="<%= n %>"><%= done ? '✓ Tamamlandı' : n ? 'Devam ediyor' : 'Başlamadı' %></small>
+        </button>
+        <button class="add" aria-label="<%= s.name %> dosyası ekle">+</button>
+      </section>
     <% } %>
-  <% } else { %>
-    <h2>Panodaki videolar · <%= info.cards.length %></h2>
-    <% if (!info.cards.length) { %><p>İlk başlığını eklemek için “Yeni video”yu seç.</p><% } %>
-    <div class="grid">
-      <% const tabs = { ideas:'script', script:'script', voice:'voice', editing:'final', thumbnail:'thumbnail', seo:'seo', published:'publish' }; %>
-      <% for (const card of info.cards) { %>
-        <article data-item>
-          <small><%= stages.find(s => s.id === card.stage)?.name %></small>
-          <h3><a href="<%= board %>#kart-<%= card.id %>"><%= card.title %></a></h3>
-          <div class="steps">
-            <% for (const stage of stages) { if (stage.id === 'ideas') continue; %>
-              <a style="--c:<%= stage.color %>" href="<%= board %>#kart-<%= card.id %>-<%= tabs[stage.id] %>"><%= stage.id === 'published' ? 'Yayınla' : stage.name %></a>
+  </div>
+  <% for (const s of stages) {
+    const state = video.state[s.id] || {};
+    const assets = video.assets.filter(a => a.stage === s.id);
+    const tab = s.id === 'editing' ? 'final' : s.id === 'ideas' ? 'script' : s.id;
+    const guidance = s.id === 'voice' ? [info.profile.voiceName,info.profile.speed+'×'].filter(Boolean).join(' · ') : info.profile[s.id];
+  %>
+    <section class="pane" id="pane-<%= s.id %>" hidden>
+      <div class="row">
+        <h2 style="color:<%= s.color %>"><%= s.name %></h2>
+        <a href="<%= board %><%= video.card ? '#kart-'+video.card+'-'+tab : '#yeni-video?title='+encodeURIComponent(video.title) %>" target="_blank" rel="noopener"><%= video.card ? 'Kartı düzenle' : 'Panoya ekle' %> ↗</a>
+      </div>
+      <div class="layout">
+        <form data-version="<%= state.version || 0 %>">
+          <% if (guidance) { %><p><small><%= guidance %></small></p><% } %>
+          <label><%= s.name %> notları<textarea maxlength="60000" rows="9"><%= state.note || '' %></textarea></label>
+          <div class="row"><label><input type="checkbox" <%= video.done[s.id] ? 'checked' : '' %>> Tamamlandı</label><button class="primary">Kaydet</button></div>
+          <p role="status"></p>
+        </form>
+        <div>
+          <div class="row"><h3>Dosyalar · <%= assets.length %></h3><button class="upload">＋ Dosya ekle</button></div>
+          <input type="file" hidden accept=".mp4,.webm,.mov,.mp3,.m4a,.wav,.png,.jpg,.jpeg,.webp,.srt,.vtt,.txt,.md">
+          <div class="files">
+            <% for (const asset of assets) { %>
+              <button class="asset" data-url="<%= asset.url %>">
+                <% if (/\.(png|webp|jpe?g)$/i.test(asset.name)) { %><img src="<%= asset.url %>" loading="lazy" alt=""><% } %>
+                <%= asset.name %>
+              </button>
             <% } %>
           </div>
-        </article>
-      <% } %>
-    </div>
-    <h2>Bilgisayardaki videolar · <%= projects.length %></h2>
-    <div class="grid">
-      <% for (const title of projects) { %>
-        <article data-item><h3><%= title %></h3><a href="<%= base %>proje/<%= encodeURIComponent(title) %>">Dosyaları aç →</a></article>
-      <% } %>
-    </div>
+        </div>
+      </div>
+    </section>
   <% } %>
+  <dialog><div class="row"><a download>İndir</a><button>Kapat</button></div><div id="preview"></div></dialog>
+  <script><%- include('panel-etkilesim') %></script>
+<% } %>
 </main>
-<script>
-document.querySelector('input').oninput = event => {
-  const term = event.target.value.toLocaleLowerCase('tr');
-  for (const item of document.querySelectorAll('[data-item]')) {
-    item.hidden = !item.textContent.toLocaleLowerCase('tr').includes(term);
-  }
-};
-</script>
 </html>

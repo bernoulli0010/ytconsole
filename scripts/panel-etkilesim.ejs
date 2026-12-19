@@ -1,0 +1,105 @@
+const buttons = [...document.querySelectorAll('.open')];
+const dirty = new Set();
+const dialog = document.querySelector('dialog');
+const preview = document.querySelector('#preview');
+dialog.querySelector('button').onclick = () => dialog.close();
+dialog.onclose = () => preview.replaceChildren();
+let previewNumber = 0;
+for (const asset of document.querySelectorAll('.asset')) {
+  asset.onclick = async () => {
+    const url = asset.dataset.url;
+    const number = ++previewNumber;
+    dialog.querySelector('a').href = url;
+    dialog.querySelector('a').download = asset.textContent.trim().split(/[\\/]/).pop();
+    const type = /\.(png|webp|jpe?g)$/i.test(url) ? 'img' :
+      /\.(mp3|m4a|wav)$/i.test(url) ? 'audio' : /\.(mp4|mov|webm)$/i.test(url) ? 'video' : 'pre';
+    const element = document.createElement(type);
+    preview.replaceChildren(element);
+    dialog.showModal();
+    if (type !== 'pre') {
+      element.controls = true;
+      element.src = url;
+      return;
+    }
+    try {
+      const response = await fetch(url, { headers: { Range: 'bytes=0-524287' }, redirect: 'error' });
+      if (!response.ok) throw Error();
+      if (number === previewNumber) element.textContent = await response.text();
+    } catch { element.textContent = 'Önizleme açılamadı.'; }
+  };
+}
+
+function showStage() {
+  for (const button of buttons) {
+    const selected = location.hash === '#' + button.dataset.stage;
+    button.parentElement.classList.toggle('active', selected);
+    button.setAttribute('aria-expanded', String(selected));
+    document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+  }
+}
+window.addEventListener('hashchange', showStage);
+window.addEventListener('beforeunload', event => {
+  if (dirty.size) { event.preventDefault(); event.returnValue = ''; }
+});
+showStage();
+
+async function send(path, body) {
+  const result = await fetch(location.pathname + '/' + path, {
+    method: 'POST', headers: { 'X-Video-Panel': '1' }, body, redirect: 'error',
+  });
+  if (result.status === 409) throw Error('Bu aşama değişti. Notunu kopyalayıp sayfayı yenile.');
+  if (result.status === 401) throw Error('Oturum süresi doldu. Notunu kopyalayıp paneli yeniden aç.');
+  if (!result.ok) throw Error('Kaydedilemedi. Yeniden dene.');
+  return result;
+}
+
+for (const button of buttons) {
+  const stage = button.dataset.stage;
+  const pane = document.getElementById('pane-' + stage);
+  const form = pane.querySelector('form');
+  const status = form.querySelector('[role="status"]');
+  const note = form.querySelector('textarea');
+  const done = form.querySelector('input');
+  const file = pane.querySelector('[type="file"]');
+  const action = button.querySelector('.status');
+  button.onclick = () => { location.hash = stage; };
+  form.oninput = () => { dirty.add(stage); status.textContent = 'Kaydedilmedi'; };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const data = { note: note.value, done: done.checked, version: Number(form.dataset.version) };
+    form.querySelector('button').disabled = true;
+    try {
+      const response = await send('kaydet/' + stage, JSON.stringify(data));
+      form.dataset.version = (await response.json()).version;
+      action.classList.toggle('ok', data.done);
+      action.textContent = data.done ? '✓ Tamamlandı' : Number(action.dataset.started) || data.note ? 'Devam ediyor' : 'Başlamadı';
+      const n = document.querySelectorAll('.status.ok').length;
+      document.querySelector('progress').value = n;
+      document.querySelector('#count').textContent = n + ' / 6 aşama';
+      document.querySelector('#percent').textContent = '%' + Math.round(n * 100 / 6);
+      if (data.note === note.value && data.done === done.checked) {
+        dirty.delete(stage);
+        status.textContent = 'Kaydedildi';
+      }
+    } catch (error) { status.textContent = error.message; }
+    finally { form.querySelector('button').disabled = false; }
+  };
+  button.parentElement.querySelector('.add').onclick = pane.querySelector('.upload').onclick = () => {
+    location.hash = stage;
+    if (dirty.size) return alert('Dosya eklemeden önce değişikliklerini kaydet.');
+    file.click();
+  };
+  file.onchange = async () => {
+    const upload = file.files[0];
+    if (!upload) return;
+    if (upload.size > 512 * 1024 * 1024) { status.textContent = 'Dosya en fazla 512 MB olabilir.'; return; }
+    status.textContent = 'Yükleniyor…';
+    file.disabled = true;
+    try {
+      await send('yukle/' + stage + '/' + encodeURIComponent(upload.name), upload);
+      if (!dirty.size) location.reload();
+      else status.textContent = 'Dosya eklendi. Değişikliklerini kaydedip sayfayı yenile.';
+    } catch (error) { status.textContent = error.message; }
+    finally { file.disabled = false; file.value = ''; }
+  };
+}

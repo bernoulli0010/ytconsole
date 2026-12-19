@@ -1156,12 +1156,17 @@ app.post('/api/kanal/:id/panel-giris', express.json({ limit: '1kb' }), async (re
   const channel = await one(kq.channel, [toInt(req.params.id)]);
   if (!channel || new URL(channelPanelUrl(channel)).origin !== origin) return res.sendStatus(403);
   let binding = channel.panel_folder;
-  if (!binding) {
+  if (!binding || binding === 'yt-' + channel.id) {
     const { mapping } = require('./scripts/panel-arsiv.cjs');
     const handle = kanalyt.parse(channel.stats)?.handle;
     const key = mapping({ id: channel.id, title: channel.title, handle, key: channel.hatti_key });
-    const assigned = await one('UPDATE forum.yt_channels SET panel_folder=COALESCE(panel_folder,$1) WHERE id=$2 RETURNING panel_folder', [key, channel.id]);
-    binding = assigned.panel_folder;
+    if (key !== binding) {
+      const assigned = await one(`UPDATE forum.yt_channels SET panel_folder=$1
+        WHERE id=$2 AND panel_folder IS NOT DISTINCT FROM $3 AND NOT EXISTS
+        (SELECT 1 FROM forum.yt_channels WHERE panel_folder=$1 AND id<>$2) RETURNING panel_folder`,
+        [key, channel.id, binding]);
+      binding = assigned?.panel_folder || (await one(kq.channel, [channel.id])).panel_folder || 'yt-' + channel.id;
+    }
   }
   const cards = await all('SELECT id, title, stage FROM forum.yt_tasks WHERE channel_id=$1 ORDER BY updated_at DESC', [channel.id]);
   res.json({ expires, channel: { id: channel.id, title: channel.title, binding, profile: kanal.production(channel.production),
