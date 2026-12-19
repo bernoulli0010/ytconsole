@@ -78,8 +78,10 @@ server.use(async (req, res) => {
   }
   if (route) {
     if (req.method !== 'GET') return stop(405);
+    if (id === channel && !route[2]) return res.redirect('/');
     try {
-      return await archive.serve(req, res, session.info, route[2], site, login(id));
+      const page = route[2] === 'arsiv' ? '' : route[2];
+      return await archive.serve(req, res, session.info, page, site, login(id));
     } catch {
       if (res.headersSent) return res.destroy();
       return stop(500, 'Kanal klasörü açılamadı.');
@@ -109,7 +111,13 @@ server.use(async (req, res) => {
     let page = '';
     upstream.on('data', chunk => { page += chunk; });
     upstream.on('error', () => res.destroy());
-    upstream.on('end', () => res.end(page.replace(/http:\/\/127\.0\.0\.1:(49317|49319)\b/g, '/_panel/$1')));
+    upstream.on('end', () => {
+      if (path === '/') {
+        page = page.replace('<button class="primary" id="create">',
+          `<a href="/kanal/${channel}/arsiv">Kanal arşivi</a><button class="primary" id="create">`);
+      }
+      res.end(page.replace(/http:\/\/127\.0\.0\.1:(49317|49319)\b/g, '/_panel/$1'));
+    });
   });
   res.on('close', () => proxy.destroy());
   proxy.on('error', () => { if (!res.headersSent && !res.destroyed) stop(502, 'Yerel panel çalışmıyor.'); });
