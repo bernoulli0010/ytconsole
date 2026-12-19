@@ -1096,6 +1096,14 @@ app.get('/channels/:ytId', requireAdmin, async (req, res) => {
 
 require('./isitma')(app, { requireAdmin, adminApi, refreshStats, one, all, page, fail, thumb, tooMany, toInt, str });
 
+function channelPanelUrl(channel) {
+  const saved = channel.video_panel_url;
+  if (channel.id === 5 && (saved == null || /^http:\/\/127\.0\.0\.1:49318\/#?$/.test(saved))) {
+    return 'https://desktop-5i9bh0m.tail80b02d.ts.net/';
+  }
+  return saved || '';
+}
+
 app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   const id = toInt(req.params.id);
   const c = id && await one(kq.channel, [id]);
@@ -1104,7 +1112,7 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   const tasks = (await all(kq.tasks, [id])).map(kanal.card);
   const order = [...new Set([...(c.board_order || []), ...kanal.STAGE_IDS])];
   const stages = order.map(key => kanal.STAGES.find(stage => stage.id === key)).filter(Boolean);
-  const panelUrl = c.video_panel_url ?? (id === 5 ? 'http://127.0.0.1:49318/#' : '');
+  const panelUrl = channelPanelUrl(c);
   // Karşılaştırma için bilgisi çekilmiş diğer kanallar
   const others = await comparisonChannels(id);
   await page(req, res, 'kanal', {
@@ -1118,7 +1126,8 @@ app.get('/kanallar/:id/panel-giris', requireAdmin, async (req, res) => {
   const id = toInt(req.params.id);
   const channel = await one(kq.channel, [id]);
   let origin;
-  try { origin = new URL(channel.video_panel_url).origin; } catch { return notFound(req, res); }
+  if (!channel) return notFound(req, res);
+  try { origin = new URL(channelPanelUrl(channel)).origin; } catch { return notFound(req, res); }
   if (!origin.startsWith('https://') || origin !== req.query.hedef) return notFound(req, res);
   const ticket = crypto.randomBytes(32).toString('hex');
   const digest = crypto.createHash('sha256').update(ticket).digest('hex');
