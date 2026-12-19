@@ -265,6 +265,12 @@ CREATE INDEX IF NOT EXISTS ix_yt_tasks_channel ON forum.yt_tasks (channel_id, st
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS hatti_key TEXT;
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS video_panel_url TEXT;
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS board_order TEXT[];
+CREATE TABLE IF NOT EXISTS forum.panel_tickets (
+  digest TEXT PRIMARY KEY, channel_id INTEGER NOT NULL REFERENCES forum.yt_channels(id) ON DELETE CASCADE,
+  session_token TEXT NOT NULL REFERENCES forum.sessions(token) ON DELETE CASCADE,
+  origin TEXT NOT NULL, expires BIGINT NOT NULL
+);
+ALTER TABLE forum.panel_tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti_folder TEXT NOT NULL DEFAULT '';
 ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti TEXT NOT NULL DEFAULT '{}';
 -- Senaryonun yanında düzenlenen Türkçe metin ve senaryonun dili (Türkçeden çeviri bu dile yapılır)

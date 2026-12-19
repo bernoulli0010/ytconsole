@@ -1113,6 +1113,35 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   }, null);
 });
 
+// The desktop gateway accepts only grants issued for its own configured channel and origin.
+app.get('/kanallar/:id/panel-giris', requireAdmin, async (req, res) => {
+  const id = toInt(req.params.id);
+  const channel = await one(kq.channel, [id]);
+  let origin;
+  try { origin = new URL(channel.video_panel_url).origin; } catch { return notFound(req, res); }
+  if (!origin.startsWith('https://') || origin !== req.query.hedef) return notFound(req, res);
+  const ticket = crypto.randomBytes(32).toString('hex');
+  const digest = crypto.createHash('sha256').update(ticket).digest('hex');
+  await all('DELETE FROM forum.panel_tickets WHERE expires <= $1', [Date.now()]);
+  await all('INSERT INTO forum.panel_tickets (digest, channel_id, session_token, origin, expires) VALUES ($1,$2,$3,$4,$5)',
+    [digest, id, req.cookies.sid, origin, Date.now() + 60000]);
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.redirect(origin + '/_panel/giris#' + ticket);
+});
+
+app.post('/api/kanal/:id/panel-giris', express.json({ limit: '1kb' }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { ticket, origin } = req.body || {};
+  if (typeof ticket !== 'string' || !/^[a-f0-9]{64}$/.test(ticket) || typeof origin !== 'string') return res.sendStatus(403);
+  const digest = crypto.createHash('sha256').update(ticket).digest('hex');
+  const grant = await one(`DELETE FROM forum.panel_tickets t USING forum.sessions s, forum.users u
+    WHERE t.digest=$1 AND t.channel_id=$2 AND t.origin=$3 AND t.expires>$4
+    AND s.token=t.session_token AND s.expires>$4 AND u.id=s.user_id AND u.role='admin' RETURNING s.expires`,
+    [digest, toInt(req.params.id), origin, Date.now()]);
+  if (!grant) return res.sendStatus(403);
+  res.json({ expires: Math.min(Number(grant.expires), Date.now() + 30 * 60000) });
+});
+
 app.post('/api/kanal/:id/video-hatti', adminApi, kJson, async (req, res) => {
   const { order, panelUrl } = req.body || {};
   if (!Array.isArray(order) || order.length !== kanal.STAGE_IDS.length ||

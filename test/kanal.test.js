@@ -108,6 +108,20 @@ test('Video Hattı panel adresini ve pano sırasını kanala özel kaydeder', as
   const settings = { panelUrl: 'http://127.0.0.1:49400/#', order: [...kanal.STAGE_IDS].reverse() };
   assert.equal((await postJson(endpoint, member, settings)).status, 404);
   assert.equal((await postJson(endpoint, admin, settings)).status, 200);
+  const origin = 'https://panel.example';
+  await postJson(endpoint, admin, { ...settings, panelUrl: origin });
+  const login = `/kanallar/${other}/panel-giris?hedef=${encodeURIComponent(origin)}`;
+  assert.equal((await req(login, member)).status, 404);
+  assert.equal((await req(login + 'x', admin)).status, 404);
+  const redirect = await req(login, admin);
+  assert.equal(redirect.status, 302);
+  const ticket = new URL(redirect.headers.get('location')).hash.slice(1);
+  const redeem = (id, target) => postJson(`/api/kanal/${id}/panel-giris`, '', { ticket, origin: target });
+  assert.equal((await redeem(chId, origin)).status, 403);
+  assert.equal((await redeem(other, origin + 'x')).status, 403);
+  assert.equal((await redeem(other, origin)).status, 200);
+  assert.equal((await redeem(other, origin)).status, 403);
+  await postJson(endpoint, admin, settings);
   assert.equal((await postJson(endpoint, admin, { ...settings, order: [] })).status, 400);
   assert.equal((await postJson(endpoint, admin, { ...settings, panelUrl: 'javascript:void(0)' })).status, 400);
   for (const id of [other, chId]) {
