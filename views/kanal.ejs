@@ -3,7 +3,7 @@
 
 <%
   const opts = (map, sel) => Object.entries(map).map(([id, v]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${h.esc(typeof v === 'string' ? v : v.name)}</option>`).join('');
-  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, tasks, stages: k.STAGES, hat: { steps: k.HAT_STEPS, states: k.HAT_STATES }, stats: stats || null, others: others, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, tasks, stages, hat: { steps: k.HAT_STEPS, states: k.HAT_STATES }, stats: stats || null, others: others, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
 %>
 <section class="kn-board-page" data-kn-board data-channel="<%= channel.id %>" data-fish="<%= fishOn ? '1' : '' %>" data-max="<%= maxBytes %>">
   <div class="kn-bhead">
@@ -18,6 +18,29 @@
     <p class="muted small kn-info-wait">Kanal bilgileri YouTube'dan çekiliyor…</p>
   </section>
 
+  <section class="kn-pipeline" aria-labelledby="kn-pipeline-title">
+    <div class="kn-pipeline-head">
+      <h2 id="kn-pipeline-title">Video Hattı</h2>
+      <% if (panelUrl) { %><a class="btn" href="<%= panelUrl %>" target="_blank" rel="noopener noreferrer">Üretim panelini aç ↗</a><% } %>
+    </div>
+    <details>
+      <summary>Kanal düzenini ayarla</summary>
+      <form data-kn-pipeline>
+        <label>Üretim paneli adresi<input name="panelUrl" type="url" maxlength="2048" value="<%= panelUrl %>" placeholder="http://127.0.0.1:49318/#"></label>
+        <label>Pano sütunlarının sırası
+          <select name="order" size="<%= stages.length %>">
+            <% stages.forEach((stage, i) => { %><option value="<%= stage.id %>" <%= i === 0 ? 'selected' : '' %>><%= stage.name %></option><% }) %>
+          </select>
+        </label>
+        <div class="kn-pipeline-actions">
+          <button type="button" class="btn ghost" data-shift="-1">↑ Yukarı taşı</button>
+          <button type="button" class="btn ghost" data-shift="1">↓ Aşağı taşı</button>
+          <button class="btn" type="submit">Kaydet</button>
+        </div>
+        <span role="status"></span>
+      </form>
+    </details>
+  </section>
   <div class="kn-board" data-kn-cols></div>
 </section>
 
@@ -445,6 +468,6 @@
 </dialog>
 
 <link rel="stylesheet" href="/static/ses.css?v=4">
-<link rel="stylesheet" href="/static/kanal.css?v=36">
-<script src="/static/kanal.js?v=33" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=37">
+<script src="/static/kanal.js?v=34" defer></script>
 <%- include('partials/footer') %>

@@ -102,6 +102,23 @@ test('kanal: merkezler sekme olur, düğümler sürüklenen yerde kalır', async
   await postJson(`/api/kanal/${cid}/sil`, admin);
 });
 
+test('Video Hattı panel adresini ve pano sırasını kanala özel kaydeder', async () => {
+  const other = (await (await postJson('/api/kanal/ekle', admin, { title: 'İkinci pano' })).json()).id;
+  const endpoint = `/api/kanal/${other}/video-hatti`;
+  const settings = { panelUrl: 'http://127.0.0.1:49400/#', order: [...kanal.STAGE_IDS].reverse() };
+  assert.equal((await postJson(endpoint, member, settings)).status, 404);
+  assert.equal((await postJson(endpoint, admin, settings)).status, 200);
+  assert.equal((await postJson(endpoint, admin, { ...settings, order: [] })).status, 400);
+  assert.equal((await postJson(endpoint, admin, { ...settings, panelUrl: 'javascript:void(0)' })).status, 400);
+  for (const id of [other, chId]) {
+    const html = await (await req(`/kanallar/${id}`, admin)).text();
+    assert.equal(html.includes(`href="${settings.panelUrl}"`), id === other);
+    const board = JSON.parse(html.split('id="kn-boot">')[1].split('</script>')[0]);
+    assert.deepEqual(board.stages.map(s => s.id), id === other ? settings.order : kanal.STAGE_IDS);
+  }
+  await postJson(`/api/kanal/${other}/sil`, admin);
+});
+
 test('kanal: pano açılır, kart eklenir ve kaydedilir', async () => {
   const page = await req(`/kanallar/${chId}`, admin);
   assert.equal(page.status, 200);

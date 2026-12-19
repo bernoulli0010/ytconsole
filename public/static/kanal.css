@@ -106,6 +106,14 @@
 .kn-back { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--border); color: var(--text); font-size: 18px; }
 .kn-back:hover { border-color: var(--accent-text); color: var(--text); }
 .kn-board { display: flex; gap: 18px; overflow-x: auto; padding: 6px 4px 18px; min-height: 620px; }
+.kn-pipeline { padding: 16px; margin-bottom: 12px; border: 1px solid var(--kn-line); border-radius: 16px; background: var(--kn-card); }
+.kn-pipeline-head, .kn-pipeline-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kn-pipeline-head { justify-content: space-between; }
+.kn-pipeline h2 { margin: 0; font-size: 20px; }
+.kn-pipeline summary { cursor: pointer; margin-top: 8px; }
+.kn-pipeline form, .kn-pipeline label { display: grid; gap: 8px; }
+.kn-pipeline form { max-width: 480px; margin-top: 14px; }
+.kn-pipeline select { height: auto; }
 .kn-col {
   --c: #38bdf8; flex: 1 0 200px; max-width: 300px; display: flex; flex-direction: column; border-radius: 22px; padding: 14px 12px 12px;
   border: 1.5px solid var(--c); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 9%, var(--kn-bg)), var(--kn-bg) 60%);

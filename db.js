@@ -263,6 +263,8 @@ CREATE TABLE IF NOT EXISTS forum.yt_tasks (
 CREATE INDEX IF NOT EXISTS ix_yt_tasks_channel ON forum.yt_tasks (channel_id, stage, sort);
 -- videoHatti bağlantısı: kanalın yerel hat anahtarı (prime, desk…), kartın yerel klasörü ve hat durumu (JSON: istek, durum, soru, cevap, günlük)
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS hatti_key TEXT;
+ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS video_panel_url TEXT;
+ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS board_order TEXT[];
 ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti_folder TEXT NOT NULL DEFAULT '';
 ALTER TABLE forum.yt_tasks ADD COLUMN IF NOT EXISTS hatti TEXT NOT NULL DEFAULT '{}';
 -- Senaryonun yanında düzenlenen Türkçe metin ve senaryonun dili (Türkçeden çeviri bu dile yapılır)

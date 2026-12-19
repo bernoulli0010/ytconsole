@@ -1102,11 +1102,39 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   if (!c) return notFound(req, res);
   res.set('Cache-Control', 'private, no-store');
   const tasks = (await all(kq.tasks, [id])).map(kanal.card);
+  const order = [...new Set([...(c.board_order || []), ...kanal.STAGE_IDS])];
+  const stages = order.map(key => kanal.STAGES.find(stage => stage.id === key)).filter(Boolean);
+  const panelUrl = c.video_panel_url ?? (id === 5 ? 'http://127.0.0.1:49318/#' : '');
   // Karşılaştırma için bilgisi çekilmiş diğer kanallar
   const others = await comparisonChannels(id);
   await page(req, res, 'kanal', {
+    stages, panelUrl,
     title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), others, ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES, langs: fish.LANGS, tags: fish.TAGS,
   }, null);
+});
+
+app.post('/api/kanal/:id/video-hatti', adminApi, kJson, async (req, res) => {
+  const { order, panelUrl } = req.body || {};
+  if (!Array.isArray(order) || order.length !== kanal.STAGE_IDS.length ||
+      !kanal.STAGE_IDS.every(key => order.includes(key))) {
+    return res.status(400).json({ error: 'Her sütun sıralamada bir kez yer almalı.' });
+  }
+  if (typeof panelUrl !== 'string' || panelUrl.length > 2048) {
+    return res.status(400).json({ error: 'Panel adresi geçersiz.' });
+  }
+  let url = '';
+  if (panelUrl.trim()) {
+    try {
+      const parsed = new URL(panelUrl.trim());
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
+      url = parsed.href;
+    } catch {
+      return res.status(400).json({ error: 'Geçerli bir HTTP veya HTTPS panel adresi gir.' });
+    }
+  }
+  const saved = await one('UPDATE forum.yt_channels SET video_panel_url=$1, board_order=$2 WHERE id=$3 RETURNING id', [url, order, toInt(req.params.id)]);
+  if (!saved) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  res.json({ ok: true });
 });
 
 app.get('/api/kanal/ara', adminApi, async (req, res) => {
