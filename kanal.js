@@ -95,6 +95,20 @@ function cleanHashtags(list) {
     .slice(0, MAX.hashtag).map((h) => '#' + h);
 }
 
+function production(value = {}) {
+  const voice = cleanVoice(value);
+  const profile = { lang: pick(str(value.lang), LANGS, 'en'), voiceId: voice.voiceId, voiceName: voice.voiceName, speed: voice.speed };
+  for (const key of ['ideas', 'script', 'thumbnail', 'seo', 'editing']) {
+    profile[key] = str(value[key]).trim().slice(0, 500);
+  }
+  return profile;
+}
+
+function productionDefaults(channel) {
+  const { lang, voiceId, voiceName, speed } = production(channel.production);
+  return [JSON.stringify({ voiceId, voiceName, speed }), lang];
+}
+
 function cleanVoice(v) {
   const o = v && typeof v === 'object' ? v : {};
   return {
@@ -478,6 +492,6 @@ function youtubeText(t) {
 module.exports = {
   STAGES, STAGE_IDS, HAT_STEPS, HAT_STATES, YAYIN, YAYIN_ARA, AUDIO_MAX, AUDIO_PART, STYLES,
   yayinPlan, yayinSonraki, yayinIlerle, hatRequest, hatAnswer, hatCancel, hatDue, hatClaimed, hatClaim, hatOwner, hatMoveQa, HAT_CLAIM_MS, AUDIENCES, LENGTHS, LANGS, DELIVERY, MAX, THUMB_MAX, THUMB_SLOTS, THUMB_TYPES, KanalError,
-  cleanTitle, cleanLang, translateJob, cleanTranslation, cleanUrl, cleanHat, hatLog, cleanFolder, cleanHatKey, cleanVoice, cleanSeo, cleanPublish, cleanHashtags, card, progress, imageType,
+  production, productionDefaults, cleanTitle, cleanLang, translateJob, cleanTranslation, cleanUrl, cleanHat, hatLog, cleanFolder, cleanHatKey, cleanVoice, cleanSeo, cleanPublish, cleanHashtags, card, progress, imageType,
   scriptPrompt, seoPrompt, thumbPrompt, parseReply, youtubeText, titleFromLine, titleKey, splitTitles, titlePrompt, TITLES_MAX, TITLE_COUNTS,
 };

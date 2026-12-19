@@ -979,8 +979,8 @@ const kq = {
     (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size,
     (SELECT string_agg(slot::text, ',' ORDER BY slot) FROM forum.yt_thumbs x WHERE x.task_id = forum.yt_tasks.id) AS extra_thumbs
     FROM forum.yt_tasks WHERE id = $1`,
-  insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_type, thumb_data, created_at, updated_at)
-    VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING id`,
+  insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, script, voice, seo, publish, thumb_url, thumb_type, thumb_data, created_at, updated_at, script_lang)
+    VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$5,$6,$7,$8,$9,$10,$11,$11,$12) RETURNING id`,
   updTask: `UPDATE forum.yt_tasks SET title = $1, script = $2, voice = $3, seo = $4, publish = $5, thumb_url = $6, updated_at = $7, script_tr = $9, script_lang = $10 WHERE id = $8`,
   delTask: 'DELETE FROM forum.yt_tasks WHERE id = $1 RETURNING id',
   stageIds: 'SELECT id FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $2 AND id <> $3 ORDER BY sort, id',
@@ -1096,10 +1096,11 @@ app.get('/channels/:ytId', requireAdmin, async (req, res) => {
 
 require('./isitma')(app, { requireAdmin, adminApi, refreshStats, one, all, page, fail, thumb, tooMany, toInt, str });
 
+const panelOrigin = 'https://desktop-5i9bh0m.tail80b02d.ts.net';
 function channelPanelUrl(channel) {
   const saved = channel.video_panel_url;
-  if (channel.id === 5 && (saved == null || /^http:\/\/127\.0\.0\.1:49318\/#?$/.test(saved))) {
-    return 'https://desktop-5i9bh0m.tail80b02d.ts.net/';
+  if (!saved || saved === panelOrigin + '/' || /^http:\/\/127\.0\.0\.1:49318\/#?$/.test(saved)) {
+    return panelOrigin + '/kanal/' + channel.id + '/';
   }
   return saved || '';
 }
@@ -1110,13 +1111,14 @@ app.get('/kanallar/:id', requireAdmin, async (req, res) => {
   if (!c) return notFound(req, res);
   res.set('Cache-Control', 'private, no-store');
   const tasks = (await all(kq.tasks, [id])).map(kanal.card);
+  const templates = await all('SELECT id, title, production, board_order FROM forum.yt_channels WHERE id <> $1 ORDER BY title', [id]);
   const order = [...new Set([...(c.board_order || []), ...kanal.STAGE_IDS])];
   const stages = order.map(key => kanal.STAGES.find(stage => stage.id === key)).filter(Boolean);
   const panelUrl = channelPanelUrl(c);
   // Karşılaştırma için bilgisi çekilmiş diğer kanallar
   const others = await comparisonChannels(id);
   await page(req, res, 'kanal', {
-    stages, panelUrl,
+    stages, panelUrl, profile: kanal.production(c.production), templates, panelOrigin,
     title: c.title, channel: c, tasks, k: kanal, stats: kanalyt.parse(c.stats), others, ytStatsOn: postgen.youtubeOn(), fishOn: fish.enabled(), models: fish.MODELS, defModel: fish.DEFAULT_MODEL, maxBytes: fish.MAX_TTS_BYTES, langs: fish.LANGS, tags: fish.TAGS,
   }, null);
 });
@@ -1135,7 +1137,8 @@ app.get('/kanallar/:id/panel-giris', requireAdmin, async (req, res) => {
   await all('INSERT INTO forum.panel_tickets (digest, channel_id, session_token, origin, expires) VALUES ($1,$2,$3,$4,$5)',
     [digest, id, req.cookies.sid, origin, Date.now() + 60000]);
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-  res.redirect(origin + '/_panel/giris#' + ticket);
+  const callback = origin === panelOrigin ? '/_panel/giris?kanal=' + id : '/_panel/giris';
+  res.redirect(origin + callback + '#' + ticket);
 });
 
 app.post('/api/kanal/:id/panel-giris', express.json({ limit: '1kb' }), async (req, res) => {
@@ -1148,7 +1151,22 @@ app.post('/api/kanal/:id/panel-giris', express.json({ limit: '1kb' }), async (re
     AND s.token=t.session_token AND s.expires>$4 AND u.id=s.user_id AND u.role='admin' RETURNING s.expires`,
     [digest, toInt(req.params.id), origin, Date.now()]);
   if (!grant) return res.sendStatus(403);
-  res.json({ expires: Math.min(Number(grant.expires), Date.now() + 30 * 60000) });
+  const expires = Math.min(Number(grant.expires), Date.now() + 30 * 60000);
+  if (origin !== panelOrigin) return res.json({ expires });
+  const channel = await one(kq.channel, [toInt(req.params.id)]);
+  if (!channel || new URL(channelPanelUrl(channel)).origin !== origin) return res.sendStatus(403);
+  let binding = channel.panel_folder;
+  if (!binding) {
+    const { mapping } = require('./scripts/panel-arsiv.cjs');
+    const handle = kanalyt.parse(channel.stats)?.handle;
+    const key = mapping({ id: channel.id, title: channel.title, handle, key: channel.hatti_key });
+    const assigned = await one('UPDATE forum.yt_channels SET panel_folder=COALESCE(panel_folder,$1) WHERE id=$2 RETURNING panel_folder', [key, channel.id]);
+    binding = assigned.panel_folder;
+  }
+  const cards = await all('SELECT id, title, stage FROM forum.yt_tasks WHERE channel_id=$1 ORDER BY updated_at DESC', [channel.id]);
+  res.json({ expires, channel: { id: channel.id, title: channel.title, binding, profile: kanal.production(channel.production),
+    order: channel.board_order || kanal.STAGE_IDS, cards } });
+
 });
 
 app.post('/api/kanal/:id/video-hatti', adminApi, kJson, async (req, res) => {
@@ -1170,7 +1188,15 @@ app.post('/api/kanal/:id/video-hatti', adminApi, kJson, async (req, res) => {
       return res.status(400).json({ error: 'Geçerli bir HTTP veya HTTPS panel adresi gir.' });
     }
   }
-  const saved = await one('UPDATE forum.yt_channels SET video_panel_url=$1, board_order=$2 WHERE id=$3 RETURNING id', [url, order, toInt(req.params.id)]);
+  const profile = req.body.profile;
+  if (profile && (typeof profile !== 'object' || Array.isArray(profile) ||
+      (profile.voiceId && !kanal.cleanVoice(profile).voiceId))) {
+    return res.status(400).json({ error: 'Kanal ayarlarını ve Fish Audio ses kimliğini kontrol et.' });
+  }
+  if (url === panelOrigin + '/kanal/' + toInt(req.params.id) + '/') url = '';
+  const saved = await one(`UPDATE forum.yt_channels SET video_panel_url=$1, board_order=$2,
+    production=COALESCE($4::jsonb, production) WHERE id=$3 RETURNING id`,
+    [url, order, toInt(req.params.id), profile ? JSON.stringify(kanal.production(profile)) : null]);
   if (!saved) return res.status(404).json({ error: 'Kanal bulunamadı.' });
   res.json({ ok: true });
 });
@@ -1386,13 +1412,15 @@ app.get('/api/kanal/:id/kartlar', adminApi, async (req, res) => {
 });
 app.post('/api/kanal/:id/kart', adminApi, kJson, async (req, res) => {
   const id = toInt(req.params.id);
-  if (!id || !await one(kq.channel, [id])) return res.status(404).json({ error: 'Kanal bulunamadı.' });
+  const channel = id && await one(kq.channel, [id]);
+  if (!channel) return res.status(404).json({ error: 'Kanal bulunamadı.' });
   const b = req.body || {};
   const title = kanal.cleanTitle(b.title);
   if (!title) return res.status(400).json({ error: 'Kartın başlığını (video adını) yaz.' });
   const stage = kanal.STAGE_IDS.includes(b.stage) ? b.stage : 'script';
   if (tooMany('knk' + req.user.id, 200, HOUR)) return res.status(429).json({ error: 'Çok fazla kart açtın. Biraz bekle.' });
-  const r = await one(kq.insTask, [id, title, stage, '', '{}', '{}', '{}', '', null, null, Date.now()]);
+  const [voice, lang] = kanal.productionDefaults(channel);
+  const r = await one(kq.insTask, [id, title, stage, '', voice, '{}', '{}', '', null, null, Date.now(), lang]);
   res.json({ task: kanal.card(await one(kq.task, [r.id])) });
 });
 
@@ -1466,7 +1494,7 @@ app.post('/api/kanal/kart/:tid/kopyala', adminApi, async (req, res) => {
   if (!row) return;
   const img = await one(kq.thumbCopy, [row.id]);
   const title = kanal.cleanTitle(row.title + ' (kopya)');
-  const r = await one(kq.insTask, [row.channel_id, title, row.stage, row.script, row.voice, row.seo, '{}', row.thumb_url, img.thumb_type, img.thumb_data, Date.now()]);
+  const r = await one(kq.insTask, [row.channel_id, title, row.stage, row.script, row.voice, row.seo, '{}', row.thumb_url, img.thumb_type, img.thumb_data, Date.now(), row.script_lang]);
   await all(kq.copyExtraThumbs, [r.id, row.id]);
   res.json({ task: kanal.card(await one(kq.task, [r.id])) });
 });
@@ -1535,7 +1563,7 @@ app.post('/api/kanal/komut', adminApi, kJson, async (req, res) => {
   const c = await one(kq.channel, [row.channel_id]);
   const o = b.options || {};
   if (b.kind === 'script') return res.json({ prompt: kanal.scriptPrompt({ ...o, title: t.title, channel: c && c.title }) });
-  if (b.kind === 'seo') return res.json({ prompt: kanal.seoPrompt({ title: t.title, script: t.script, lang: o.lang }) });
+  if (b.kind === 'seo') return res.json({ prompt: kanal.seoPrompt({ title: t.title, script: t.script, lang: o.lang }) + (c.production.seo ? '\n' + c.production.seo : '') });
   if (b.kind === 'thumb') return res.json({ prompt: kanal.thumbPrompt({ title: t.title, extra: o.extra }) });
   res.status(400).json({ error: 'Geçersiz komut türü.' });
 });
@@ -1584,7 +1612,11 @@ app.post('/api/kanal/kart/:tid/hat', adminApi, kJson, (req, res) => {
       const [a] = await c.query('SELECT complete FROM forum.yt_audio WHERE task_id = $1', [row.id]);
       if (!a || !a.complete) throw new kanal.KanalError('Önce seslendirmeyi hatta gönder.');
     }
-    kanal.hatRequest(h, b.adim, b.not, now, mcp.publishAt(row));
+    const [channel] = await c.query('SELECT production FROM forum.yt_channels WHERE id=$1', [row.channel_id]);
+    const profile = kanal.production(channel.production);
+    const key = { senaryo: 'script', taslak: 'editing', final: 'editing', kapak: 'thumbnail', paket: 'seo' }[b.adim];
+    const notes = [str(b.not), profile[key], channel.production.lang && key && 'Dil: ' + kanal.LANGS[profile.lang]];
+    kanal.hatRequest(h, b.adim, notes.filter(Boolean).join(' · '), now, mcp.publishAt(row));
   });
 });
 app.post('/api/kanal/kart/:tid/hat-cevap', adminApi, kJson, (req, res) => hatChange(req, res, (h, now) => kanal.hatAnswer(h, str((req.body || {}).cevap), now)));

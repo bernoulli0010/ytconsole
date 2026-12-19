@@ -105,6 +105,23 @@ test('kanal: merkezler sekme olur, düğümler sürüklenen yerde kalır', async
 test('Video Hattı panel adresini ve pano sırasını kanala özel kaydeder', async () => {
   const other = (await (await postJson('/api/kanal/ekle', admin, { title: 'İkinci pano' })).json()).id;
   const endpoint = `/api/kanal/${other}/video-hatti`;
+  const automatic = (await (await req('/kanallar/' + other, admin)).text()).match(/href="(https:\/\/[^"]+\/kanal\/\d+\/)"/)[1];
+  const target = new URL(automatic);
+  assert.equal(target.pathname, '/kanal/' + other + '/');
+  const profile = { lang: 'de', speed: 1.2, voiceId: 'testvoice', editing: 'Kısa geçişler' };
+  const update = { panelUrl: '', order: kanal.STAGE_IDS, profile };
+  assert.equal((await postJson(endpoint, admin, update)).status, 200);
+  const card = (await (await postJson('/api/kanal/' + other + '/kart', admin, { title: 'Deneme' })).json()).task;
+  assert.equal(card.voice.speed, 1.2);
+  assert.equal(card.scriptLang, 'de');
+  const entry = await req('/kanallar/' + other + '/panel-giris?hedef=' + encodeURIComponent(target.origin), admin);
+  const callback = new URL(entry.headers.get('location'));
+  assert.equal(callback.searchParams.get('kanal'), String(other));
+  const token = { ticket: callback.hash.slice(1), origin: target.origin };
+  const grant = await (await postJson('/api/kanal/' + other + '/panel-giris', '', token)).json();
+  assert.equal(grant.channel.binding, 'yt-' + other);
+  assert.deepEqual(grant.channel.cards.map(item => item.id), [card.id]);
+  assert.equal(grant.channel.profile.editing, profile.editing);
   const settings = { panelUrl: 'http://127.0.0.1:49400/#', order: [...kanal.STAGE_IDS].reverse() };
   assert.equal((await postJson(endpoint, member, settings)).status, 404);
   assert.equal((await postJson(endpoint, admin, settings)).status, 200);

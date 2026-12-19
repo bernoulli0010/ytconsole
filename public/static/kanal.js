@@ -209,6 +209,19 @@
   const cols = board.querySelector('[data-kn-cols]');
   const pipeline = board.querySelector('[data-kn-pipeline]');
   const order = pipeline.elements.order;
+  const fields = [...pipeline.querySelectorAll('[data-production]')];
+  const template = pipeline.querySelector('[data-kn-template]');
+  template?.addEventListener('change', () => {
+    const source = boot.templates.find(item => item.id === Number(template.value));
+    if (!source) return;
+    const defaults = { speed: 1, lang: 'en', ...source.production };
+    for (const field of fields) field.value = defaults[field.name] ?? '';
+    const options = new Map(Array.from(order.options, option => [option.value, option]));
+    const ids = new Set([...(source.board_order || []), 'ideas', 'script', 'voice', 'thumbnail', 'seo', 'editing', 'published']);
+    for (const id of ids) if (options.has(id)) order.append(options.get(id));
+    order.selectedIndex = 0;
+    pipeline.querySelector('[role="status"]').textContent = 'Şablon yüklendi. Uygulamak için kaydet.';
+  });
   for (const button of pipeline.querySelectorAll('[data-shift]')) {
     button.onclick = () => {
       const index = order.selectedIndex;
@@ -227,6 +240,7 @@
     try {
       await post(`/api/kanal/${CH}/video-hatti`, {
         panelUrl: pipeline.elements.panelUrl.value,
+        profile: Object.fromEntries(fields.map(field => [field.name, field.value])),
         order: Array.from(order.options, option => option.value),
       });
       location.reload();
@@ -937,7 +951,7 @@
     const q = (x) => dlg.querySelector(x);
     const text = q('[data-kn-ti-text]'); const sum = q('[data-kn-ti-sum]'); const addBtn = q('[data-kn-ti-add]');
     const skip = q('[data-kn-ti-skip]'); const skipList = q('[data-kn-ti-skiplist]'); const err = q('[data-kn-ti-err]');
-    const LS = 'kn-ti-opts';
+    const LS = 'kn-ti-opts-' + CH;
     let timer = 0; let seq = 0; let last = null;
     function tab(name) {
       dlg.querySelectorAll('[data-kn-ti-tab]').forEach((b) => { const on = b.dataset.knTiTab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
@@ -984,6 +998,7 @@
     // Üret: seçenekler bu tarayıcıda hatırlanır
     const opts = [...dlg.querySelectorAll('[data-kn-ti-o]')];
     try { const saved = JSON.parse(localStorage.getItem(LS) || '{}'); for (const i of opts) if (saved[i.dataset.knTiO] && i.tagName === 'SELECT') i.value = saved[i.dataset.knTiO]; } catch { /* yoksay */ }
+    q('[data-kn-ti-o="lang"]').value = boot.production.lang;
     // Trend formatlar sayfasında seçilen formatlar (aynı tarayıcıda localStorage'da)
     const TREND_DEFAULT = ['nis', 'mined-over-num', 'stop-ing', 'mined-what-happens', 'i-tried'];
     const trendRefs = () => { try { const v = JSON.parse(localStorage.getItem('kn-trend-ref')); return Array.isArray(v) ? v : TREND_DEFAULT; } catch { return TREND_DEFAULT; } };
@@ -1009,6 +1024,13 @@
     };
   })();
   // Trend formatlar sayfasından "Panoya dön, başlık üret" ile gelindiyse Başlık üret sekmesi açılır
+  if (location.hash.startsWith('#yeni-video')) {
+    const input = document.querySelector('[data-kn-ti-text]');
+    input.value = new URLSearchParams(location.hash.split('?')[1] || '').get('title') || '';
+    titles.open('ekle');
+    input.dispatchEvent(new Event('input'));
+    history.replaceState(null, '', location.pathname);
+  }
   if (location.hash === '#basliklar') { history.replaceState(null, '', location.pathname + location.search); titles.open('uret'); }
 
   render();
@@ -1960,6 +1982,6 @@
   $('[data-kn-unschedule]').addEventListener('click', () => { cur.publish.at = null; markDirty(); calendar(); readiness(); renderHat(); });
 
   // Adres #kart-12 ise o kart açılır
-  const m = /^#kart-(\d+)$/.exec(location.hash);
-  if (m && tasks.some((t) => t.id === Number(m[1]))) openEditor(Number(m[1]));
+  const m = /^#kart-(\d+)(?:-(script|voice|thumbnail|seo|final|publish))?$/.exec(location.hash);
+  if (m && tasks.some((t) => t.id === Number(m[1]))) openEditor(Number(m[1])).then(() => { if (m[2]) openTab(m[2]); });
 })();

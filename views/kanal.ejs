@@ -3,7 +3,7 @@
 
 <%
   const opts = (map, sel) => Object.entries(map).map(([id, v]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${h.esc(typeof v === 'string' ? v : v.name)}</option>`).join('');
-  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, tasks, stages, hat: { steps: k.HAT_STEPS, states: k.HAT_STATES }, stats: stats || null, others: others, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ channel: { id: channel.id, title: channel.title, ytId: channel.yt_id || '' }, templates, production: profile, tasks, stages, hat: { steps: k.HAT_STEPS, states: k.HAT_STATES }, stats: stats || null, others: others, statsAt: channel.stats_at ? Number(channel.stats_at) : 0, full: !!ytStatsOn }).replace(/</g, '\\u003c');
 %>
 <section class="kn-board-page" data-kn-board data-channel="<%= channel.id %>" data-fish="<%= fishOn ? '1' : '' %>" data-max="<%= maxBytes %>">
   <div class="kn-bhead">
@@ -24,9 +24,24 @@
       <% if (panelUrl) { %><a class="btn" href="<%= panelUrl %>" target="_blank" rel="noopener noreferrer">Üretim panelini aç ↗</a><% } %>
     </div>
     <details>
-      <summary>Kanal düzenini ayarla</summary>
+      <summary>Video Hattı ayarları</summary>
       <form data-kn-pipeline>
-        <label>Üretim paneli adresi<input name="panelUrl" type="url" maxlength="2048" value="<%= panelUrl %>" placeholder="http://127.0.0.1:49318/#"></label>
+        <% if (templates.length) { %>
+          <label>Başka bir kanalın ayarlarını kullan
+            <select data-kn-template>
+              <option value="">Şablon seç</option>
+              <% for (const t of templates) { %><option value="<%= t.id %>"><%= t.title %></option><% } %>
+            </select>
+          </label>
+        <% } %>
+        <label>Yayın dili<select name="lang" data-production><%- opts(k.LANGS, profile.lang) %></select></label>
+        <label>Seslendirme sanatçısı<input name="voiceName" data-production maxlength="80" value="<%= profile.voiceName %>"></label>
+        <label>Fish Audio ses kimliği<input name="voiceId" data-production pattern="[a-zA-Z0-9_\-]{8,64}" value="<%= profile.voiceId %>"></label>
+        <label>Ses hızı<input name="speed" data-production type="number" min="0.5" max="2" step="0.01" required value="<%= profile.speed %>"></label>
+        <% for (const [key, label] of Object.entries({ideas:'Başlık kuralları', script:'Senaryo tarzı ve hedef kitle', thumbnail:'Kapak tasarımı ve karakterler', seo:'SEO ve etiket kuralları', editing:'Kurgu, video formatı ve müzik'})) { %>
+          <label><%= label %><textarea name="<%= key %>" data-production rows="2" maxlength="500"><%= profile[key] %></textarea></label>
+        <% } %>
+        <label>Özel panel adresi (isteğe bağlı)<input name="panelUrl" type="url" maxlength="2048" value="<%= panelUrl === panelOrigin + '/kanal/' + channel.id + '/' ? '' : panelUrl %>" placeholder="Otomatik bağlantı"></label>
         <label>Pano sütunlarının sırası
           <select name="order" size="<%= stages.length %>">
             <% stages.forEach((stage, i) => { %><option value="<%= stage.id %>" <%= i === 0 ? 'selected' : '' %>><%= stage.name %></option><% }) %>
@@ -115,8 +130,8 @@
         <label class="kn-lbl">Tarz<select data-kn-o="style"><%- opts(k.STYLES, 'belgesel') %></select></label>
         <label class="kn-lbl">Kitle<select data-kn-o="audience"><%- opts(k.AUDIENCES, 'bilgi') %></select></label>
         <label class="kn-lbl">Uzunluk<select data-kn-o="length"><%- opts(k.LENGTHS, 'orta') %></select></label>
-        <label class="kn-lbl">Dil<select data-kn-o="lang"><%- opts(k.LANGS, 'tr') %></select></label>
-        <label class="kn-lbl">Not <span class="opt">isteğe bağlı</span><textarea rows="2" maxlength="1000" placeholder="Örn. Sonunda izleyiciye bir soru sor." data-kn-o="notes"></textarea></label>
+        <label class="kn-lbl">Dil<select data-kn-o="lang"><%- opts(k.LANGS, profile.lang) %></select></label>
+        <label class="kn-lbl">Not <span class="opt">isteğe bağlı</span><textarea rows="2" maxlength="1000" placeholder="Örn. Sonunda izleyiciye bir soru sor." data-kn-o="notes"><%= profile.script %></textarea></label>
         <button class="btn kn-grad" type="button" data-kn-prompt="script">1 · Komutu kopyala</button>
         <a class="kn-link" href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai'yi aç ↗</a>
         <button class="btn kn-orange" type="button" data-kn-paste="script">2 · Cevabı yapıştır</button>
@@ -336,7 +351,7 @@
         <div class="kn-hatbox" data-kn-hat="kapak"></div>
         <details class="kn-alt">
         <summary>Elle: görsel komutu</summary>
-        <label class="kn-lbl">Ek yönerge <span class="opt">isteğe bağlı</span><textarea rows="3" maxlength="500" placeholder="Örn. şaşkın bir yüz, kırmızı arka plan" data-kn-o="extra"></textarea></label>
+        <label class="kn-lbl">Ek yönerge <span class="opt">isteğe bağlı</span><textarea rows="3" maxlength="500" placeholder="Örn. şaşkın bir yüz, kırmızı arka plan" data-kn-o="extra"><%= profile.thumbnail %></textarea></label>
         <button class="btn kn-grad" type="button" data-kn-prompt="thumb">Görsel komutunu kopyala</button>
         <p class="hint">Komutu Flow, ChatGPT ya da başka bir görsel aracına yapıştır, çıkan görseli soldan yükle.</p>
         </details>
@@ -442,7 +457,7 @@
         <label class="kn-field"><span>Adet</span><select data-kn-ti-o="count"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></label>
         <label class="kn-field"><span>Dil</span><select data-kn-ti-o="lang"><option value="en">İngilizce</option><option value="tr">Türkçe</option><option value="de">Almanca</option><option value="es">İspanyolca</option><option value="fr">Fransızca</option><option value="ar">Arapça</option></select></label>
       </div>
-      <label class="kn-field"><span>Ek not <small>(isteğe bağlı)</small></span><input type="text" maxlength="1000" data-kn-ti-o="notes" placeholder="ör. rakip kanalda tutan kalıplar, kaçınılacak kelimeler"></label>
+      <label class="kn-field"><span>Ek not <small>(isteğe bağlı)</small></span><input type="text" maxlength="1000" data-kn-ti-o="notes" value="<%= profile.ideas %>" placeholder="ör. rakip kanalda tutan kalıplar, kaçınılacak kelimeler"></label>
       <div class="kn-ti-trend">
         <span>Trend referansı: <b data-kn-ti-trend></b></span>
         <a href="/kanallar/trendler?kanal=<%= channel.id %>">Formatları seç →</a>
@@ -469,5 +484,5 @@
 
 <link rel="stylesheet" href="/static/ses.css?v=4">
 <link rel="stylesheet" href="/static/kanal.css?v=37">
-<script src="/static/kanal.js?v=34" defer></script>
+<script src="/static/kanal.js?v=35" defer></script>
 <%- include('partials/footer') %>

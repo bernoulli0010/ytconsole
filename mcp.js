@@ -118,7 +118,7 @@ const yq = {
   channels: `SELECT c.id, c.title, c.yt_id, c.subscribers, c.hatti_key, (SELECT COALESCE(json_object_agg(stage, n), '{}')::text FROM
       (SELECT stage, COUNT(*)::int AS n FROM forum.yt_tasks WHERE channel_id = c.id GROUP BY stage) z) AS counts
     FROM forum.yt_channels c ORDER BY c.sort, c.id`,
-  channel: 'SELECT id, title, hatti_key FROM forum.yt_channels WHERE id = $1',
+  channel: 'SELECT id, title, hatti_key, production FROM forum.yt_channels WHERE id = $1',
   setHatKey: 'UPDATE forum.yt_channels SET hatti_key = $1 WHERE id = $2',
   hatKeyUsed: 'SELECT id, title FROM forum.yt_channels WHERE hatti_key = $1 AND id <> $2',
   // Hat durumu olan kartlar (kuyruk JS tarafında süzülür; kart sayısı küçük)
@@ -131,7 +131,7 @@ const yq = {
     WHERE t.hatti <> '{}' AND ($1::int IS NULL OR t.channel_id = $1) AND ($2::int IS NULL OR t.id = $2)
     ORDER BY t.updated_at, t.id FOR UPDATE OF t`,
   setHatOnly: 'UPDATE forum.yt_tasks SET hatti = $1, updated_at = $2 WHERE id = $3',
-  lockChannel: 'SELECT id, title FROM forum.yt_channels WHERE id = $1 FOR UPDATE',
+  lockChannel: 'SELECT id, title, production FROM forum.yt_channels WHERE id = $1 FOR UPDATE',
   taskTitles: 'SELECT title FROM forum.yt_tasks WHERE channel_id = $1',
   lockHat: 'SELECT id, channel_id, hatti, hatti_folder, publish FROM forum.yt_tasks WHERE id = $1 FOR UPDATE',
   setHat: 'UPDATE forum.yt_tasks SET hatti = $1, hatti_folder = $2, updated_at = $3 WHERE id = $4',
@@ -147,8 +147,8 @@ const yq = {
     (SELECT size FROM forum.yt_audio a WHERE a.task_id = forum.yt_tasks.id AND a.complete) AS audio_size,
     (SELECT string_agg(slot::text, ',' ORDER BY slot) FROM forum.yt_thumbs x WHERE x.task_id = forum.yt_tasks.id) AS extra_thumbs
     FROM forum.yt_tasks WHERE id = $1`,
-  insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, created_at, updated_at)
-    VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$4) RETURNING id`,
+  insTask: `INSERT INTO forum.yt_tasks(channel_id, title, stage, sort, created_at, updated_at, voice, script_lang)
+    VALUES($1,$2,$3,(SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $1 AND stage = $3),$4,$4,$5,$6) RETURNING id`,
   updTask: 'UPDATE forum.yt_tasks SET title = $1, script = $2, seo = $3, updated_at = $4 WHERE id = $5',
   move: `UPDATE forum.yt_tasks SET stage = $1, updated_at = $2,
     sort = (SELECT COALESCE(MAX(sort), 0) + 1 FROM forum.yt_tasks WHERE channel_id = $3 AND stage = $1 AND id <> $4) WHERE id = $4`,
@@ -184,7 +184,7 @@ async function addTitles(channelId, input, { dene = false, extra = [] } = {}) {
     const ids = [];
     if (!dene) {
       const now = Date.now();
-      for (const t of r.yeni) ids.push((await c.query(yq.insTask, [ch.id, t, 'ideas', now]))[0].id);
+      for (const t of r.yeni) ids.push((await c.query(yq.insTask, [ch.id, t, 'ideas', now, ...kanal.productionDefaults(ch)]))[0].id);
     }
     return { ...r, ids };
   });
@@ -437,7 +437,7 @@ const TOOLS = [
       const title = kanal.cleanTitle(a.baslik);
       if (!title) throw new ToolError('Kartın başlığını (video adını) yaz.');
       const stage = kanal.STAGE_IDS.includes(a.asama) ? a.asama : 'script';
-      const r = await db.one(yq.insTask, [c.id, title, stage, Date.now()]);
+      const r = await db.one(yq.insTask, [c.id, title, stage, Date.now(), ...kanal.productionDefaults(c)]);
       return cardFull(kanal.card(await db.one(yq.task, [r.id])), ctx.base);
     },
   },

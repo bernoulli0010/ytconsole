@@ -264,6 +264,8 @@ CREATE INDEX IF NOT EXISTS ix_yt_tasks_channel ON forum.yt_tasks (channel_id, st
 -- videoHatti bağlantısı: kanalın yerel hat anahtarı (prime, desk…), kartın yerel klasörü ve hat durumu (JSON: istek, durum, soru, cevap, günlük)
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS hatti_key TEXT;
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS video_panel_url TEXT;
+ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS panel_folder TEXT UNIQUE;
+ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS production JSONB NOT NULL DEFAULT '{}';
 ALTER TABLE forum.yt_channels ADD COLUMN IF NOT EXISTS board_order TEXT[];
 CREATE TABLE IF NOT EXISTS forum.panel_tickets (
   digest TEXT PRIMARY KEY, channel_id INTEGER NOT NULL REFERENCES forum.yt_channels(id) ON DELETE CASCADE,
