@@ -155,6 +155,8 @@ test('kanal: pano açılır, kart eklenir ve kaydedilir', async () => {
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /id="kn-boot"/);
+  assert.match(html, /data-kn-autotag/);
+  assert.match(html, /data-cue="laughing"/);
   assert.doesNotMatch(html.split('id="kn-boot">')[1].split('</script>')[0], /<\//);
   assert.equal((await req('/kanallar/99999', admin)).status, 404);
 
@@ -660,4 +662,17 @@ test('ısıtma: kanal etiketlerini izlenmeye göre sıralar, aynı videoyu iki k
     await req(url.replace('TR','US'),admin);
     assert.equal(calls,2);
   } finally { global.fetch=real; delete process.env.YOUTUBE_API_KEY; }
+});
+
+test('ses kartı: otomatik etiketleme komut verir, kelimesi değişen cevabı uygulamaz', async () => {
+  const text = 'Now, have a seat. That was easy, right?';
+  assert.equal((await postJson('/api/kanal/etiketle', member, { text })).status, 404);
+  assert.equal((await postJson('/api/kanal/etiketle', admin, { text: '  ' })).status, 422);
+  // Anahtar yokken claude.ai komutu döner
+  const j = await (await postJson('/api/kanal/etiketle', admin, { text })).json();
+  assert.match(j.prompt, /\[chuckling\]/);
+  assert.match(j.prompt, /That was easy, right\?/);
+  const tagged = '[soft] Now, have a seat. That was <emphasis>easy</emphasis>, right? [chuckling]';
+  assert.equal((await (await postJson('/api/kanal/etiketle', admin, { text, reply: '```\n' + tagged + '\n```' })).json()).text, tagged);
+  assert.equal((await postJson('/api/kanal/etiketle', admin, { text, reply: tagged.replace('easy', 'simple') })).status, 422);
 });

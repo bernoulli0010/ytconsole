@@ -676,3 +676,10 @@
 .kn-vtabs { flex: 1 1 360px; margin: 0; }
 .kn-vid-row { margin-top: 14px; }
 .kn-ses .ses-list li { background: var(--surface-2); }
+
+/* Ses kartı: otomatik etiketleme */
+.kn-autotag { margin: 4px 0 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 12px; }
+.kn-autotag .hint { margin: 4px 0 8px; }
+.kn-autotag-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.kn-autotag-bar .kn-orange { width: auto; }
+.kn-autotag .kn-manual { margin-top: 8px; }

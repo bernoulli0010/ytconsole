@@ -1461,6 +1461,7 @@
     for (const k of ['speed', 'volume', 'temp']) { vIn(k).value = cur.voice[k]; $(`[data-kn-out="${k}"]`).textContent = outFmt[k](cur.voice[k]); }
     if (cur.voice.model) vIn('model').value = cur.voice.model;
     renderVoiceCur(); syncVoiceText(); voiceView('tts');
+    atReset(); atPrev = null; atUndo.hidden = true; show(atBox, '');
   }
   for (const k of ['speed', 'volume', 'temp']) vIn(k).addEventListener('input', () => { cur.voice[k] = Number(vIn(k).value); $(`[data-kn-out="${k}"]`).textContent = outFmt[k](cur.voice[k]); markDirty(); });
   vIn('model').addEventListener('change', () => { cur.voice.model = vIn('model').value; voiceCount(); markDirty(); });
@@ -1502,6 +1503,56 @@
   const addCustom = () => { addCue(cueText.value); cueText.value = ''; };
   $('[data-kn-cue-add]').addEventListener('click', addCustom);
   cueText.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
+
+  // Otomatik etiketleme: Claude cümlelerin tarzına göre etiket ekler; kelimeler değişirse sunucu uygulamaz.
+  // API anahtarı yoksa komut kopyalanır, claude.ai cevabı yapıştırılır.
+  const atBtn = $('[data-kn-autotag]'); const atPaste = $('[data-kn-autotag-paste]'); const atUndo = $('[data-kn-autotag-undo]');
+  const atHint = $('[data-kn-autotag-hint]'); const atManual = $('[data-kn-autotag-manual]'); const atBox = errBox('autotag');
+  let atSrc = null; let atPrev = null;
+  function atReset() { atSrc = null; atPaste.hidden = true; atManual.hidden = true; atManual.value = ''; atHint.textContent = ''; }
+  function atApply(text) {
+    atPrev = vText.value; vText.value = text; vText.dispatchEvent(new Event('input'));
+    atReset(); atUndo.hidden = false;
+    return 'Etiketler eklendi ✓';
+  }
+  atBtn.addEventListener('click', async () => {
+    show(atBox, '');
+    const text = vText.value.trim();
+    if (!text) { show(atBox, 'Seslendirme metni boş. Önce senaryoyu yaz ya da metni yapıştır.'); return; }
+    const old = atBtn.textContent; atBtn.disabled = true; atBtn.textContent = 'Etiketleniyor…';
+    let j;
+    try {
+      try { j = await post('/api/kanal/etiketle', { text }); } catch (e) {
+        if ([400, 403, 404, 422, 429].includes(e.status)) throw e;
+        show(atBox, e.message);
+        j = await post('/api/kanal/etiketle', { text, manual: true });
+      }
+    } catch (e) { show(atBox, e.message); return; } finally { atBtn.disabled = false; atBtn.textContent = old; }
+    if (j.text) { flash(atBtn, atApply(j.text)); return; }
+    atSrc = text; atPaste.hidden = false;
+    const ok = await copyText(j.prompt);
+    atHint.replaceChildren(document.createTextNode(ok ? 'Etiketleme komutu kopyalandı. ' : 'Panoya kopyalanamadı. '),
+      Object.assign(el('a', 'kn-link', "claude.ai'yi aç ↗"), { href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }),
+      document.createTextNode(', komutu yapıştır, cevabı kopyala ve turuncu düğmeye bas.'));
+    if (ok) flash(atBtn, 'Komut kopyalandı ✓');
+  });
+  atPaste.addEventListener('click', async () => {
+    show(atBox, '');
+    let reply = atManual.hidden ? '' : atManual.value;
+    if (!reply) {
+      try { reply = await navigator.clipboard.readText(); } catch { atManual.hidden = false; atManual.focus(); show(atBox, 'Panoya erişilemedi. Cevabı aşağıdaki kutuya yapıştırıp tekrar bas.'); return; }
+    }
+    if (!reply.trim()) { show(atBox, "Pano boş. Önce Claude'un cevabını kopyala."); return; }
+    if (vText.value.trim() !== atSrc && !confirm('Komutu kopyaladıktan sonra metin değişti. Etiketli metin şimdiki metnin yerine yazılsın mı?')) return;
+    try {
+      const j = await post('/api/kanal/etiketle', { text: atSrc, reply });
+      flash(atPaste, atApply(j.text));
+    } catch (e) { show(atBox, e.message); }
+  });
+  atUndo.addEventListener('click', () => {
+    if (atPrev == null) return;
+    vText.value = atPrev; atPrev = null; atUndo.hidden = true; vText.dispatchEvent(new Event('input'));
+  });
 
   // ---------- Ses seçme: kütüphane, seslerim, favoriler ----------
   const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };

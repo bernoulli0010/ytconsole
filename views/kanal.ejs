@@ -173,9 +173,7 @@
             </div>
           </details>
           <%
-            const scoped = [['whisper', 'Fısıltı'], ['emphasis', 'Vurgu'], ['soft', 'Yumuşak'], ['fast', 'Hızlı'], ['slow', 'Yavaş'], ['stress', 'Bastırarak'], ['forceful', 'Sert']];
-            const moods = [['angry', 'Kızgın'], ['sad', 'Üzgün'], ['embarrassed', 'Mahcup'], ['emphasis', 'Vurgulu'], ['whispering', 'Fısıldayarak'], ['soft', 'Yumuşak'], ['breathy', 'Nefesli'], ['excited', 'Heyecanlı']];
-            const fx = [['laughing', 'Gülme'], ['chuckling', 'Kıkırdama'], ['sighing', 'İç çekme'], ['clear throat', 'Boğaz temizleme'], ['sobbing', 'Hıçkırarak ağlama'], ['crying loudly', 'Yüksek sesle ağlama'], ['panting', 'Nefes nefese'], ['groaning', 'İnleme'], ['moaning', 'Sızlanma'], ['crowd laughing', 'Kalabalık gülüyor'], ['background laughter', 'Arkada gülüşme'], ['audience laughing', 'Seyirci gülüyor'], ['pause', 'Kısa duraklama'], ['long pause', 'Uzun duraklama']];
+            const { scoped, moods, fx } = k.VOICE_TAGS;
           %>
           <div class="ses-field">
             <div class="kn-vtext-h">
@@ -197,6 +195,18 @@
               <div class="ses-tagrow" role="group" aria-label="Ses efekti">
                 <span class="ses-fname">Efekt</span>
                 <% for (const [t, n] of fx) { %><button type="button" class="ses-chip" data-cue="<%= t %>" title="[<%= t %>]"><%= n %></button><% } %>
+              </div>
+              <div class="kn-autotag">
+                <b>Otomatik etiketle</b>
+                <p class="hint">Claude metni cümle cümle okur; duyguya göre gülme, kıkırdama, iç çekme, duraklama ve vurgu ekler. Kelimeler değişmez; değişirse sonuç uygulanmaz.</p>
+                <div class="kn-autotag-bar">
+                  <button class="btn" type="button" data-kn-autotag>Cümlelere göre etiketle</button>
+                  <button class="btn kn-orange" type="button" data-kn-autotag-paste hidden>Etiketli metni yapıştır</button>
+                  <button class="kn-txtbtn" type="button" data-kn-autotag-undo hidden>Geri al</button>
+                </div>
+                <p class="hint" data-kn-autotag-hint></p>
+                <textarea class="kn-manual" rows="4" placeholder="Pano izni yoksa Claude'un cevabını buraya yapıştır, sonra Etiketli metni yapıştır'a bas." data-kn-autotag-manual hidden></textarea>
+                <div class="alert" role="alert" data-kn-err="autotag" hidden></div>
               </div>
               <div class="ses-tagrow ses-custom">
                 <span class="ses-fname">Kendi</span>
@@ -483,6 +493,6 @@
 </dialog>
 
 <link rel="stylesheet" href="/static/ses.css?v=4">
-<link rel="stylesheet" href="/static/kanal.css?v=37">
-<script src="/static/kanal.js?v=35" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=38">
+<script src="/static/kanal.js?v=36" defer></script>
 <%- include('partials/footer') %>

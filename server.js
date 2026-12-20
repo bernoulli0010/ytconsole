@@ -1593,6 +1593,23 @@ app.post('/api/kanal/ceviri', adminApi, kJson, async (req, res) => {
     res.status(502).json({ error: 'Çeviri şu an yapılamadı. Komutu kopyalayıp claude.ai ile çevir.' });
   }
 });
+// Seslendirme metnine cümlenin tarzına göre duygu ve efekt etiketleri ekler.
+// API anahtarı varsa doğrudan; yoksa claude.ai komutu döner, cevap "yapistir" ile denetlenip uygulanır.
+app.post('/api/kanal/etiketle', adminApi, kJson, async (req, res) => {
+  const b = req.body || {};
+  const text = str(b.text).replace(/\r/g, '').trim().slice(0, kanal.MAX.script);
+  try {
+    if (b.reply !== undefined) return res.json({ text: kanal.cleanTagged(str(b.reply).slice(0, 200000), text) });
+    const o = kanal.tagJob({ text });
+    if (!postgen.enabled() || b.manual) return res.json({ prompt: o.prompt });
+    if (tooMany('kne' + req.user.id, 40, HOUR)) return res.status(429).json({ error: 'Çok fazla etiketleme istedin. Biraz bekle.' });
+    res.json({ text: kanal.cleanTagged(await postgen.translate(o), text) });
+  } catch (err) {
+    if (err instanceof kanal.KanalError) return kFail(res, err);
+    if (!(err instanceof postgen.GenError)) console.error('etiketle:', err && err.message);
+    res.status(502).json({ error: (err instanceof postgen.GenError ? err.message : 'Etiketleme şu an yapılamadı.') + ' Komutu kopyalayıp claude.ai ile etiketleyebilirsin.' });
+  }
+});
 app.post('/api/kanal/cevap', adminApi, kJson, (req, res) => {
   const b = req.body || {};
   try { res.json(kanal.parseReply(str(b.text).slice(0, 200000), b.kind === 'seo' ? 'seo' : 'script')); } catch (err) { kFail(res, err); }
