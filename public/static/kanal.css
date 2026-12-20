@@ -683,3 +683,5 @@
 .kn-autotag-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kn-autotag-bar .kn-orange { width: auto; }
 .kn-autotag .kn-manual { margin-top: 8px; }
+.kn-panel-open { display: flex; align-items: center; justify-content: center; margin-top: 12px; min-height: 64px; padding: 16px 24px; border-radius: 14px; background: #e5243b; color: #fff; font-size: 20px; font-weight: 800; text-decoration: none; box-shadow: 0 6px 18px rgba(229, 36, 59, .35); }
+.kn-panel-open:hover { background: #c81d31; color: #fff; }

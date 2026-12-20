@@ -19,42 +19,8 @@
   </section>
 
   <section class="kn-pipeline" aria-labelledby="kn-pipeline-title">
-    <div class="kn-pipeline-head">
-      <h2 id="kn-pipeline-title">Video Hattı</h2>
-      <% if (panelUrl) { %><a class="btn" href="<%= panelUrl %>" target="_blank" rel="noopener noreferrer">Üretim panelini aç ↗</a><% } %>
-    </div>
-    <details>
-      <summary>Video Hattı ayarları</summary>
-      <form data-kn-pipeline>
-        <% if (templates.length) { %>
-          <label>Başka bir kanalın ayarlarını kullan
-            <select data-kn-template>
-              <option value="">Şablon seç</option>
-              <% for (const t of templates) { %><option value="<%= t.id %>"><%= t.title %></option><% } %>
-            </select>
-          </label>
-        <% } %>
-        <label>Yayın dili<select name="lang" data-production><%- opts(k.LANGS, profile.lang) %></select></label>
-        <label>Seslendirme sanatçısı<input name="voiceName" data-production maxlength="80" value="<%= profile.voiceName %>"></label>
-        <label>Fish Audio ses kimliği<input name="voiceId" data-production pattern="[a-zA-Z0-9_\-]{8,64}" value="<%= profile.voiceId %>"></label>
-        <label>Ses hızı<input name="speed" data-production type="number" min="0.5" max="2" step="0.01" required value="<%= profile.speed %>"></label>
-        <% for (const [key, label] of Object.entries({ideas:'Başlık kuralları', script:'Senaryo tarzı ve hedef kitle', thumbnail:'Kapak tasarımı ve karakterler', seo:'SEO ve etiket kuralları', editing:'Kurgu, video formatı ve müzik'})) { %>
-          <label><%= label %><textarea name="<%= key %>" data-production rows="2" maxlength="500"><%= profile[key] %></textarea></label>
-        <% } %>
-        <label>Özel panel adresi (isteğe bağlı)<input name="panelUrl" type="url" maxlength="2048" value="<%= panelUrl === panelOrigin + '/kanal/' + channel.id + '/' ? '' : panelUrl %>" placeholder="Otomatik bağlantı"></label>
-        <label>Pano sütunlarının sırası
-          <select name="order" size="<%= stages.length %>">
-            <% stages.forEach((stage, i) => { %><option value="<%= stage.id %>" <%= i === 0 ? 'selected' : '' %>><%= stage.name %></option><% }) %>
-          </select>
-        </label>
-        <div class="kn-pipeline-actions">
-          <button type="button" class="btn ghost" data-shift="-1">↑ Yukarı taşı</button>
-          <button type="button" class="btn ghost" data-shift="1">↓ Aşağı taşı</button>
-          <button class="btn" type="submit">Kaydet</button>
-        </div>
-        <span role="status"></span>
-      </form>
-    </details>
+    <h2 id="kn-pipeline-title">Video Hattı</h2>
+    <% if (panelUrl) { %><a class="kn-panel-open" href="<%= panelUrl %>" target="_blank" rel="noopener noreferrer">Üretim panelini aç ↗</a><% } %>
   </section>
   <div class="kn-board" data-kn-cols></div>
 </section>
@@ -493,6 +459,6 @@
 </dialog>
 
 <link rel="stylesheet" href="/static/ses.css?v=4">
-<link rel="stylesheet" href="/static/kanal.css?v=38">
-<script src="/static/kanal.js?v=36" defer></script>
+<link rel="stylesheet" href="/static/kanal.css?v=39">
+<script src="/static/kanal.js?v=37" defer></script>
 <%- include('partials/footer') %>

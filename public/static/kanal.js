@@ -207,49 +207,6 @@
   const MAX_BYTES = Number(board.dataset.max) || 2000;
   let tasks = boot.tasks;
   const cols = board.querySelector('[data-kn-cols]');
-  const pipeline = board.querySelector('[data-kn-pipeline]');
-  const order = pipeline.elements.order;
-  const fields = [...pipeline.querySelectorAll('[data-production]')];
-  const template = pipeline.querySelector('[data-kn-template]');
-  template?.addEventListener('change', () => {
-    const source = boot.templates.find(item => item.id === Number(template.value));
-    if (!source) return;
-    const defaults = { speed: 1, lang: 'en', ...source.production };
-    for (const field of fields) field.value = defaults[field.name] ?? '';
-    const options = new Map(Array.from(order.options, option => [option.value, option]));
-    const ids = new Set([...(source.board_order || []), 'ideas', 'script', 'voice', 'thumbnail', 'seo', 'editing', 'published']);
-    for (const id of ids) if (options.has(id)) order.append(options.get(id));
-    order.selectedIndex = 0;
-    pipeline.querySelector('[role="status"]').textContent = 'Şablon yüklendi. Uygulamak için kaydet.';
-  });
-  for (const button of pipeline.querySelectorAll('[data-shift]')) {
-    button.onclick = () => {
-      const index = order.selectedIndex;
-      const next = index + Number(button.dataset.shift);
-      if (index < 0 || next < 0 || next >= order.length) return;
-      const option = order.options[index];
-      order.insertBefore(option, next < index ? order.options[next] : order.options[next].nextSibling);
-      order.selectedIndex = next;
-      order.focus();
-    };
-  }
-  pipeline.onsubmit = async (event) => {
-    event.preventDefault();
-    const save = pipeline.querySelector('[type="submit"]');
-    save.disabled = true;
-    try {
-      await post(`/api/kanal/${CH}/video-hatti`, {
-        panelUrl: pipeline.elements.panelUrl.value,
-        profile: Object.fromEntries(fields.map(field => [field.name, field.value])),
-        order: Array.from(order.options, option => option.value),
-      });
-      location.reload();
-    } catch (err) {
-      pipeline.querySelector('[role="status"]').textContent = err.message;
-      save.disabled = false;
-    }
-  };
-
   // ---------- Kanal bilgi kartı (YouTube'dan) ----------
   const info = board.querySelector('[data-kn-info]');
   if (info) channelCards(info, boot, null);
