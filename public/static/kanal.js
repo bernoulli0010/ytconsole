@@ -838,6 +838,7 @@
   document.addEventListener('click', (e) => { if (!e.target.closest('.kn-menu')) document.querySelectorAll('.kn-menu-list').forEach((m) => m.remove()); });
 
   function render() {
+    if (!cols) return; // pano sütunları kanal sayfasından kaldırıldı
     cols.replaceChildren(...STAGES.map((s) => {
       const list = tasks.filter((t) => t.stage === s.id).sort((a, b) => a.sort - b.sort || a.id - b.id);
       const col = el('section', 'kn-col'); col.style.setProperty('--c', s.color); col.dataset.stage = s.id;
