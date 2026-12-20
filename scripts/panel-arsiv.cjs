@@ -57,6 +57,23 @@ async function workspace(info, desktop = path.join(os.homedir(), 'Desktop')) {
   return { root, projects, key };
 }
 
+// Every videoHatti channel runs its own copy of the production studio on its own loopback port.
+const studioPorts = new Map([
+  ['herstrongyears', 49318], ['couchtostrong', 49341], ['deskbodyreset', 49342],
+  ['primeyearshealth', 49343], ['strongafterforty', 49344],
+]);
+function studio(info, desktop = path.join(os.homedir(), 'Desktop')) {
+  if (!Number.isSafeInteger(info.id) || info.id < 1) return null;
+  const key = info.binding || mapping(info);
+  const pipeline = path.join(desktop, 'videoHatti');
+  const code = path.join(pipeline, 'kanallar', 'Her Strong Years', '.hsy-editor', 'studio.py');
+  if (studioPorts.has(key)) return { dir: path.join(desktop, ...folders.get(key)), port: studioPorts.get(key), code };
+  if (key === 'yt-' + info.id && info.id < 100) {
+    return { dir: path.join(pipeline, 'kanallar', 'YT-' + info.id), port: 49400 + info.id, code };
+  }
+  return null;
+}
+
 const media = /\.(mp4|webm|mov|mp3|m4a|wav|png|jpe?g|webp|srt|vtt|txt|md)$/i;
 function allowed(part) {
   return part && !part.startsWith('.') && !part.includes(':') && !['work', 'node_modules', 'engine'].includes(part.toLowerCase());
@@ -223,9 +240,9 @@ async function serve(req, res, info, route, site, refresh) {
   }
   const page = await ejs.renderFile(path.join(__dirname, 'panel-arsiv.ejs'), {
     info, board, stages: ordered, library, video: video && await describe(video, base, true),
-    base, refresh, legacy: info.id === 5 && key === 'herstrongyears',
+    base, refresh, legacy: info.id === 5 && key === 'herstrongyears', studio: !!studio(info),
   });
   res.type('html').send(page);
 }
 
-module.exports = { serve, workspace, mapping };
+module.exports = { serve, workspace, mapping, studio };

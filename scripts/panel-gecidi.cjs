@@ -3,7 +3,10 @@
 // Loopback backend for an HTTPS Funnel. Channel data stays on the desktop.
 const http = require('node:http');
 const crypto = require('node:crypto');
+const path = require('node:path');
 const { pipeline } = require('node:stream');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 
 const archive = require('./panel-arsiv.cjs');
 const [hostname, channel] = process.argv.slice(2);
@@ -77,8 +80,12 @@ server.use(async (req, res) => {
     return stop(401);
   }
   if (route) {
-    if (req.method === 'POST' && req.headers['x-video-panel'] !== '1') return stop(403);
     if (id === channel && !route[2]) return res.redirect('/');
+    const own = id === channel ? null : archive.studio(session.info);
+    if (own && route[2] !== 'arsiv' && !/^(video|proje)\//.test(route[2])) {
+      return forward(req, res, { port: own.port, path: '/' + route[2], channel: id, studio: own });
+    }
+    if (req.method === 'POST' && req.headers['x-video-panel'] !== '1') return stop(403);
     try {
       const page = route[2] === 'arsiv' ? '' : route[2];
       return await archive.serve(req, res, session.info, page, site, login(id));
@@ -96,13 +103,34 @@ server.use(async (req, res) => {
     const prefix = '/_panel/' + candidate + '/';
     if (path.startsWith(prefix)) { port = candidate; path = path.slice(prefix.length - 1); break; }
   }
-  if (!path.startsWith('/') || path.startsWith('//')) return stop(400);
+  return forward(req, res, { port, path, channel });
+});
+
+// Studios that the gateway started itself, so a slow start is not spawned twice.
+const starting = new Map();
+function launch(own) {
+  if (starting.get(own.port) > Date.now()) return;
+  if (!fs.existsSync(own.code)) return;
+  starting.set(own.port, Date.now() + 60000);
+  fs.mkdirSync(path.join(own.dir, 'videolar'), { recursive: true });
+  const child = spawn('python.exe', ['-B', own.code, own.dir, String(own.port)],
+    { cwd: path.dirname(own.code), detached: true, stdio: 'ignore', windowsHide: true });
+  child.on('error', () => starting.delete(own.port));
+  child.unref();
+}
+const waiting = `<!doctype html><html lang="tr"><meta charset="utf-8"><meta http-equiv="refresh" content="4">
+<title>Video Hattı</title><p style="font:16px system-ui;padding:24px">Kanalın üretim stüdyosu başlatılıyor… Sayfa birkaç saniye içinde kendiliğinden yenilenecek.</p></html>`;
+
+function forward(req, res, { port, path: target, channel: id, studio: own }) {
+  const stop = (status, msg) => { res.writeHead(status); res.end(msg); };
+  if (!target.startsWith('/') || target.startsWith('//')) return stop(400);
   const headers = {};
   for (const name of ['range', 'content-length', 'content-type', 'x-hsy']) {
     if (req.headers[name] !== undefined) headers[name] = req.headers[name];
   }
-  if (req.method === 'POST') headers.origin = 'http://127.0.0.1:49318';
-  const proxy = http.request({ hostname: '127.0.0.1', port, path, method: req.method, headers }, upstream => {
+  if (req.method === 'POST') headers.origin = 'http://127.0.0.1:' + (own ? port : 49318);
+  if (own) headers['x-taban'] = '/kanal/' + id;
+  const proxy = http.request({ hostname: '127.0.0.1', port, path: target, method: req.method, headers }, upstream => {
     res.statusCode = upstream.statusCode;
     const html = /^text\/html\b/i.test(upstream.headers['content-type'] || '');
     for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-disposition']) {
@@ -114,16 +142,25 @@ server.use(async (req, res) => {
     upstream.on('data', chunk => { page += chunk; });
     upstream.on('error', () => res.destroy());
     upstream.on('end', () => {
-      if (path === '/') {
+      if (target === '/') {
         page = page.replace('<button class="primary" id="create">',
-          `<a href="/kanal/${channel}/arsiv">Kanal arşivi</a><button class="primary" id="create">`);
+          `<a href="/kanal/${id}/arsiv">Kanal arşivi</a><button class="primary" id="create">`);
       }
-      res.end(page.replace(/http:\/\/127\.0\.0\.1:(49317|49319)\b/g, '/_panel/$1'));
+      if (!own) page = page.replace(/http:\/\/127\.0\.0\.1:(49317|49319)\b/g, '/_panel/$1');
+      res.end(page);
     });
   });
   res.on('close', () => proxy.destroy());
-  proxy.on('error', () => { if (!res.headersSent && !res.destroyed) stop(502, 'Yerel panel çalışmıyor.'); });
+  proxy.on('error', err => {
+    if (res.headersSent || res.destroyed) return;
+    if (own && err.code === 'ECONNREFUSED') {
+      launch(own);
+      if (req.method === 'GET') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return stop(503, waiting); }
+      return stop(503, 'Stüdyo başlatılıyor. Birkaç saniye sonra tekrar dene.');
+    }
+    stop(502, 'Yerel panel çalışmıyor.');
+  });
   req.pipe(proxy);
-});
+}
 setInterval(() => { for (const [key, exp] of sessions) if (exp.expires <= Date.now()) sessions.delete(key); }, 60000).unref();
 server.listen(49328, '127.0.0.1');
