@@ -72,6 +72,17 @@
         "answer": "İlginin tek bir olaya mı yoksa tekrarlanabilir bir formata mı bağlı olduğunu sorgulatır."
       },
       {
+        "id": "p-8GYaf3xsM",
+        "source": "Faceless YouTube Kanalları Kendi Sonunu Hazırlıyor!",
+        "duration": "10:58",
+        "topic": "Kanal stratejisi",
+        "title": "Kamerasız kanalda kendi bakış açını kur",
+        "summary": "Burak Turanlı, kurguda yapay zekâdan yararlanırken konu seçimini ve anlatının temel fikrini kendi birikimine dayandırıyor. Benzer maskotlar ve metinler kullanan kanalların zamanla izleyici kaybedeceğini düşünüyor. Bir kanal fikrini sınamak için önce o konuda hangi gözlemini paylaşabileceğini belirle.",
+        "task": "Yakından bildiğin bir konuda tek cümlelik bir görüş yaz. Kendi deneyiminden bir örnek ve bu görüşün geçerli olmadığı bir durum ekle. Bu üç parçayla 30 saniyelik bir açılış hazırla.",
+        "question": "Maskotu ve seslendirmeyi kaldırdığında izleyici anlatının sana ait olduğunu nereden anlayabilir?",
+        "answer": "Seçtiğim örnekten, o örneği nasıl yorumladığımdan ve görüşümün hangi koşullarda değişeceğini açıklamamdan."
+      },
+      {
         "id": "TsROw1QPDVY",
         "source": "SON DAKİKA: Bu Niş Saatler İçinde Milyonlarca İzlendi! Bu Fırsatı Kaçırmayın!",
         "duration": "3:48",
@@ -496,6 +507,17 @@
         "task": "Örnek bir taslak için yayını durduracak üç hata tanımla ve her birinin nasıl düzeltileceğini yaz.",
         "question": "Başlıkta vaat edilen örnek videoda yoksa ne yaparsın?",
         "answer": "Yayını bekletir, başlığı içerikle eşleştirir veya eksik örneği ekleyip tekrar izlerim."
+      },
+      {
+        "id": "0W1lKsHvrfg",
+        "source": "GPT-6.3 Astra’ya Edit, 3D Film ve Shorts Yaptırdım (ŞAŞIRTTI)",
+        "duration": "8:16",
+        "topic": "Yapay zekâ ve otomasyon",
+        "title": "Üç video denemesinde kaliteyi ve kullanım maliyetini ölç",
+        "summary": "Mr. SVKT ses kaydından kurgu, sıfırdan üç boyutlu animasyon ve bir örnekten yola çıkarak Shorts üretimi deniyor. Denemeler sırasında kullanım limitini ve daha yüksek bir pakete geçme ihtiyacını da değerlendiriyor. Kendi iş akışın için her çıktının yayıma hazır hâle gelene kadar ne kadar emek ve kota gerektirdiğini kaydet.",
+        "task": "Aynı konuyu 15 saniyelik üç biçimde planla. Sesli anlatım için görüntü uyumunu, animasyon için hareket sürekliliğini, Shorts için açılışın açıklığını ölç. Her denemede kullanılan kotayı, tekrar sayısını ve elle düzeltme süresini tabloya yaz.",
+        "question": "İlk denemede en az kota harcayan yöntem neden teslim aşamasında daha pahalıya gelebilir?",
+        "answer": "Tekrar üretimler ek kota tüketebilir. Elle düzeltme süresi de uzarsa yayımlanabilir bir video için gereken toplam emek ve maliyet artar."
       },
       {
         "id": "VsqZbX7g_sM",
