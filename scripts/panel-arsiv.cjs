@@ -61,6 +61,7 @@ async function workspace(info, desktop = path.join(os.homedir(), 'Desktop')) {
 const studioPorts = new Map([
   ['herstrongyears', 49318], ['couchtostrong', 49341], ['deskbodyreset', 49342],
   ['primeyearshealth', 49343], ['strongafterforty', 49344],
+  ['wildblind', 49345], ['canopyfiles', 49346], ['officialquietclues', 49347],
 ]);
 function studio(info, desktop = path.join(os.homedir(), 'Desktop')) {
   if (!Number.isSafeInteger(info.id) || info.id < 1) return null;
