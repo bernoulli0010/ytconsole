@@ -270,6 +270,17 @@
         "answer": "Çok sayıda tekrar ve uzun düzeltmeler gerekiyorsa."
       },
       {
+        "id": "GSGFIvkjfZY",
+        "source": "Yapay Zekayla Tek Bir Sohbetten YouTube Videosu Ürettim! (Muse Video 2)",
+        "duration": "14:16",
+        "topic": "Yapay zekâ ile üretim",
+        "title": "30 saniyelik mini belgeseli sahne sahne planla",
+        "summary": "Burak Turanlı, ChatGPT’yi MCP üzerinden Higgsfield’a bağlayıp Muse Video 2.0 ile kısa bir belgesel hazırlıyor. Üretimden önce anlatım metnini gözden geçiriyor ve ilk sahneyi görsel önizlemeyle sınayıp sonucu inceliyor. Ardından aynı yöntemi 30 günlük bir yayın planına nasıl taşıyabileceğini gösteriyor.",
+        "task": "Bir nesnenin nasıl üretildiğini anlatan 30 saniyelik bir metin yaz. Metni üç sahneye böl ve her sahnenin yanına görüntünün açıklayacağı adımı yaz. İlk kareyi çiz veya önizleme oluştur. Anlatımla uyuşmayan bir ayrıntıyı düzeltip aynı formatta iki yeni bölüm öner.",
+        "question": "İlk kare metindeki üretim adımını doğru gösteriyorsa tam videoyu izlerken ayrıca neyi kontrol edersin?",
+        "answer": "Hareketlerin doğru sırada ilerlediğini ve her adımın anlatıldığı anda ekranda göründüğünü kontrol ederim. Tek kare, sahneler arasındaki geçişleri ve sesle görüntünün zamanlamasını göstermez."
+      },
+      {
         "id": "CiIRNyslRBg",
         "source": "Yapay Zeka YouTube'dan Para Kazanmanı Engelleyecek mi?",
         "duration": "15:33",
