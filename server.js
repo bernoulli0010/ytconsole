@@ -790,6 +790,20 @@ app.get('/dublaj', requireAdmin, async (req, res) => {
   await page(req, res, 'dub', { title: 'Canlı Dublaj' }, null);
 });
 
+// ---------- İçecek simülasyonu (yalnızca yönetici) ----------
+// Sahne, ses ve video tarayıcıda üretilir. Dosyaları public yerine views/icecek içinde durur ki yöneticiden başkası indiremesin.
+// Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
+app.get('/icecek-simulasyonu', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  await page(req, res, 'icecek', { title: 'İçecek Simülasyonu' }, null);
+});
+const ICECEK_DOSYA = new Set(['arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css']);
+app.get('/icecek-simulasyonu/dosya/:ad', requireAdmin, (req, res) => {
+  if (!ICECEK_DOSYA.has(req.params.ad)) return notFound(req, res);
+  res.set('Cache-Control', 'private, no-cache');
+  res.sendFile(req.params.ad, { root: path.join(__dirname, 'views', 'icecek'), cacheControl: false });
+});
+
 // ---------- Topluluk gönderisi oluşturucu (yalnızca yönetici) ----------
 // Konum etiketi verilmez: sayfa, herkese açık çevrimiçi listesinde görünmemeli.
 app.get('/gonderi-olustur', requireAdmin, async (req, res) => {

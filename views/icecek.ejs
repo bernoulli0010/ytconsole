@@ -1,0 +1,64 @@
+<%- include('partials/header') %>
+<link rel="stylesheet" href="/icecek-simulasyonu/dosya/stil.css">
+<nav class="crumbs"><a href="/">Forum</a><span>›</span><span>İçecek Simülasyonu</span></nav>
+
+<div class="ic" data-icecek>
+  <h1>İçecek Simülasyonu</h1>
+  <p class="muted">Gazlı içecek açma ve dökme videosu hazırla. İçecekleri seç, önizle, sesiyle birlikte MP4 olarak indir.</p>
+
+  <section class="card ic-oynatici" aria-label="Önizleme">
+    <div class="ic-ekran" data-ekran></div>
+    <div class="ic-cubuk">
+      <button class="btn ghost" type="button" data-oynat>Oynat</button>
+      <input type="range" min="0" max="1" step="0.01" value="0" aria-label="Videodaki an" data-zaman>
+      <span class="ic-saat" data-saat>0:00</span>
+      <button class="btn" type="button" data-indir>Videoyu indir</button>
+    </div>
+    <progress max="1" value="0" aria-label="Video oluşturma ilerlemesi" data-ilerleme hidden></progress>
+    <p class="ic-durum" role="status" data-durum></p>
+    <div class="alert" role="alert" data-hata hidden></div>
+  </section>
+
+  <fieldset class="ic-ayarlar" data-ayarlar>
+    <legend class="sr-only">Video ayarları</legend>
+    <section class="card ic-kart">
+      <div class="ic-bas"><h2>İçecekler</h2><button class="btn ghost sm" type="button" data-ekle>İçecek ekle</button></div>
+      <p class="muted small">Listedeki sıra, masada soldan sağa sıradır. En fazla 5 içecek.</p>
+      <ol class="ic-liste" data-liste></ol>
+    </section>
+    <section class="card ic-kart">
+      <h2>Sahne</h2>
+      <div class="ic-alanlar">
+        <label>Açılış sırası <select data-ayar="sira"><option value="soldan">Soldan sağa</option><option value="sagdan">Sağdan sola</option><option value="karisik">Karışık</option></select></label>
+        <label>Süre <select data-ayar="tempo"><option value="hizli">Kısa (içecek başına 12 sn)</option><option value="normal">Normal (içecek başına 17 sn)</option><option value="yavas">Uzun (içecek başına 23 sn)</option></select></label>
+        <label>Kamera <select data-ayar="kamera"><option value="normal">Normal</option><option value="alcak">Alçak</option><option value="ust">Yukarıdan</option></select></label>
+        <label>Bardak <select data-ayar="bardak"><option value="kesme">Kesme cam</option><option value="duz">Düz cam</option></select></label>
+        <label>Zemin rengi <input type="color" data-ayar="zemin"></label>
+        <label>Duvar rengi <input type="color" data-ayar="duvar"></label>
+      </div>
+      <h2>Video</h2>
+      <div class="ic-alanlar">
+        <label>Boyut <select data-ayar="boyut"><option value="1920x1080">Yatay 1920 × 1080</option><option value="1080x1920">Shorts 1080 × 1920</option><option value="1080x1080">Kare 1080 × 1080</option><option value="1280x720">Yatay 1280 × 720</option></select></label>
+        <label>Kare hızı <select data-ayar="fps"><option value="30">30 kare</option><option value="60">60 kare</option></select></label>
+        <label>Görüntü <select data-ayar="kalite"><option value="yuksek">Yüksek kalite</option><option value="hizli">Hızlı (yavaş bilgisayar için)</option></select></label>
+      </div>
+      <div class="ic-dugmeler">
+        <button class="btn ghost sm" type="button" data-karistir title="Damla, kabarcık ve seslerin dağılımını değiştirir">Farklı çeşit üret</button>
+        <button class="btn ghost sm" type="button" data-sifirla>Ayarları sıfırla</button>
+      </div>
+    </section>
+  </fieldset>
+  <p class="muted small">Video bilgisayarında oluşturulur, hiçbir yere yüklenmez. İndirirken bu sekmeyi açık ve önde tut. Bilgisayarda Chrome ya da Edge gerekir.</p>
+
+  <template data-kalip>
+    <li class="ic-oge">
+      <div class="ic-ust"><b data-k="no"></b><select data-k="tur" aria-label="İçecek türü"></select>
+        <button class="icon-btn" type="button" data-k="sol" aria-label="Sola al">←</button><button class="icon-btn" type="button" data-k="sag" aria-label="Sağa al">→</button><button class="icon-btn" type="button" data-k="sil" aria-label="İçeceği çıkar">×</button></div>
+      <div class="ic-alt"><label class="ic-ad">Etiketteki ad <input type="text" maxlength="16" data-k="ad"></label>
+        <label>Sıvı <input type="color" data-k="sivi"></label><label>Etiket <input type="color" data-k="etiket"></label><label>Yazı <input type="color" data-k="yazi"></label>
+        <label class="ic-kopuk">Köpük <input type="range" min="10" max="100" data-k="kopuk"></label></div>
+    </li>
+  </template>
+</div>
+<script type="module" src="/icecek-simulasyonu/dosya/arayuz.mjs"></script>
+<%- include('partials/footer') %>

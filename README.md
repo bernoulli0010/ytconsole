@@ -71,6 +71,15 @@ Yeni üyeler kayıtta e-posta girer ve gelen bağlantıyla doğrular. Mevcut üy
 - **Kaliteli çeviri (deneme, isteğe bağlı):** `public/static/dub-opus.mjs`, Helsinki-NLP OPUS-MT modelini (CC BY 4.0, yaklaşık 590 MB daha) ekran kartında çalıştırır. Yalnızca seçilip düğmeye basılınca Hugging Face'ten iner ve tarayıcının özel dosya alanında (OPFS, `public/static/dub-store.mjs`) saklanır. Yüklenemezse ya da hata verirse Hızlı çeviriye dönülür. Paketteki `tokenizer.json` hatalı sıralıdır, yüklenirken `vocab.json` ile düzeltilir; model sürümünü değiştirirsen bunu yeniden kontrol et.
 - Bilgisayarda Edge ya da Chrome gerekir. Modeller bellek kullanır; RAM azsa Windows bunun için C: diskini kullanabilir.
 
+## İçecek simülasyonu
+
+`/icecek-simulasyonu` sayfası, gazlı içecek açma ve dökme videosunu 3B olarak hazırlar. Yalnızca yöneticiler görür; diğer herkese sayfa da dosyaları da 404 döner.
+
+- Görüntü (three.js), sesler ve MP4 dosyası yöneticinin tarayıcısında oluşur; sunucuya yük bindirmez, API anahtarı gerekmez.
+- Dosyalar `views/icecek` klasöründedir (`public` değil), böylece yönetici olmayanlar indiremez. Yeni dosya eklersen `server.js` içindeki `ICECEK_DOSYA` listesine de yaz.
+- Hazır içecek adları uydurmadır. İçecekler, sıra, renkler, kamera, bardak, süre ve video boyutu sayfadan değişir; ayarlar tarayıcıda saklanır.
+- Video indirmek için bilgisayarda Chrome ya da Edge gerekir (WebCodecs).
+
 ## Gönderi oluşturucu
 
 `/gonderi-olustur` sayfası, YouTube Topluluk sekmesi için gönderi metinleri hazırlar. Yalnızca yöneticiler görür; diğer herkese sayfa ve API'ler 404 döner. Token ya da bakiye sistemi yoktur.

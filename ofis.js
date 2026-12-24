@@ -153,7 +153,7 @@ const AGENTS = [
     job: 'YouTube yayın paketini kart üzerinde düzenler.',
     does: ['SEO komutunu hazırlar', 'Başlık, açıklama ve etiketleri karta işler'],
     talks: ['kaya', 'tuna', 'elif'], link: '/kanallar', stat: 'seo', statLabel: 'SEO kartı' },
-  { id: 'eren', name: 'Eren', title: 'Kurgu Sorumlusu', room: 'uretim', routes: ['/hat/ses', '/api/kanal/kart/:tid/ses-parca'], skin: '#c98d62', hair: '#24160e', shirt: '#296f76',
+  { id: 'eren', name: 'Eren', title: 'Kurgu Sorumlusu', room: 'uretim', routes: ['/hat/ses', '/api/kanal/kart/:tid/ses-parca', '/icecek-simulasyonu'], skin: '#c98d62', hair: '#24160e', shirt: '#296f76',
     job: 'Ses aktarımını ve kurgu aşamasındaki kartları takip eder.',
     does: ['Ses parçalarını karta kaydeder', 'Sesi videoHatti için sunar', 'Taslak ve final adımlarını takip eder'],
     talks: ['sevda', 'baris', 'elif'], link: '/kanallar', stat: 'editing', statLabel: 'kurgu kartı' },
