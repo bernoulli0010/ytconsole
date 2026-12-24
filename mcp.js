@@ -466,7 +466,7 @@ const TOOLS = [
       kart_id: { type: 'integer', minimum: 1 },
       baslik: { type: 'string', maxLength: kanal.MAX.title },
       senaryo: { type: 'string', maxLength: kanal.MAX.script, description: 'Seslendirilecek video metninin tamamı.' },
-      aciklama: { type: 'string', maxLength: kanal.MAX.desc, description: 'YouTube açıklaması.' },
+      aciklama: { type: 'string', maxLength: kanal.MAX.desc, description: 'YouTube açıklamasının tamamı. youtube.md\'deki bölümleri (Chapters, 0:00 ile başlayan zaman kodları) aynen içermeli; zaman kodu uydurma.' },
       etiketler: { type: 'array', items: { type: 'string' }, description: 'YouTube etiketleri (toplam en fazla 500 karakter).' },
       hashtagler: { type: 'array', items: { type: 'string' }, description: 'En fazla 15 hashtag.' },
     }, ['kart_id']),
