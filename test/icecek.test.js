@@ -10,7 +10,7 @@ for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ytconsole-test-'));
 process.env.DATA_DIR = path.join(tmp, 'pg');
 const app = require('../server');
-const DOSYALAR = ['arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css'];
+const DOSYALAR = ['etiketler.webp', 'arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css'];
 let server, base, admin, member;
 
 const get = (url, cookie = '') => fetch(base + url, { redirect: 'manual', headers: { Cookie: cookie } });
@@ -49,7 +49,7 @@ test('içecek: yönetici sayfayı ve dosyalarını açar, başka dosya okunamaz'
   for (const f of DOSYALAR) {
     const file = await get('/icecek-simulasyonu/dosya/' + f, admin);
     assert.equal(file.status, 200, f);
-    assert.match(file.headers.get('content-type'), f.endsWith('.css') ? /css/ : /javascript/, f);
+    assert.match(file.headers.get('content-type'), f.endsWith('.webp') ? /image\/webp/ : f.endsWith('.css') ? /css/ : /javascript/, f);
     assert.match(file.headers.get('cache-control'), /private/, f); // ortak önbellekte kalmamalı
   }
   for (const f of ['yok.mjs', '..%2Ficecek.ejs', '..%2F..%2Fserver.js']) assert.equal((await get('/icecek-simulasyonu/dosya/' + f, admin)).status, 404, f);

@@ -5,8 +5,18 @@ import { sahneKur } from './sahne.mjs';
 import { videoYap, destek } from './video.mjs';
 
 const kok = document.querySelector('[data-icecek]'), $ = (k) => kok.querySelector(`[data-${k}]`), HZ = 48000, ANAHTAR = 'icecek-ayar-1';
-// Hazır içecekler: markalar uydurmadır
+// Fotoğraftaki ambalajlar ve düzenlenebilir özel içecekler.
+const MARKALAR = ['cocacola', 'sprite', 'fanta', 'pepsi', 'mirinda'];
+function marka(ad, merkez, yari, ust, alt, etiket, kapak, sivi, kopukRenk, kopuk, cam) {
+  return { tat: ad, ad, etiket, kapak, sivi, kopukRenk, kopuk, cam, sekil: 'mesrubat',
+    yazi: '#ffffff', isik: 0.05, ambalaj: { ad, etiket, merkez, yari, ust, alt } };
+}
 const TATLAR = {
+  cocacola: marka('Coca-Cola', 148, 86, 265, 365, '#d70913', '#ed1522', '#1d0503', '#d6ad83', 0.84),
+  sprite: marka('Sprite', 385, 85, 264, 365, '#009b2b', '#0dbe42', '#49eb13', '#efffdc', 0.54, '#39c84e'),
+  fanta: marka('Fanta', 632, 84, 269, 369, '#ff7611', '#0552e8', '#ff9200', '#ffd583', 0.58),
+  pepsi: marka('Pepsi', 874, 83, 257, 360, '#0827ba', '#0036d8', '#160403', '#e1b991', 0.78),
+  mirinda: marka('Mirinda', 1121, 86, 258, 359, '#ff6700', '#009540', '#ff8300', '#ffd78f', 0.65),
   kola: { tat: 'Kola', ad: 'Kara Kola', sivi: '#2a0d06', etiket: '#b5121b', yazi: '#ffffff', kapak: '#b5121b', kopukRenk: '#d9b48c', isik: 0.05, kopuk: 0.8, sekil: 'klasik' },
   portakal: { tat: 'Portakal', ad: 'Portika', sivi: '#ff7a00', etiket: '#1d4fb8', yazi: '#ffffff', kapak: '#ff8a1f', kopukRenk: '#ffe0b0', isik: 0.25, kopuk: 0.6, sekil: 'bombeli' },
   limon: { tat: 'Limon', ad: 'Limonata', sivi: '#dff0d8', saydam: true, etiket: '#0f8a46', yazi: '#fff27a', kapak: '#f4d21f', kopukRenk: '#ffffff', cam: '#8fd6a4', isik: 0.05, kopuk: 0.55, sekil: 'ince' },
@@ -17,7 +27,7 @@ const TATLAR = {
   uzum: { tat: 'Üzüm', ad: 'Morella', sivi: '#4d0f78', etiket: '#efe2ff', yazi: '#5a1690', kapak: '#7b35b5', kopukRenk: '#e2c8f5', isik: 0.15, kopuk: 0.7, sekil: 'bombeli' },
 };
 const yeni = (tur) => ({ tur, ...TATLAR[tur] });
-const VARSAYILAN = { icecekler: ['kola', 'mavi', 'limon', 'portakal', 'cilek'].map(yeni), zemin: '#3f8f5a', duvar: '#94d4e5', bardak: 'kesme', kamera: 'normal', sira: 'soldan', tempo: 'normal', boyut: '1920x1080', fps: '30', kalite: 'yuksek', tohum: 1 };
+const VARSAYILAN = { icecekler: MARKALAR.map(yeni), zemin: '#3f8f5a', duvar: '#94d4e5', bardak: 'kesme', kamera: 'normal', sira: 'soldan', tempo: 'normal', boyut: '1920x1080', fps: '30', kalite: 'yuksek', tohum: 1 };
 const SECENEK = { bardak: ['kesme', 'duz'], kamera: ['normal', 'alcak', 'ust'], sira: ['soldan', 'sagdan', 'karisik'], tempo: ['yavas', 'normal', 'hizli'], boyut: ['1920x1080', '1080x1920', '1080x1080', '1280x720'], fps: ['30', '60'], kalite: ['yuksek', 'hizli'] };
 const RENK = /^#[0-9a-f]{6}$/i;
 function oku() {
@@ -36,6 +46,8 @@ function oku() {
   } catch { /* bozuk kayıt: varsayılanla devam */ }
   return a;
 }
+const ambalajlar = new Image();
+ambalajlar.src = '/icecek-simulasyonu/dosya/etiketler.webp';
 let ayar = oku(), sahne = null, canvas = null, sesB = null, sesSira = 0, t = 0, ctx = null, calan = null, mesgul = false, iptal = false, kare = 0;
 const bicim = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const durum = (m) => { $('durum').textContent = m; };
@@ -46,7 +58,7 @@ function kur() {
   dur(); sahne?.birak(); sahne = null; sesB = null; sesSira++;
   // Her kurulumda yeni canvas: eski WebGL bağlamı tamamen bırakılır
   canvas = document.createElement('canvas'); $('ekran').replaceChildren(canvas);
-  try { sahne = sahneKur(canvas, ayar); } catch (e) { console.error(e); hata('3B sahne açılamadı. Tarayıcıda donanım hızlandırmanın açık olduğunu kontrol et.'); return; }
+  try { sahne = sahneKur(canvas, ayar, ambalajlar); } catch (e) { console.error(e); hata('3B sahne açılamadı. Tarayıcıda donanım hızlandırmanın açık olduğunu kontrol et.'); return; }
   const [w, h] = boyutlar(); $('ekran').style.aspectRatio = `${w} / ${h}`; $('ekran').classList.toggle('dikey', h > w);
   onizlemeBoyu(); $('zaman').max = sahne.plan.toplam; t = Math.min(t, sahne.plan.toplam); goster();
 }
@@ -114,6 +126,7 @@ function liste() {
 function formuDoldur() { for (const el of kok.querySelectorAll('[data-ayar]')) el.value = ayar[el.dataset.ayar]; liste(); }
 for (const el of kok.querySelectorAll('[data-ayar]')) el.addEventListener('input', () => { ayar[el.dataset.ayar] = el.value; if (el.dataset.ayar === 'fps') kaydet(); else degisti(); });
 $('ekle').onclick = () => { const var_ = new Set(ayar.icecekler.map((c) => c.tur)); ayar.icecekler.push(yeni(Object.keys(TATLAR).find((k) => !var_.has(k)) || 'kola')); liste(); degisti(); };
+$('marka').onclick = () => { ayar.icecekler = MARKALAR.map(yeni); t = 0; formuDoldur(); degisti(); };
 $('sifirla').onclick = () => { ayar = structuredClone(VARSAYILAN); t = 0; formuDoldur(); degisti(); };
 $('karistir').onclick = () => { ayar.tohum = 1 + Math.floor(Math.random() * 1e6); degisti(); };
 $('oynat').onclick = oynat; $('indir').onclick = indir;
@@ -121,4 +134,7 @@ $('zaman').oninput = () => { dur(); t = +$('zaman').value; goster(); };
 addEventListener('beforeunload', (e) => { if (mesgul) e.preventDefault(); });
 
 formuDoldur();
-document.fonts.load('800 100px "TASA Orbiter"').catch(() => {}).then(kur);
+Promise.allSettled([document.fonts.load('800 100px "TASA Orbiter"'), ambalajlar.decode()]).then(() => {
+  kur();
+  if (!ambalajlar.naturalWidth) durum('Marka görselleri yüklenemedi. Yazılı etiketler kullanılıyor.');
+});

@@ -797,7 +797,7 @@ app.get('/icecek-simulasyonu', requireAdmin, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   await page(req, res, 'icecek', { title: 'İçecek Simülasyonu' }, null);
 });
-const ICECEK_DOSYA = new Set(['arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css']);
+const ICECEK_DOSYA = new Set(['etiketler.webp', 'arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css']);
 app.get('/icecek-simulasyonu/dosya/:ad', requireAdmin, (req, res) => {
   if (!ICECEK_DOSYA.has(req.params.ad)) return notFound(req, res);
   res.set('Cache-Control', 'private, no-cache');

@@ -7,6 +7,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const kar = (a, b, t) => a + (b - a) * t;
 
 const SEKIL = {
+  mesrubat: [[2.36, 0], [2.73, 0.12], [2.88, 0.45], [2.9, 1], [2.64, 4.9], [2.74, 6.35],
+    [3, 7.5], [3.01, 8], [3.01, 12.22], [2.96, 12.76], [2.73, 13.5], [1.73, 15.9],
+    [1.38, 17.32], [1.24, 18.48], [1.26, 18.9]],
   klasik: [[2.6, 0], [2.95, 0.35], [3.02, 2], [2.72, 4.6], [2.72, 6], [3.02, 8.2], [3.02, 11.4], [2.75, 13], [1.95, 15.4], [1.38, 17.4], [1.25, 18.9]],
   ince: [[2.4, 0], [2.7, 0.35], [2.75, 3], [2.7, 6], [2.78, 8.2], [2.74, 11.4], [2.45, 13.2], [1.7, 15.6], [1.32, 17.4], [1.25, 18.9]],
   bombeli: [[2.5, 0], [2.85, 0.35], [2.7, 2.2], [2.6, 4], [3.0, 7], [3.12, 9], [3.12, 11.4], [3.0, 13], [2.2, 15.2], [1.45, 17.3], [1.25, 18.9]],
@@ -27,7 +30,25 @@ function tuval(w, h, ciz) { const c = document.createElement('canvas'); c.width 
 const parlak = (renk) => { const c = new THREE.Color(renk); return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; };
 
 // Etiket: çepeçevre sarar, yazı ortada (şişenin önünde) durur
-function etiketTuvali(c) {
+function etiketTuvali(c, atlas) {
+  const m = c.ambalaj;
+  if (m && atlas?.naturalWidth && c.ad === m.ad && c.etiket === m.etiket && c.yazi === '#ffffff') {
+    // Fotoğrafta silindirin uçları daralır. Yatay açıyı örnekleyerek eğriliği geri al.
+    return tuval(1024, 256, (g, w, h) => {
+      g.fillStyle = c.etiket;
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < w; i++) {
+        const aci = (i / w - 0.5) * Math.PI * 2;
+        const azimut = aci - Math.PI * Math.round(aci / Math.PI);
+        const u = Math.sin(azimut * 0.96);
+        const yay = 1 - Math.cos(azimut);
+        const src = m.merkez + u * m.yari;
+        const ust = m.ust - 216 - 23 * yay, alt = m.alt - 216 - 18 * yay;
+        g.globalAlpha = 1 - yumusak(Math.abs(azimut), 1.2, 1.53);
+        g.drawImage(atlas, src - 0.5, ust, 1, alt - ust, i, 0, 1, h);
+      }
+    });
+  }
   return tuval(2048, 384, (g, w, h) => {
     const zemin = c.etiket, yazi = c.yazi;
     g.fillStyle = zemin; g.fillRect(0, 0, w, h);
@@ -103,7 +124,7 @@ const KARIS = { transparent: false, blending: THREE.CustomBlending, blendSrcAlph
 const BARDAK = { boy: 8.6, taban: 0.9, ic: (y) => 2.35 + 0.62 * (y / 8.6), dis: (y) => 2.72 + 0.66 * (y / 8.6) };
 const DOLU = 7.0;
 
-export function sahneKur(canvas, ayar) {
+export function sahneKur(canvas, ayar, atlas) {
   const yuksek = ayar.kalite !== 'hizli';
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   gl.setPixelRatio(1); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -182,7 +203,24 @@ export function sahneKur(canvas, ayar) {
 
   function kurTakim(c, i) {
     const rr = rastgele(ayar.tohum * 53 + i * 97 + 3), pr = profil(c.sekil), renk = new THREE.Color(c.sivi), saydam = !!c.saydam;
-    const sise = new THREE.Group(), cam = new THREE.Mesh(new THREE.LatheGeometry(pr, 80), camM(c.cam || '#ffffff')); cam.castShadow = true;
+    const sise = new THREE.Group();
+    const govde = new THREE.LatheGeometry(pr, c.ambalaj ? 128 : 80);
+    if (c.ambalaj) {
+      const p = govde.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const x = p.getX(j), y = p.getY(j), z = p.getZ(j);
+        const oluk = yumusak(y, 0.5, 1.3) * (1 - yumusak(y, 5.9, 7.25));
+        const k = 1 + 0.016 * oluk * Math.cos(16 * Math.atan2(x, z));
+        p.setXYZ(j, x * k, y, z * k);
+      }
+      govde.computeVertexNormals();
+      halka(sise, 2.82, 0.055, 0.35);
+      halka(sise, 1.28, 0.08, 18.78);
+    }
+    const cam = new THREE.Mesh(govde, camM(c.cam || '#ffffff', c.ambalaj ? {
+      thickness: 0.46, clearcoat: 0.65, clearcoatRoughness: 0.04, envMapIntensity: 1.8,
+    } : {}));
+    cam.castShadow = true;
     const icP = ara(pr, 0.45, 19.9, -0.17, 70), kesS = new THREE.Plane(V(0, -1, 0), 0), kesA = new THREE.Plane(V(0, 1, 0), 0), kesU = new THREE.Plane(V(0, -1, 0), 0);
     const siviG = new THREE.LatheGeometry(kapat(icP), 56), svm = (ek) => ({ color: renk, ...(saydam ? { ...KARIS, opacity: 0.2 } : {}), ...ek });
     const sivi = new THREE.Group();
@@ -198,10 +236,19 @@ export function sahneKur(canvas, ayar) {
       kabarcik.setXYZ(j, x * s, y * s - (y < 0 ? 0.7 * Math.max(0, Math.cos(5 * x + 3 * z)) ** 6 : 0), z * s);
     }
     taski.geometry.computeVertexNormals();
-    const et = doku(etiketTuvali(c)), etiket = new THREE.Mesh(new THREE.LatheGeometry(ara(pr, 7.7, 12.1, 0.035, 24), 96, -Math.PI), new THREE.MeshStandardMaterial({ map: et, roughness: 0.42, side: THREE.DoubleSide })); etiket.castShadow = true;
-    const kapak = new THREE.Mesh(kapakGeo, [new THREE.MeshStandardMaterial({ color: c.kapak || c.etiket, metalness: 0.55, roughness: 0.3 })][0]); kapak.castShadow = true;
+    const et = doku(etiketTuvali(c, atlas)), etiket = new THREE.Mesh(new THREE.LatheGeometry(ara(pr, 7.7, 12.1, 0.035, 24), 96, -Math.PI), new THREE.MeshStandardMaterial({ map: et, roughness: 0.56, side: THREE.DoubleSide })); etiket.castShadow = true;
+    const kapak = new THREE.Mesh(kapakGeo, new THREE.MeshPhysicalMaterial({
+      color: c.kapak || c.etiket, metalness: 0.38, clearcoat: 0.85, roughness: 0.24,
+    }));
+    kapak.castShadow = true;
+    if (c.ambalaj) {
+      const kenar = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.052, 8, 72), metal);
+      kenar.rotation.x = Math.PI / 2;
+      kenar.position.y = 0.04;
+      kapak.add(kenar);
+    }
     // Soğuk şişe damlaları
-    const dn = 230, damla = new THREE.InstancedMesh(kure, new THREE.MeshPhysicalMaterial({ color: '#fff', transparent: true, opacity: 0.34, roughness: 0.02, envMapIntensity: 2, depthWrite: false }), dn);
+    const dn = c.ambalaj ? 55 : 230, damla = new THREE.InstancedMesh(kure, new THREE.MeshPhysicalMaterial({ color: '#fff', transparent: true, opacity: 0.34, roughness: 0.02, envMapIntensity: 2, depthWrite: false }), dn);
     for (let k = 0; k < dn; k++) { let y = 1 + rr() * 16; if (y > 7.4 && y < 12.3 && rr() < 0.8) y = 12.4 + rr() * 4.5; const a = rr() * 6.283, s = 0.045 + rr() ** 3 * 0.12, R = yaricap(pr, y); sm.compose(V(Math.sin(a) * R, y, Math.cos(a) * R), q0, V(s, s * (1.1 + rr() * 0.6), s)); damla.setMatrixAt(k, sm); }
     sise.add(sivi, sk, taski, etiket, cam, new THREE.Mesh(cam.geometry, kenarM), damla); sahne.add(sise, kapak);
 
@@ -255,7 +302,9 @@ export function sahneKur(canvas, ayar) {
     const hareket = konum(x, yerX(i), T.egimBul(oran));
     const { aci, dokK } = hareket, p = V(...hareket.sise);
     const oynat = x > AN.gel[1] && x < AN.egil[0]; T.sise.position.copy(p);
-    T.sise.rotation.set(0, 0, -aci); const don = oynat ? 0.32 * Math.sin((x - AN.gel[1]) * 1.5) * (1 - y(x, 4.8, 5.6)) : 0; T.sise.rotation.y = don;
+    T.sise.rotation.set(0, 0, -aci); const don = oynat ? 0.32 * Math.sin((x - AN.gel[1]) * 1.5) * (1 - y(x, 4.8, 5.6)) : 0; // Raftaki dış şişelerin de etiketi kameraya baksın.
+    const rafta = 1 - y(x, ...AN.gel) + y(x, ...AN.don);
+    T.sise.rotation.y = don - Math.atan2(yerX(i), 58) * rafta;
     // Vuruşlarda küçük titreme
     AN.vur.forEach((v) => { const d = x - v; if (d > 0 && d < 0.18) T.sise.position.x += Math.sin(d * 120) * 0.05 * (1 - d / 0.18); });
     // Sıvı ve şişe köpüğü
@@ -265,7 +314,7 @@ export function sahneKur(canvas, ayar) {
     const tas = acik ? sikistir((gaz - 0.45) / 0.55) * y(x, AN.ac + 0.5, AN.ac + 1.4) * (1 - y(x, AN.ac + 2.1, AN.egil[0] + 0.5)) : 0; T.taski.visible = tas > 0.02; T.taski.scale.set(1.12 + 0.12 * tas, 1.16 * tas, 1.12 + 0.12 * tas); T.taski.position.set(0, BOY - 0.15, 0);
     // Kapak
     const kd = (x - AN.ac) * P.k;
-    if (kd <= 0) { T.kapak.position.copy(T.sise.position).add(g0.set(0, BOY - 0.5, 0)); const kan = sikistir((x - AN.acacak[1] + 0.22) / 0.22); T.kapak.rotation.set(0, don, -0.28 * kan); T.kapak.position.y += 0.25 * kan; }
+    if (kd <= 0) { T.kapak.position.copy(T.sise.position).add(g0.set(0, BOY - 0.5, 0)); const kan = sikistir((x - AN.acacak[1] + 0.22) / 0.22); T.kapak.rotation.set(0, T.sise.rotation.y, -0.28 * kan); T.kapak.position.y += 0.25 * kan; }
     else {
       const kapak = kapakKonumu(kd, yerX(i));
       T.kapak.position.set(...kapak.konum);
