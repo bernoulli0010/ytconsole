@@ -10,7 +10,7 @@ for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ytconsole-test-'));
 process.env.DATA_DIR = path.join(tmp, 'pg');
 const app = require('../server');
-const DOSYALAR = ['etiketler.webp', 'arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css'];
+const DOSYALAR = ['etiketler.webp', 'ayarlar.mjs', 'arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css'];
 let server, base, admin, member;
 
 const get = (url, cookie = '') => fetch(base + url, { redirect: 'manual', headers: { Cookie: cookie } });
@@ -141,5 +141,25 @@ test('içecek: şişe, bardak ve kapak hareketleri diğer nesnelerle kesişmez',
         }
       }
     }
+  }
+});
+
+test('içecek: eski varsayılanları yeniler, özel liste ve kayıtlı video ayarlarını korur', async () => {
+  const { oku, yeni, MARKALAR } = await import('../views/icecek/ayarlar.mjs');
+  const eski = ['kola', 'mavi', 'limon', 'portakal', 'cilek'].map(yeni);
+  eski[0].kopuk = 0.45;
+  const kayit = { icecekler: eski, duvar: '#d9d4cc', zemin: '#112233', fps: '60' };
+  const okuNesne = s => oku(JSON.stringify(s));
+  const a = okuNesne(kayit);
+  assert.deepEqual(a.icecekler.map(c => c.tur), MARKALAR);
+  assert.equal(a.icecekler[0].kopuk, 0.45);
+  assert.equal(a.duvar, '#94d4e5');
+  assert.equal(a.zemin, '#112233');
+  assert.equal(a.fps, '60');
+  assert.deepEqual(okuNesne(a), a);
+  assert.deepEqual(okuNesne({ ...kayit, surum: 2 }).icecekler, eski);
+  for (const degisim of [{ ad: 'Benim Kolam' }, { etiket: '#225566' }, { sivi: '#225566' }]) {
+    const liste = [{ ...eski[0], ...degisim }, ...eski.slice(1)];
+    assert.deepEqual(okuNesne({ icecekler: liste }).icecekler, liste);
   }
 });

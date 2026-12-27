@@ -13,7 +13,7 @@
 .ic-ayarlar { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 .ic-ayarlar:disabled { opacity: .55; }
 .ic-kart { padding: 18px; }
-.ic-bas { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ic-bas { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .ic-liste { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 14px; }
 .ic-oge { padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
 .ic-ust { display: flex; align-items: center; gap: 8px; }
