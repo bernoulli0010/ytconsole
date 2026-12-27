@@ -1,11 +1,11 @@
 // İçecek simülasyonunun 3B sahnesi. Ölçü birimi santimetredir.
 // ciz(t) yalnızca t anına bakar: ileri sarma, önizleme ve kayıt aynı kareyi verir.
 import * as THREE from '/static/vendor/three.min.js';
-import { AN, GIRIS, dokum, plan, rastgele, sikistir, yumusak } from './zaman.mjs';
+import { AN, GIRIS, dokum, konum, rafX, kapakKonumu, BOY, AGIZ, plan, rastgele, sikistir, yumusak } from './zaman.mjs';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const kar = (a, b, t) => a + (b - a) * t;
-const BOY = 20, AGIZ = 1.22;
+
 const SEKIL = {
   klasik: [[2.6, 0], [2.95, 0.35], [3.02, 2], [2.72, 4.6], [2.72, 6], [3.02, 8.2], [3.02, 11.4], [2.75, 13], [1.95, 15.4], [1.38, 17.4], [1.25, 18.9]],
   ince: [[2.4, 0], [2.7, 0.35], [2.75, 3], [2.7, 6], [2.78, 8.2], [2.74, 11.4], [2.45, 13.2], [1.7, 15.6], [1.32, 17.4], [1.25, 18.9]],
@@ -177,7 +177,7 @@ export function sahneKur(canvas, ayar) {
     grup.add(m);
   }
 
-  const aralik = N > 1 ? 9.2 : 0, yerX = (i) => (i - (N - 1) / 2) * aralik;
+  const yerX = i => rafX(i, N);
   const takim = ayar.icecekler.map((c, i) => kurTakim(c, i));
 
   function kurTakim(c, i) {
@@ -251,17 +251,9 @@ export function sahneKur(canvas, ayar) {
   const g0 = V(0, 0, 0);
   function takimCiz(T, t) {
     const { c, i } = T, x = (t - P.baslar[i]) / P.k, gaz = c.kopuk, y = yumusak;
-    const gel = y(x, ...AN.gel) * (1 - y(x, ...AN.don)), bardakGel = y(x, ...AN.bardak) * (1 - y(x, ...AN.don));
-    // Şişe: raf yeri -> öne -> dökme konumu -> raf
     const { akan, dol, akim, darbe } = dokum(x), oran = kar(0.93, 0.015, akan);
-    let aci = 0; if (x > AN.egil[0] && x < AN.dogrul[1]) aci = T.egimBul(oran) * y(x, ...AN.egil) * (1 - y(x, ...AN.dogrul));
-    const dokK = y(x, ...AN.egil) * (1 - y(x, ...AN.dogrul));
-    const raf = V(yerX(i), 0, -7), on = V(kar(0, -4.6, y(x, 5.2, 6.8)), 0.6 * Math.sin(Math.PI * y(x, ...AN.gel)), 12);
-    const p = raf.clone().lerp(on, gel); p.y += Math.sin(Math.PI * gel) * 2.4 + (x > AN.gel[1] && x < AN.egil[0] ? 0 : 0);
-    if (dokK > 0) { // dudak bardağın üstünde kalsın
-      const hedef = V(1.6 + 0.0, 12.6 - 1.4 * akan, 13), s = Math.sin(aci), k = Math.cos(aci);
-      const dp = V(hedef.x - (AGIZ * k + BOY * s), hedef.y - (BOY * k - AGIZ * s), 13); p.lerp(dp, dokK); p.y = Math.max(p.y, 0.05);
-    }
+    const hareket = konum(x, yerX(i), T.egimBul(oran));
+    const { aci, dokK } = hareket, p = V(...hareket.sise);
     const oynat = x > AN.gel[1] && x < AN.egil[0]; T.sise.position.copy(p);
     T.sise.rotation.set(0, 0, -aci); const don = oynat ? 0.32 * Math.sin((x - AN.gel[1]) * 1.5) * (1 - y(x, 4.8, 5.6)) : 0; T.sise.rotation.y = don;
     // Vuruşlarda küçük titreme
@@ -272,17 +264,14 @@ export function sahneKur(canvas, ayar) {
     const ustD = Math.min(d, aci > 0.02 ? T.sise.position.y + T.dudak(aci) : 1e3); T.kesS.constant = ustD; T.kesA.constant = -ustD; T.kesU.constant = ustD + kh; T.sk.visible = kh > 0.05 && x < AN.dok[1]; T.sivi.visible = x < AN.dok[1];
     const tas = acik ? sikistir((gaz - 0.45) / 0.55) * y(x, AN.ac + 0.5, AN.ac + 1.4) * (1 - y(x, AN.ac + 2.1, AN.egil[0] + 0.5)) : 0; T.taski.visible = tas > 0.02; T.taski.scale.set(1.12 + 0.12 * tas, 1.16 * tas, 1.12 + 0.12 * tas); T.taski.position.set(0, BOY - 0.15, 0);
     // Kapak
-    const kd = (x - AN.ac) * P.k, kY = V(yerX(i) + 3.1, 0.05, 6.6);
+    const kd = (x - AN.ac) * P.k;
     if (kd <= 0) { T.kapak.position.copy(T.sise.position).add(g0.set(0, BOY - 0.5, 0)); const kan = sikistir((x - AN.acacak[1] + 0.22) / 0.22); T.kapak.rotation.set(0, don, -0.28 * kan); T.kapak.position.y += 0.25 * kan; }
     else {
-      const son = V(8.5, 0.05, 14.5), u = sikistir(kd / 0.62), bas = V(0, BOY - 0.2, 12);
-      T.kapak.position.lerpVectors(bas, son, Math.min(1, kd / 1.08)); let yy = 0.05;
-      if (kd < 0.62) yy = bas.y * (1 - u * u) + 5.5 * u * (1 - u) * 2; else for (const [a, b, h] of [[0.62, 0.86, 1.6], [0.86, 1, 0.55], [1, 1.08, 0.16]]) if (kd >= a && kd < b) { const s = (kd - a) / (b - a); yy = 0.05 + 4 * h * s * (1 - s); }
-      T.kapak.position.y = yy; const f = sikistir(1 - kd / 1.08); T.kapak.rotation.set(f * 15, T.yon * (1 - f), f * 11);
-      const g = y(x, ...AN.don); if (g > 0) { T.kapak.position.lerp(kY, g); }
+      const kapak = kapakKonumu(kd, yerX(i));
+      T.kapak.position.set(...kapak.konum);
+      T.kapak.rotation.set(kapak.spin, T.yon * kapak.f, kapak.egim);
     }
-    // Bardak
-    const bR = V(yerX(i) * 0.86, 0, 2.5), bO = V(3.1, 0, 13); T.bardak.position.copy(bR.lerp(bO, bardakGel)); T.bardak.position.y = Math.sin(Math.PI * bardakGel) * 1.2 * (bardakGel < 1 ? 1 : 0);
+    T.bardak.position.set(...hareket.bardak);
     const by = T.bardak.position.y;
     T.siseIz.position.set(p.x, 0.015, p.z);
     T.siseIz.material.opacity = (1 - y(p.y, 0, 2)) * (1 - dokK);
@@ -321,7 +310,7 @@ export function sahneKur(canvas, ayar) {
     if (T.sicrama.visible) {
       for (let j = 0; j < T.sicrama.count; j++) {
         const f = (x * (3.2 + j % 5 * 0.4) + j * 0.618) % 1, a = j * 2.4 + T.yon;
-        const r = 0.32 + f * (0.7 + j % 7 * 0.13), s = (0.025 + 0.014 * (j % 4)) * darbe * Math.sin(Math.PI * f);
+        const r = Math.min(R - Math.hypot(cx, cz) - 0.16, 0.32 + f * (0.7 + j % 7 * 0.13)), s = (0.025 + 0.014 * (j % 4)) * darbe * Math.sin(Math.PI * f);
         const h = 4 * f * (1 - f) * (0.24 + 0.12 * (j % 6)) * darbe;
         sm.compose(V(cx + r * Math.cos(a), sev + kop + h, cz + r * Math.sin(a)), q0, V(s, 1.6 * s, s));
         T.sicrama.setMatrixAt(j, sm);
@@ -331,12 +320,22 @@ export function sahneKur(canvas, ayar) {
     // Kabarcıklar
     T.baloncuk.visible = T.ustB.visible = dolu; if (dolu) {
       const can = kar(1, 0.35, sikistir((x - AN.dok[1]) / 6));
-      T.bv.forEach(([a, f0, hiz, s, e], n) => { const f = (f0 + t * hiz * 0.22) % 1, yy = BARDAK.taban + 0.1 + (sev - BARDAK.taban - 0.1) * f, RR = BARDAK.ic(yy) - 0.03, bz = e < can ? s * (0.5 + f * 0.9) : 0; sm.compose(V(Math.sin(a + 0.05 * Math.sin(t * 5 + n)) * RR, yy, Math.cos(a) * RR), q0, V(bz, bz, bz)); T.baloncuk.setMatrixAt(n, sm); }); T.baloncuk.instanceMatrix.needsUpdate = true;
+      T.bv.forEach(([a, f0, hiz, s, e], n) => {
+        const f = (f0 + t * hiz * 0.22) % 1;
+        const bz = e < can ? Math.min(s * (0.5 + f * 0.9), (sev - BARDAK.taban) / 2) : 0;
+        const yy = kar(BARDAK.taban + bz, sev - bz, f);
+        const RR = BARDAK.ic(yy) - bz - 0.03, yon = a + 0.05 * Math.sin(t * 5 + n);
+        sm.compose(V(Math.sin(yon) * RR, yy, Math.cos(yon) * RR), q0, V(bz, bz, bz));
+        T.baloncuk.setMatrixAt(n, sm);
+      });
+      T.baloncuk.instanceMatrix.needsUpdate = true;
       T.uv.forEach(([a, d0, f0, s, hiz], n) => { const f = (f0 + t * hiz * 0.35) % 1, k = s * Math.sin(Math.PI * Math.min(1, f * 1.15)) * (f < 0.87 ? 1 : 0) * kar(0.45, 1, can), rd = d0 * (R - 0.15); sm.compose(V(Math.sin(a) * rd, sev + kop + dalga(Math.hypot(Math.sin(a) * rd - cx, Math.cos(a) * rd - cz), d0), Math.cos(a) * rd), q0, V(k, k * 0.7, k).multiplyScalar(y(kop, 0, 0.18) + 0.12)); T.ustB.setMatrixAt(n, sm); }); T.ustB.instanceMatrix.needsUpdate = true;
     }
     // Akış
     const akiyor = x > AN.dok[0] && x < AN.dok[1] + 0.1; T.akis.visible = akiyor; if (akiyor) {
-      const s = Math.sin(aci), k = Math.cos(aci), L = V(T.sise.position.x + (AGIZ - 0.25) * k + (BOY - 0.1) * s, T.sise.position.y + (BOY - 0.1) * k - (AGIZ - 0.25) * s, 13), H = V(3.1 + cx, sev + kop + by - 0.42 * darbe - 0.035, 13 + cz), uc = sikistir((x - AN.dok[0]) / 0.16), kuy = sikistir((x - AN.dok[1]) / 0.1), kal = 0.59 * Math.sqrt(Math.max(0.02, akim, darbe)), a = T.ag.attributes.position;
+      const L = V(AGIZ - 0.25, BOY - 0.1, 0).applyQuaternion(T.sise.quaternion).add(T.sise.position);
+      const H = V(cx, Math.max(BARDAK.taban, sev + kop - 0.42 * darbe - 0.035), cz).add(T.bardak.position);
+      const uc = sikistir((x - AN.dok[0]) / 0.16), kuy = sikistir((x - AN.dok[1]) / 0.1), kal = 0.59 * Math.sqrt(Math.max(0.02, akim, darbe)), a = T.ag.attributes.position;
       for (let n = 0; n <= T.AS; n++) {
         const u = kar(kuy, uc, n / T.AS), px = kar(L.x, H.x, u * (1.36 - 0.36 * u)), py = kar(L.y, H.y, 0.29 * u + 0.71 * u * u), rad = kal * (1 - 0.42 * u) * (1 + 0.13 * Math.sin(u * 17 - t * 31) + 0.08 * Math.sin(u * 41 - t * 53 + 1));
         for (let b = 0; b < T.AR; b++) { const w = b / T.AR * 2 * Math.PI + u * 2.4, eg = 1 - u;
@@ -361,10 +360,22 @@ export function sahneKur(canvas, ayar) {
     const [yak, yakB] = cek(0.6, 11.5, 14, 23, 0.31), [dok, dokB] = cek(2.4, 6.9, 10.8, 11.6, 0.58), [son, sonB] = cek(3.1, 5.8, 9.8, 10.8, 0.69);
     gen.sub(genB).multiplyScalar(oranK).add(genB); const p = gen.clone(), b = genB.clone(); p.x += Math.sin(t * 0.5) * 1.2;
     for (const T of takim) { const x = (t - P.baslar[T.i]) / P.k; if (x < 0 || x > 17) continue;
-      const a = yumusak(x, 0.1, 1.7) * (1 - yumusak(x, 15, 16.8)), d = yumusak(x, 6.1, 8.2), s = yumusak(x, 12.6, 13.8);
-      p.lerp(yak.clone().lerp(dok, d).lerp(son, s), a); b.lerp(yakB.clone().lerp(dokB, d).lerp(sonB, s), a); }
+      const a = yumusak(x, 0.68, 1.7) * (1 - yumusak(x, 14.6, 16.1)), d = yumusak(x, 6.1, 8.2), s = yumusak(x, 12.6, 13.8);
+      const yukari = 6.6 * yumusak(x, 5.05, 5.92) * (1 - yumusak(x, 6.1, 6.95));
+      const takip = V(0, yukari, yukari * 1.4);
+      p.lerp(yak.clone().add(takip).lerp(dok, d).lerp(son, s), a);
+      b.lerp(yakB.clone().add(V(0, yukari, 0)).lerp(dokB, d).lerp(sonB, s), a); }
     const kay = { alcak: -0.62, ust: 0.75 }[ayar.kamera] || 0; p.y = b.y + (p.y - b.y) * (1 + kay); if (kay > 0) p.z -= 4;
     p.x += Math.sin(t * 0.71) * 0.22 + Math.sin(t * 1.9) * 0.05; p.y += Math.sin(t * 0.93 + 1) * 0.16; // elde çekim hissi
+    // Geniş planda kaldırılan şişenin kapağı da kadrajda kalsın.
+    const kaldirma = Math.max(...takim.map(T => {
+      const x = (t - P.baslar[T.i]) / P.k;
+      return (1 - yumusak(x, 0.85, 1.35)) * yumusak(x, 0, 0.52)
+        + yumusak(x, 15.35, 15.98) * (1 - yumusak(x, 16.35, 16.8));
+    }));
+    p.y += 6 * kaldirma;
+    p.z += 11 * kaldirma;
+    b.y += 6 * kaldirma;
     odak.value = p.distanceTo(b); kamera.position.copy(p); kamera.lookAt(b);
   }
   // Uzak nesneleri derinlik tamponuna göre yumuşat. Hızlı mod doğrudan tuvale çizer.

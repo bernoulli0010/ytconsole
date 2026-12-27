@@ -105,3 +105,41 @@ test('içecek: döküşte seviye gecikmeli artar, akış durunca bardak tamamlan
   assert.ok(Math.abs(once.dol - 1) < 1e-10);
   assert.equal(once.akim + once.darbe, 0);
 });
+
+test('içecek: şişe, bardak ve kapak hareketleri diğer nesnelerle kesişmez', async () => {
+  const { AN, SURE, TEMPO, BOY, rafX, konum, kapakKonumu } = await import('../views/icecek/zaman.mjs');
+  // Camın en geniş yerini ve şişenin tamamını çevreleyen silindirlerle kontrol et.
+  const mesafe = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const camR = 3.55, siseR = 3.25;
+  for (let n = 1; n <= 5; n++) {
+    const raflar = Array.from({ length: n }, (_, i) => rafX(i, n));
+    const sabit = raflar.map(raf => konum(-1, raf, 0));
+    for (const [i, raf] of raflar.entries()) {
+      assert.deepEqual(sabit[i].sise, [raf, 0, -7]);
+      assert.deepEqual(konum(SURE, raf, 2.3).bardak, sabit[i].bardak);
+      assert.deepEqual(konum(SURE, raf, 2.3).sise, sabit[i].sise);
+      for (let kare = 0; kare <= SURE * 120; kare++) {
+        const x = kare / 120;
+        const { sise, bardak, aci } = konum(x, raf, 2.3);
+        const alt = sise[1] + Math.min(0, BOY * Math.cos(aci)) - siseR * Math.sin(aci);
+        const yer = 'adet=' + n + ', sıra=' + i + ', an=' + x;
+        assert.ok(alt >= 0, 'zemin ' + yer);
+        assert.ok(alt > bardak[1] + 8.65 || mesafe(sise, bardak) > camR + siseR + BOY * Math.sin(aci), 'kendi bardağı ' + yer);
+        for (const [j, diger] of sabit.entries()) {
+          if (i === j) continue;
+          assert.ok(mesafe(bardak, diger.bardak) > 2 * camR, 'diğer bardak ' + yer);
+          assert.ok(alt > 8.65 || mesafe(sise, diger.bardak) > camR + siseR, 'bardak sırası ' + yer);
+          assert.ok(Math.abs(sise[2] - diger.sise[2]) > 2 * siseR || mesafe(sise, diger.sise) > 2 * siseR, 'şişe sırası ' + yer);
+          const kapak = kapakKonumu(2, raflar[j]).konum;
+          assert.ok(mesafe(bardak, kapak) > camR + 1.8, 'önceki kapak ' + yer);
+        }
+        if (x > AN.ac && x < AN.ac + 1.6) {
+          for (const k of Object.values(TEMPO)) {
+            const kapak = kapakKonumu((x - AN.ac) * k, raf).konum;
+            assert.ok(kapak[1] > bardak[1] + 10.5 || mesafe(kapak, bardak) > camR + 1.8, 'kapak ' + yer);
+          }
+        }
+      }
+    }
+  }
+});
