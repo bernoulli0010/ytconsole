@@ -187,3 +187,14 @@ test('içecek: en kısa MP4 hem 30 hem 60 karede en az 03:25 sürer', async () =
     assert.ok(sure >= 205 && sure < 205.022);
   }
 });
+
+test('içecek: açacak rengi kayıttan okunur, eski ve bozuk kayıtlarda kırmızı kalır', async () => {
+  const { oku } = await import('../views/icecek/ayarlar.mjs');
+  const ayar = oku(null);
+  assert.equal(ayar.acacak, '#d0313e');
+  ayar.acacak = '#3478ff';
+  assert.deepEqual(oku(JSON.stringify(ayar)), ayar);
+  for (const acacak of [undefined, 'red', '#12', ['#3478ff']]) {
+    assert.equal(oku(JSON.stringify({ acacak })).acacak, '#d0313e');
+  }
+});

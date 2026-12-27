@@ -20,7 +20,7 @@ const TATLAR = {
   uzum: { tat: 'Üzüm', ad: 'Morella', sivi: '#4d0f78', etiket: '#efe2ff', yazi: '#5a1690', kapak: '#7b35b5', kopukRenk: '#e2c8f5', isik: 0.15, kopuk: 0.7, sekil: 'bombeli' },
 };
 const yeni = (tur) => ({ tur, ...TATLAR[tur] });
-const VARSAYILAN = { surum: 2, icecekler: MARKALAR.map(yeni), zemin: '#3f8f5a', duvar: '#94d4e5', bardak: 'kesme', kamera: 'normal', sira: 'soldan', tempo: 'normal', boyut: '1920x1080', fps: '30', kalite: 'yuksek', tohum: 1 };
+const VARSAYILAN = { surum: 2, icecekler: MARKALAR.map(yeni), zemin: '#3f8f5a', duvar: '#94d4e5', acacak: '#d0313e', bardak: 'kesme', kamera: 'normal', sira: 'soldan', tempo: 'normal', boyut: '1920x1080', fps: '30', kalite: 'yuksek', tohum: 1 };
 const SECENEK = { bardak: ['kesme', 'duz'], kamera: ['normal', 'alcak', 'ust'], sira: ['soldan', 'sagdan', 'karisik'], tempo: ['yavas', 'normal', 'hizli'], boyut: ['1920x1080', '1080x1920', '1080x1080', '1280x720'], fps: ['30', '60'], kalite: ['yuksek', 'hizli'] };
 const RENK = /^#[0-9a-f]{6}$/i;
 const ESKI = ['kola', 'mavi', 'limon', 'portakal', 'cilek'];
@@ -34,7 +34,7 @@ function oku(kayit) {
   try {
     const s = JSON.parse(kayit) || {};
     for (const [k, l] of Object.entries(SECENEK)) if (l.includes(s[k])) a[k] = s[k];
-    for (const k of ['zemin', 'duvar']) if (RENK.test(s[k])) a[k] = s[k];
+    for (const k of ['zemin', 'duvar', 'acacak']) if (typeof s[k] === 'string' && RENK.test(s[k])) a[k] = s[k];
     if (Number.isInteger(s.tohum)) a.tohum = s.tohum;
     const l = (Array.isArray(s.icecekler) ? s.icecekler : []).filter((c) => Object.hasOwn(TATLAR, c?.tur)).slice(0, 5).map((c) => {
       const y = yeni(c.tur); if (typeof c.ad === 'string') y.ad = c.ad.slice(0, 16);

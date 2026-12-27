@@ -166,10 +166,15 @@ export function sahneKur(canvas, ayar, atlas) {
     for (let i = 0; i < a.count; i++) { const x = a.getX(i), z = a.getZ(i), k = 1 + 0.05 * Math.sin(Math.atan2(z, x) * 21) * sikistir((0.45 - a.getY(i)) / 0.3); a.setX(i, x * k); a.setZ(i, z * k); } g.computeVertexNormals(); return g; })();
 
   // Açacak
-  const acacak = new THREE.Group(); {
+  const acacak = new THREE.Group();
+  const acacakMalzemesi = new THREE.MeshPhysicalMaterial({
+    color: ayar.acacak, roughness: 0.3, metalness: 0.15, clearcoat: 1,
+  });
+  function acacakRengi(renk) { acacakMalzemesi.color.set(renk); }
+  {
     const s = new THREE.Shape(); s.moveTo(-1.5, -0.6); s.bezierCurveTo(-2.3, 2, -2, 4.2, 0, 4.2); s.bezierCurveTo(2, 4.2, 2.3, 2, 1.5, -0.6); s.lineTo(1.25, -8); s.bezierCurveTo(1.2, -9.4, -1.2, -9.4, -1.25, -8); s.closePath();
     const d = new THREE.Path(); d.moveTo(-1.15, 0.7); d.bezierCurveTo(-1.6, 3.4, 1.6, 3.4, 1.15, 0.7); d.bezierCurveTo(0.6, 1.25, -0.6, 1.25, -1.15, 0.7); s.holes.push(d);
-    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1, bevelSegments: 3, curveSegments: 24 }), new THREE.MeshPhysicalMaterial({ color: ayar.acacak || '#d0313e', roughness: 0.3, metalness: 0.15, clearcoat: 1 }));
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1, bevelSegments: 3, curveSegments: 24 }), acacakMalzemesi);
     m.castShadow = true; m.rotation.x = Math.PI / 2; acacak.add(m); acacak.visible = false; sahne.add(acacak);
   }
 
@@ -472,6 +477,6 @@ export function sahneKur(canvas, ayar, atlas) {
   }
   function boyut(w, h) { gl.setSize(w, h, false); hedef?.setSize(w, h); adim.set(0.002 * Math.min(w,h) / w, 0.002 * Math.min(w,h) / h); kamera.aspect = w / h; kamera.updateProjectionMatrix(); }
   function birak() { sahne.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); hedef?.dispose(); filtre.dispose(); quad.geometry.dispose(); ortam.dispose(); ana.shadow.dispose(); gl.dispose(); }
-  return { ciz, boyut, birak, plan: P, gl };
+  return { ciz, boyut, birak, acacakRengi, plan: P, gl };
 }
 export { GIRIS };

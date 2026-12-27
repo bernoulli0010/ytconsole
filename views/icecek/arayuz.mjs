@@ -1,6 +1,6 @@
 import { MARKALAR, TATLAR, yeni, VARSAYILAN, oku } from './ayarlar.mjs';
 // İçecek simülasyonu sayfası: ayarlar, önizleme ve video indirme
-import { plan } from './zaman.mjs';
+import { AN, plan } from './zaman.mjs';
 import { sesUret } from './ses.mjs';
 import { sahneKur } from './sahne.mjs';
 import { videoYap, destek } from './video.mjs';
@@ -88,7 +88,26 @@ function liste() {
   $('ekle').disabled = ayar.icecekler.length >= 5;
 }
 function formuDoldur() { for (const el of kok.querySelectorAll('[data-ayar]')) el.value = ayar[el.dataset.ayar]; liste(); }
-for (const el of kok.querySelectorAll('[data-ayar]')) el.addEventListener('input', () => { ayar[el.dataset.ayar] = el.value; if (el.dataset.ayar === 'fps') kaydet(); else degisti(); });
+for (const el of kok.querySelectorAll('[data-ayar]')) el.addEventListener('input', () => {
+  const alan = el.dataset.ayar;
+  ayar[alan] = el.value;
+  if (alan === 'acacak') {
+    kaydet();
+    if (sahne) {
+      sahne.acacakRengi(el.value);
+      if (!calan) goster();
+    }
+  } else if (alan === 'fps') kaydet();
+  else degisti();
+});
+$('acacak-goster').onclick = () => {
+  if (!sahne || mesgul) return;
+  dur();
+  const p = plan(ayar);
+  t = p.baslar[p.sira[0]] + (AN.ac - 0.1) * p.k;
+  goster();
+  $('ekran').scrollIntoView({ block: 'nearest' });
+};
 $('ekle').onclick = () => { const var_ = new Set(ayar.icecekler.map((c) => c.tur)); ayar.icecekler.push(yeni(Object.keys(TATLAR).find((k) => !var_.has(k)) || 'kola')); liste(); degisti(); };
 $('marka').onclick = () => { ayar.icecekler = MARKALAR.map(yeni); t = 0; formuDoldur(); degisti(); };
 $('sifirla').onclick = () => { ayar = structuredClone(VARSAYILAN); t = 0; formuDoldur(); degisti(); };
