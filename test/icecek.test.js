@@ -10,7 +10,7 @@ for (const k of ['DATABASE_URL', 'VERCEL', 'RENDER', 'TRUST_PROXY', 'NODE_ENV', 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ytconsole-test-'));
 process.env.DATA_DIR = path.join(tmp, 'pg');
 const app = require('../server');
-const DOSYALAR = ['arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css'];
+const DOSYALAR = ['etiketler.webp', 'arayuz.mjs', 'sahne.mjs', 'ses.mjs', 'video.mjs', 'zaman.mjs', 'stil.css'];
 let server, base, admin, member;
 
 const get = (url, cookie = '') => fetch(base + url, { redirect: 'manual', headers: { Cookie: cookie } });
@@ -49,7 +49,7 @@ test('içecek: yönetici sayfayı ve dosyalarını açar, başka dosya okunamaz'
   for (const f of DOSYALAR) {
     const file = await get('/icecek-simulasyonu/dosya/' + f, admin);
     assert.equal(file.status, 200, f);
-    assert.match(file.headers.get('content-type'), f.endsWith('.css') ? /css/ : /javascript/, f);
+    assert.match(file.headers.get('content-type'), f.endsWith('.webp') ? /image\/webp/ : f.endsWith('.css') ? /css/ : /javascript/, f);
     assert.match(file.headers.get('cache-control'), /private/, f); // ortak önbellekte kalmamalı
   }
   for (const f of ['yok.mjs', '..%2Ficecek.ejs', '..%2F..%2Fserver.js']) assert.equal((await get('/icecek-simulasyonu/dosya/' + f, admin)).status, 404, f);
@@ -87,4 +87,59 @@ test('içecek: MP4 dosyasındaki kutular ve parça adresleri doğru', async () =
   const s = d.indexOf('stco'); // ilk iz video: saniyede bir parça
   assert.equal(d.readUInt32BE(s + 8), 3);
   assert.deepEqual([0, 1, 2].map((k) => d[d.readUInt32BE(s + 12 + 4 * k)]), [1, 31, 61]);
+});
+
+test('içecek: döküşte seviye gecikmeli artar, akış durunca bardak tamamlanır', async () => {
+  const { AN, dokum } = await import('../views/icecek/zaman.mjs');
+  const [bas, bit] = AN.dok;
+  let once = dokum(bas - 1);
+  assert.deepEqual(once, { akan: 0, dol: 0, akim: 0, darbe: 0 });
+  assert.equal(dokum(bas + 0.1).dol, 0);
+  for (let i = 0; i <= 520; i++) {
+    const an = dokum(bas + i / 100);
+    assert.ok(an.dol >= once.dol && an.akan >= once.akan && an.dol <= an.akan + 1e-10);
+    assert.ok(an.akim >= 0 && an.darbe >= 0);
+    once = an;
+  }
+  assert.ok(dokum(bit).dol < 1);
+  assert.ok(Math.abs(once.dol - 1) < 1e-10);
+  assert.equal(once.akim + once.darbe, 0);
+});
+
+test('içecek: şişe, bardak ve kapak hareketleri diğer nesnelerle kesişmez', async () => {
+  const { AN, SURE, TEMPO, BOY, rafX, konum, kapakKonumu } = await import('../views/icecek/zaman.mjs');
+  // Camın en geniş yerini ve şişenin tamamını çevreleyen silindirlerle kontrol et.
+  const mesafe = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const camR = 3.55, siseR = 3.25;
+  for (let n = 1; n <= 5; n++) {
+    const raflar = Array.from({ length: n }, (_, i) => rafX(i, n));
+    const sabit = raflar.map(raf => konum(-1, raf, 0));
+    for (const [i, raf] of raflar.entries()) {
+      assert.deepEqual(sabit[i].sise, [raf, 0, -7]);
+      assert.deepEqual(konum(SURE, raf, 2.3).bardak, sabit[i].bardak);
+      assert.deepEqual(konum(SURE, raf, 2.3).sise, sabit[i].sise);
+      for (let kare = 0; kare <= SURE * 120; kare++) {
+        const x = kare / 120;
+        const { sise, bardak, aci } = konum(x, raf, 2.3);
+        const alt = sise[1] + Math.min(0, BOY * Math.cos(aci)) - siseR * Math.sin(aci);
+        const yer = 'adet=' + n + ', sıra=' + i + ', an=' + x;
+        assert.ok(alt >= 0, 'zemin ' + yer);
+        assert.ok(alt > bardak[1] + 8.65 || mesafe(sise, bardak) > camR + siseR + BOY * Math.sin(aci), 'kendi bardağı ' + yer);
+        for (const [j, diger] of sabit.entries()) {
+          if (i === j) continue;
+          assert.ok(mesafe(bardak, diger.bardak) > 2 * camR, 'diğer bardak ' + yer);
+          assert.ok(alt > 8.65 || mesafe(sise, diger.bardak) > camR + siseR, 'bardak sırası ' + yer);
+          assert.ok(Math.abs(sise[2] - diger.sise[2]) > 2 * siseR || mesafe(sise, diger.sise) > 2 * siseR, 'şişe sırası ' + yer);
+          const kapak = kapakKonumu(2, raflar[j]).konum;
+          assert.ok(mesafe(bardak, kapak) > camR + 1.8, 'önceki kapak ' + yer);
+        }
+        if (x > AN.ac && x < AN.ac + 1.6) {
+          for (const k of Object.values(TEMPO)) {
+            const kapak = kapakKonumu((x - AN.ac) * k, raf).konum;
+            assert.ok(kapak[1] > bardak[1] + 10.5 || mesafe(kapak, bardak) > camR + 1.8, 'kapak ' + yer);
+          }
+        }
+      }
+    }
+  }
 });
