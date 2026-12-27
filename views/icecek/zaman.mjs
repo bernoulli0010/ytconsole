@@ -9,6 +9,20 @@ export const AN = {
 };
 export const SURE = 16.8;
 
+// Aynı debi eğrisinin integralini uçuş süresi kadar geciktirerek bardaktaki payı bul.
+export function dokum(x) {
+  const [bas, bit] = AN.dok, sure = bit - bas;
+  const u = sikistir((x - bas) / sure);
+  const v = sikistir((x - bas - 0.16) / (sure - 0.06));
+  const hacim = t => (1.2 * t - 0.2 * t ** 6 - 0.072 * (1 - (1 - t) ** 12)) / 0.928;
+  const debi = t => 1 - t ** 5 - 0.72 * (1 - t) ** 11;
+  return {
+    akan: hacim(u), dol: hacim(v),
+    akim: debi(u) * yumusak(x, bas, bas + 0.1),
+    darbe: debi(v) * yumusak(x, bas + 0.16, bas + 0.34),
+  };
+}
+
 export function rastgele(tohum) { // mulberry32
   let a = tohum >>> 0;
   return () => {

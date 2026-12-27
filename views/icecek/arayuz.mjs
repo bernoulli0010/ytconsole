@@ -17,7 +17,7 @@ const TATLAR = {
   uzum: { tat: 'Üzüm', ad: 'Morella', sivi: '#4d0f78', etiket: '#efe2ff', yazi: '#5a1690', kapak: '#7b35b5', kopukRenk: '#e2c8f5', isik: 0.15, kopuk: 0.7, sekil: 'bombeli' },
 };
 const yeni = (tur) => ({ tur, ...TATLAR[tur] });
-const VARSAYILAN = { icecekler: ['kola', 'mavi', 'limon', 'portakal', 'cilek'].map(yeni), zemin: '#3f8f5a', duvar: '#d9d4cc', bardak: 'kesme', kamera: 'normal', sira: 'soldan', tempo: 'normal', boyut: '1920x1080', fps: '30', kalite: 'yuksek', tohum: 1 };
+const VARSAYILAN = { icecekler: ['kola', 'mavi', 'limon', 'portakal', 'cilek'].map(yeni), zemin: '#3f8f5a', duvar: '#94d4e5', bardak: 'kesme', kamera: 'normal', sira: 'soldan', tempo: 'normal', boyut: '1920x1080', fps: '30', kalite: 'yuksek', tohum: 1 };
 const SECENEK = { bardak: ['kesme', 'duz'], kamera: ['normal', 'alcak', 'ust'], sira: ['soldan', 'sagdan', 'karisik'], tempo: ['yavas', 'normal', 'hizli'], boyut: ['1920x1080', '1080x1920', '1080x1080', '1280x720'], fps: ['30', '60'], kalite: ['yuksek', 'hizli'] };
 const RENK = /^#[0-9a-f]{6}$/i;
 function oku() {

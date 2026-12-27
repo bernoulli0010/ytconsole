@@ -88,3 +88,20 @@ test('içecek: MP4 dosyasındaki kutular ve parça adresleri doğru', async () =
   assert.equal(d.readUInt32BE(s + 8), 3);
   assert.deepEqual([0, 1, 2].map((k) => d[d.readUInt32BE(s + 12 + 4 * k)]), [1, 31, 61]);
 });
+
+test('içecek: döküşte seviye gecikmeli artar, akış durunca bardak tamamlanır', async () => {
+  const { AN, dokum } = await import('../views/icecek/zaman.mjs');
+  const [bas, bit] = AN.dok;
+  let once = dokum(bas - 1);
+  assert.deepEqual(once, { akan: 0, dol: 0, akim: 0, darbe: 0 });
+  assert.equal(dokum(bas + 0.1).dol, 0);
+  for (let i = 0; i <= 520; i++) {
+    const an = dokum(bas + i / 100);
+    assert.ok(an.dol >= once.dol && an.akan >= once.akan && an.dol <= an.akan + 1e-10);
+    assert.ok(an.akim >= 0 && an.darbe >= 0);
+    once = an;
+  }
+  assert.ok(dokum(bit).dol < 1);
+  assert.ok(Math.abs(once.dol - 1) < 1e-10);
+  assert.equal(once.akim + once.darbe, 0);
+});
