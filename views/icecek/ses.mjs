@@ -54,16 +54,16 @@ export async function sesUret(sr, ayar, p, bekle = () => null) {
     citirti(b, sr, an(AN.kopuk[0]) + 0.1, (AN.kopuk[1] - AN.kopuk[0]) * k, (x) => (700 + 1100 * gaz) * (1 - x) ** 1.2, 0.12, r);
     cinlama(b, sr, an(AN.bardak[1]) - 0.05, 0.3, [880, 2350, 4100], 0.13, 20, r);
     // Dökülme: bardak doldukça tınısı incelir
-    const s1 = suzgec(sr), s2 = suzgec(sr), sure = (AN.dok[1] - AN.dok[0]) * k; let dalga = 0;
-    ekle(b, sr, an(AN.dok[0]) + 0.12, sure, 0.12, (s) => {
+    const s1 = suzgec(sr), s2 = suzgec(sr), ilkTemas = an(AN.dok[0] + 0.16), sure = an(AN.dok[1] + 0.1) - ilkTemas; let dalga = 0;
+    ekle(b, sr, ilkTemas, sure, 0.12, (s) => {
       const x = s / sure, g = r() * 2 - 1; dalga += (r() - 0.5 - dalga) * 0.0006;
       const f = 420 + 1500 * x ** 1.6;
       return (s1(g, f, 5)[1] * 0.75 + s2(g, 2600 + 900 * x, 0.9)[1] * 0.2) * sikistir(s * 9) * sikistir((sure - s) * 5) * (0.8 + dalga * 14);
     });
-    for (let s = 0; s < sure - 0.1; s += 0.012 + r() * 0.04) kabarcik(b, sr, an(AN.dok[0]) + 0.15 + s, r() * 0.8 - 0.3, 380 + r() * 900 + 900 * (s / sure), 0.05 + r() * 0.13, 0.02 + r() * 0.05);
+    for (let s = 0; s < sure - 0.1; s += 0.012 + r() * 0.04) kabarcik(b, sr, ilkTemas + s, r() * 0.8 - 0.3, 380 + r() * 900 + 900 * (s / sure), 0.05 + r() * 0.13, 0.02 + r() * 0.05);
     // Şişeden gelen "guluk" sesleri
     for (let s = 0.1; s < sure * 0.8; s += 0.17 + r() * 0.06) kabarcik(b, sr, an(AN.dok[0]) + s, -0.15, 190 + r() * 60 + 90 * (s / sure), 0.3, 0.085);
-    citirti(b, sr, an(AN.dok[0]) + 0.3, (AN.don[1] - AN.dok[0]) * k, (x) => (500 + 2300 * gaz) * Math.min(1, x * 5) * (1 - x) ** 1.1, 0.15, r);
+    citirti(b, sr, ilkTemas, an(AN.don[1]) - ilkTemas, (x) => (500 + 2300 * gaz) * Math.min(1, x * 5) * (1 - x) ** 1.1, 0.15, r);
     cinlama(b, sr, an(AN.don[1]) - 0.08, 0.2, [240, 1600, 3100], 0.13, 28, r);
     await bekle();
   }

@@ -63,7 +63,14 @@ test('içecek: açılış sırası ve süre ayara göre hesaplanır', async () =
   assert.deepEqual(acilisSirasi(5, 'karisik', 4), acilisSirasi(5, 'karisik', 4));
   const p = plan({ icecekler: [{}, {}], sira: 'sagdan', tempo: 'normal', tohum: 1 });
   assert.equal(p.baslar[1], GIRIS);
-  assert.ok(Math.abs(p.toplam - (GIRIS + 2 * SURE + CIKIS)) < 1e-9);
+  assert.equal(p.toplam, 210);
+  for (const [tempo, hedef] of Object.entries({ hizli: 205, normal: 210, yavas: 240 })) {
+    for (let n = 1; n <= 5; n++) {
+      const a = plan({ icecekler: Array(n).fill({}), sira: 'karisik', tempo, tohum: 7 });
+      assert.equal(a.toplam, hedef);
+      assert.ok(Math.abs(a.baslar[a.sira.at(-1)] + SURE * a.k + CIKIS - hedef) < 1e-9);
+    }
+  }
 });
 
 test('içecek: sesler plan süresinde, sessiz ya da patlak değil', async () => {
@@ -107,13 +114,14 @@ test('içecek: döküşte seviye gecikmeli artar, akış durunca bardak tamamlan
 });
 
 test('içecek: şişe, bardak ve kapak hareketleri diğer nesnelerle kesişmez', async () => {
-  const { AN, SURE, TEMPO, BOY, rafX, konum, kapakKonumu } = await import('../views/icecek/zaman.mjs');
+  const { AN, SURE, VIDEO_SURESI, plan, BOY, rafX, konum, kapakKonumu } = await import('../views/icecek/zaman.mjs');
   // Camın en geniş yerini ve şişenin tamamını çevreleyen silindirlerle kontrol et.
   const mesafe = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
   const camR = 3.55, siseR = 3.25;
   for (let n = 1; n <= 5; n++) {
     const raflar = Array.from({ length: n }, (_, i) => rafX(i, n));
     const sabit = raflar.map(raf => konum(-1, raf, 0));
+    const hizlar = Object.keys(VIDEO_SURESI).map(tempo => plan({ tempo, icecekler: raflar }).k);
     for (const [i, raf] of raflar.entries()) {
       assert.deepEqual(sabit[i].sise, [raf, 0, -7]);
       assert.deepEqual(konum(SURE, raf, 2.3).bardak, sabit[i].bardak);
@@ -134,7 +142,7 @@ test('içecek: şişe, bardak ve kapak hareketleri diğer nesnelerle kesişmez',
           assert.ok(mesafe(bardak, kapak) > camR + 1.8, 'önceki kapak ' + yer);
         }
         if (x > AN.ac && x < AN.ac + 1.6) {
-          for (const k of Object.values(TEMPO)) {
+          for (const k of hizlar) {
             const kapak = kapakKonumu((x - AN.ac) * k, raf).konum;
             assert.ok(kapak[1] > bardak[1] + 10.5 || mesafe(kapak, bardak) > camR + 1.8, 'kapak ' + yer);
           }
@@ -161,5 +169,21 @@ test('içecek: eski varsayılanları yeniler, özel liste ve kayıtlı video aya
   for (const degisim of [{ ad: 'Benim Kolam' }, { etiket: '#225566' }, { sivi: '#225566' }]) {
     const liste = [{ ...eski[0], ...degisim }, ...eski.slice(1)];
     assert.deepEqual(okuNesne({ icecekler: liste }).icecekler, liste);
+  }
+});
+
+test('içecek: en kısa MP4 hem 30 hem 60 karede en az 03:25 sürer', async () => {
+  const { plan } = await import('../views/icecek/zaman.mjs');
+  const { mp4Yap } = await import('../views/icecek/video.mjs');
+  const { toplam } = plan({ icecekler: [{}], tempo: 'hizli' });
+  const veri = new Uint8Array(1), hz = 48000;
+  for (const fps of [30, 60]) {
+    const video = Array.from({ length: toplam * fps }, (_, i) => ({ veri, anahtar: i % (2 * fps) === 0 }));
+    const ses = Array(Math.ceil(toplam * hz / 1024)).fill({ veri });
+    const blob = mp4Yap({ w: 1920, h: 1080, fps, video, ses, hz, avcC: veri, asc: veri, sesHizi: 192000 });
+    const d = Buffer.from(await blob.arrayBuffer()), mv = d.indexOf('mvhd'), md = d.indexOf('mdhd');
+    assert.equal(d.readUInt32BE(md + 20) / d.readUInt32BE(md + 16), 205);
+    const sure = d.readUInt32BE(mv + 20) / d.readUInt32BE(mv + 16);
+    assert.ok(sure >= 205 && sure < 205.022);
   }
 });

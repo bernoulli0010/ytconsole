@@ -1,6 +1,6 @@
 // İçecek simülasyonunun zaman çizelgesi. Sahne ve ses aynı süreleri buradan okur;
 // verilen her an için sonuç hep aynıdır, bu yüzden önizleme ile kayıt birebir tutar.
-export const TEMPO = { yavas: 1.35, normal: 1, hizli: 0.72 };
+export const VIDEO_SURESI = { hizli: 205, normal: 210, yavas: 240 };
 export const GIRIS = 2.6, CIKIS = 4;
 // Bir içeceğin adımları (normal hızda saniye)
 export const AN = {
@@ -46,11 +46,14 @@ export function acilisSirasi(adet, tur, tohum = 1) {
   return s;
 }
 export function plan(ayar) {
-  const k = TEMPO[ayar.tempo] || 1, adet = ayar.icecekler.length;
+  const adet = ayar.icecekler.length;
+  const toplam = Object.hasOwn(VIDEO_SURESI, ayar.tempo) ? VIDEO_SURESI[ayar.tempo] : VIDEO_SURESI.normal;
+  // Giriş ve kapanış sabit kalır. Kalan süreyi içecekler eşit paylaşır.
+  const k = (toplam - GIRIS - CIKIS) / (Math.max(1, adet) * SURE);
   const sira = acilisSirasi(adet, ayar.sira, ayar.tohum);
   const baslar = new Array(adet);
   sira.forEach((yer, n) => { baslar[yer] = GIRIS + n * SURE * k; });
-  return { k, sira, baslar, toplam: GIRIS + adet * SURE * k + CIKIS };
+  return { k, sira, baslar, toplam };
 }
 
 // Konumlar santimetre cinsinden. Önizlemede ileri/geri sararken de aynı rotayı izle.
