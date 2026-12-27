@@ -281,6 +281,17 @@
         "answer": "Hareketlerin doğru sırada ilerlediğini ve her adımın anlatıldığı anda ekranda göründüğünü kontrol ederim. Tek kare, sahneler arasındaki geçişleri ve sesle görüntünün zamanlamasını göstermez."
       },
       {
+        "id": "Hs_JyAExB7Q",
+        "source": "Yapay Zeka Çılgınlığı! (KAYBEDİYORSUN)",
+        "duration": "13:55",
+        "topic": "Yapay zekâ ile üretim",
+        "title": "Yapay zekâ aboneliğine bir üretim hedefi koy",
+        "summary": "Burak Turanlı, peş peşe yeni modeller deneyen içerik üreticilerine bu harcamalarla neyi başarmak istediklerini soruyor. Bu soruyu kendi kanalına uyarlamak için önce seni yavaşlatan işi belirle. Ardından yeni aracın o işte hangi sonucu değiştirmesini beklediğini yaz.",
+        "task": "Son videonda en çok zaman alan işi seç. Örneğin 40 dakika süren metin düzeltmesini 25 dakikaya indirmeyi hedefle. Bir sonraki videoda aracı dene ve son okuma dahil toplam süreyi kaydet.",
+        "question": "Araç ilk taslağı 15 dakika daha hızlı hazırladı ama son okuma 10 dakika uzadı. Diğer adımlar aynıysa 40 dakikalık işi 25 dakikaya indirme hedefine ulaştın mı?",
+        "answer": "Hayır. Net kazanç 5 dakika oldu. İş 35 dakika sürdü ve hedefi 10 dakika aştı."
+      },
+      {
         "id": "CiIRNyslRBg",
         "source": "Yapay Zeka YouTube'dan Para Kazanmanı Engelleyecek mi?",
         "duration": "15:33",
@@ -529,6 +540,17 @@
         "task": "Aynı konuyu 15 saniyelik üç biçimde planla. Sesli anlatım için görüntü uyumunu, animasyon için hareket sürekliliğini, Shorts için açılışın açıklığını ölç. Her denemede kullanılan kotayı, tekrar sayısını ve elle düzeltme süresini tabloya yaz.",
         "question": "İlk denemede en az kota harcayan yöntem neden teslim aşamasında daha pahalıya gelebilir?",
         "answer": "Tekrar üretimler ek kota tüketebilir. Elle düzeltme süresi de uzarsa yayımlanabilir bir video için gereken toplam emek ve maliyet artar."
+      },
+      {
+        "id": "TffXj4zAFLs",
+        "source": "Claude Opus 5.6'ya GTA Yaptırdım! ($20'LIK PAKETLE)",
+        "duration": "12:36",
+        "topic": "Yapay zekâ ve otomasyon",
+        "title": "Teknoloji seçiminin iki prototipe etkisini karşılaştır",
+        "summary": "Mr. SVKT iki açık dünya oyunu denemesinin ilkinde Claude Opus 5.6’dan Three.js kullanmasını istiyor. İkincisinde teknoloji seçimini modele bırakıyor. Süreyi, tüketilen kullanım kotasını, karşılaştığı sorunları ve ortaya çıkan oyunları birlikte inceliyor.",
+        "task": "Videoyu izlerken iki sütunlu bir tablo tut. Her deneme için kullanılan teknolojiyi, süreyi, kota tüketimini ve bir sorunu kaydet. İki prototipte de gözlemleyebildiğin bir özelliği seçip nasıl çalıştığını birer cümleyle açıkla.",
+        "question": "İkinci denemede teknoloji seçiminin modele bırakılması, farklı bir teknoloji kullanıldığını kanıtlar mı?",
+        "answer": "Hayır. Model de Three.js seçmiş olabilir. Önce iki denemede gerçekte hangi teknolojilerin kullanıldığını doğrulamak gerekir."
       },
       {
         "id": "VsqZbX7g_sM",
