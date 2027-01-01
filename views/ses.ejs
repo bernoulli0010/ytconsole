@@ -73,6 +73,7 @@
     <p class="hint ses-count" data-ses-count>0 karakter</p>
     <div class="ses-bar">
       <button class="btn" type="button" data-ses-speak>Seslendir</button>
+      <button class="btn ghost sm" type="button" data-ses-pause hidden>Parça bitince dur</button>
       <span class="ses-status" role="status" data-ses-tts-status></span>
     </div>
     <div class="alert" role="alert" data-ses-tts-error hidden></div>
@@ -195,5 +196,5 @@
   <p class="muted small ses-foot">Metinler ve ses kayıtları Fish Audio'ya gönderilir. Yalnızca kendi sesini ya da kullanma iznin olan sesleri klonla. Ücretli model API kredisinden düşer: Türkçe metinde yaklaşık 1.000 karakter 1,7 sent tutar.</p>
 </section>
 <link rel="stylesheet" href="/static/ses.css?v=4">
-<script src="/static/ses.js?v=4" defer></script>
+<script type="module" src="/static/ses.js?v=5"></script>
 <%- include('partials/footer') %>

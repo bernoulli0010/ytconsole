@@ -901,8 +901,8 @@ app.get('/ses-studyo', requireAdmin, async (req, res) => {
 const sesFail = (res, err) => {
   if (err instanceof fish.FishError) {
     console.error('fish:', err.status, err.message);
-    const st = err.status === 400 || err.status === 413 ? err.status : err.status === 503 ? 503 : err.status === 429 ? 429 : 502;
-    return res.status(st).json({ error: err.message });
+    const st = [400, 413, 429, 503, 504].includes(err.status) ? err.status : 502;
+    return res.status(st).json({ error: err.message, retryable: err.retryable });
   }
   console.error('fish:', err && err.message);
   return res.status(502).json({ error: 'Ses stüdyosunda beklenmeyen bir hata oldu.' });

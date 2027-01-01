@@ -71,7 +71,62 @@ test('ses: yönetici sayfayı, menüyü ve dosyaları görür', async () => {
   assert.match(html, /data-cue="laughing"/);
   assert.match(html, /data-wrap="whisper"/);
   assert.match(html, /data-cue="long pause"/);
-  for (const f of ['/static/ses.css', '/static/ses.js']) assert.equal((await req(f)).status, 200);
+  assert.match(html, /data-ses-pause/);
+  for (const f of ['/static/ses.css', '/static/ses.js', '/static/ses-tts.mjs']) assert.equal((await req(f)).status, 200);
+});
+
+test('ses: yanıt beklerken ve MP3 okurken oluşan zaman aşımı tekrar denenebilir', async (t) => {
+  const timeout = t.mock.method(AbortSignal, 'timeout');
+  const fail = () => { throw new DOMException('deadline', 'TimeoutError'); };
+  for (const response of [fail, () => ({ ok: true, arrayBuffer: fail })]) {
+    reply = response;
+    const res = await postJson('/api/ses/seslendir', admin, { text: 'Deneme' });
+    assert.equal(res.status, 504);
+    assert.equal((await res.json()).retryable, true);
+  }
+  const limit = require('../vercel.json').functions['api/index.js'].maxDuration * 1000;
+  assert.ok(timeout.mock.calls.some(c => c.arguments[0] > 60000 && c.arguments[0] < limit));
+});
+
+test('ses: uzun metinde tekrar ve devam sadece eksik parçayı gönderir', async () => {
+  const { SpeechJob } = await import('../public/static/ses-tts.mjs');
+  const options = { model: 's3-pro-free', voiceId: 'voice123', speed: 1 };
+  const text = ('A'.repeat(490) + '. ').repeat(25).slice(0, 12203);
+  const job = new SpeechJob(text, options, 2000);
+  assert.equal(job.parts.length, 25);
+  const seen = [];
+  const request = async (_, { body }) => {
+    seen.push(body);
+    if (seen.length === 2 || seen.length === 3) return Response.json({ retryable: true, error: 'Gecikti' }, { status: 504 });
+    return new Response(MP3, { headers: { 'Content-Type': 'audio/mpeg' } });
+  };
+  const run = () => job.run(() => {}, request, async () => {});
+  await assert.rejects(run(), /Gecikti/);
+  assert.equal(job.audio().size, MP3.length);
+  assert.ok(job.matches(text, options));
+  for (const changed of [{ model: 's3-pro' }, { speed: 2 }, { voiceId: 'other' }]) {
+    assert.ok(!job.matches(text, { ...options, ...changed }));
+  }
+  assert.ok(!job.matches(text + '!', options));
+  await run();
+  assert.ok(job.done);
+  assert.equal(seen.length, 27);
+  assert.equal(seen[1], seen[2]);
+  assert.equal(seen[2], seen[3]);
+  assert.equal(job.audio().size, MP3.length * 25);
+});
+
+test('ses: ücretli veya kalıcı hatada otomatik tekrar yok', async () => {
+  const { SpeechJob } = await import('../public/static/ses-tts.mjs');
+  for (const [model, retryable] of [['s3-pro', true], ['s3-pro-free', false]]) {
+    const job = new SpeechJob('Merhaba', { model }, 2000);
+    let count = 0;
+    await assert.rejects(job.run(() => {}, async () => {
+      count++;
+      return Response.json({ retryable, error: 'Hata' }, { status: 502 });
+    }, async () => {}), /Hata/);
+    assert.equal(count, 1);
+  }
 });
 
 test('ses: seslendirme anahtarı, modeli ve sesi doğru gönderir', async () => {

@@ -3,7 +3,10 @@
 // Anahtar (FISH_API_KEY) yalnızca sunucuda kalır; tarayıcı forumun kendi adreslerini çağırır.
 
 const API = 'https://api.fish.audio';
-const TIMEOUT_MS = 55 * 1000; // Vercel fonksiyonu 60 sn'de kesilir
+const TIMEOUT_MS = 55 * 1000;
+// Ücretsiz modelin sırada beklediği süre de dahil. Vercel'in 300 sn sınırında
+// oturum kontrolü, MP3 aktarımı ve hata yanıtı için 30 sn bırak.
+const TTS_TIMEOUT_MS = 270 * 1000;
 
 // Ücretsiz model varsayılan; ücretli model API kredisinden düşer.
 const MODELS = {
@@ -16,7 +19,11 @@ const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const VOICE_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 class FishError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
+  constructor(message, status, retryable = false) {
+    super(message);
+    this.status = status;
+    this.retryable = retryable;
+  }
 }
 
 // Panelden yapıştırırken anahtarın başına/sonuna boşluk, satır sonu ya da tırnak karışabilir.
@@ -38,7 +45,15 @@ function explain(status, detail) {
   return detail ? `Fish Audio isteği kabul etmedi: ${detail}` : 'Fish Audio isteği kabul etmedi.';
 }
 
-async function call(path, { method = 'GET', headers = {}, body } = {}) {
+function networkError(err, signal) {
+  const code = err?.cause?.code || err?.cause?.name;
+  if (signal.aborted || err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+    return new FishError('Fish Audio zamanında yanıt vermedi. Biraz bekleyip tekrar dene.', 504, true);
+  }
+  return new FishError(`Fish Audio'ya ulaşılamadı${code ? ` (${String(code).slice(0, 40)})` : ''}.`, 502, true);
+}
+
+async function call(path, { method = 'GET', headers = {}, body, signal = AbortSignal.timeout(TIMEOUT_MS) } = {}) {
   if (!enabled()) throw new FishError('Ses stüdyosu için FISH_API_KEY tanımlı değil.', 503);
   const key = apiKey();
   // Anahtarı göstermeden biçimini denetle: yalnızca harf, rakam, - ve _ olmalı.
@@ -52,13 +67,10 @@ async function call(path, { method = 'GET', headers = {}, body } = {}) {
     res = await fetch(API + path, {
       method, body,
       headers: { Authorization: `Bearer ${key}`, ...headers },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     });
   } catch (err) {
-    const code = err && err.cause && (err.cause.code || err.cause.name);
-    console.error('fish fetch:', err && err.name, code);
-    const late = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    throw new FishError(late ? 'Fish Audio zamanında yanıt vermedi. Metni kısaltıp tekrar dene.' : `Fish Audio'ya ulaşılamadı${code ? ` (${String(code).slice(0, 40)})` : ''}.`, 502);
+    throw networkError(err, signal);
   }
   if (!res.ok) {
     let detail = '';
@@ -67,7 +79,7 @@ async function call(path, { method = 'GET', headers = {}, body } = {}) {
       detail = String((j && (j.message || j.detail || j.reason)) || '').slice(0, 300);
       if (typeof (j && j.detail) === 'object') detail = JSON.stringify(j.detail).slice(0, 300);
     } catch { /* gövde JSON değil */ }
-    throw new FishError(explain(res.status, detail), res.status);
+    throw new FishError(explain(res.status, detail), res.status, res.status >= 500 || res.status === 408);
   }
   return res;
 }
@@ -99,9 +111,13 @@ async function tts({ text, voiceId, model, speed, volume, temperature }) {
   if (temperature !== undefined && Number.isFinite(Number(temperature))) body.temperature = Math.min(1, Math.max(0.1, Number(temperature)));
   if (voiceId) body.reference_id = voiceId;
   const m = Object.prototype.hasOwnProperty.call(MODELS, model) ? model : DEFAULT_MODEL;
-  const res = await call('/v1/tts', { method: 'POST', headers: { 'Content-Type': 'application/json', model: m }, body: JSON.stringify(body) });
-  const audio = Buffer.from(await res.arrayBuffer());
-  if (!audio.length) throw new FishError('Fish Audio boş ses döndürdü.', 502);
+  const signal = AbortSignal.timeout(TTS_TIMEOUT_MS);
+  const res = await call('/v1/tts', { method: 'POST', headers: { 'Content-Type': 'application/json', model: m }, body: JSON.stringify(body), signal });
+  // fetch başlıklar geldiğinde tamamlanır. MP3 okunurken de süre dolabilir.
+  let audio;
+  try { audio = Buffer.from(await res.arrayBuffer()); }
+  catch (err) { throw networkError(err, signal); }
+  if (!audio.length) throw new FishError('Fish Audio boş ses döndürdü.', 502, true);
   return audio;
 }
 

@@ -1,4 +1,5 @@
 'use strict';
+import { SpeechJob } from './ses-tts.mjs?v=1';
 // Ses stüdyosu: seslendirme, klonlama, tasarım. Sunucu Fish Audio'ya aracılık eder.
 (() => {
   const root = document.querySelector('[data-ses]');
@@ -6,9 +7,6 @@
   const $ = (s) => root.querySelector(s);
   const on = root.dataset.on === '1';
   const MAX_BYTES = Number(root.dataset.max) || 2000;
-  // Küçük parçalar: Fish her isteği sunucunun 55 sn sınırından çok önce bitirsin.
-  const PART_BYTES = Math.min(600, MAX_BYTES - 100);
-  const MIN_PART_BYTES = 150;
   const CLIP_SEC = 60;
   const enc = new TextEncoder();
   const bytes = (s) => enc.encode(s).length;
@@ -105,6 +103,7 @@
   function setCurrent(v) {
     current = v ? slim(v) : null;
     store.set('ses.secili', current);
+    updateSpeakButton();
     renderCurrent();
     for (const c of root.querySelectorAll('[data-card]')) c.classList.toggle('sel', !!current && c.dataset.card === current.id);
   }
@@ -339,79 +338,70 @@
   $('[data-ses-cue-add]').addEventListener('click', addCustom);
   cueText.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
 
-  // Parçalara bölünürken açık kalan <etiket> parçanın sonunda kapatılır, sonrakinde yeniden açılır.
-  const SCOPED = /<(\/?)(whisper|emphasis|soft|fast|slow|stress|forceful)>/g;
-  function balance(parts) {
-    let carry = [];
-    return parts.map((part) => {
-      const open = [...carry];
-      const fixed = open.map((t) => `<${t}>`).join('') + part;
-      for (const m of part.matchAll(SCOPED)) {
-        if (m[1]) { const i = open.lastIndexOf(m[2]); if (i !== -1) open.splice(i, 1); } else open.push(m[2]);
-      }
-      carry = open;
-      return fixed + [...open].reverse().map((t) => `</${t}>`).join('');
-    });
+  const pauseBtn = $('[data-ses-pause]');
+  let job = null;
+  const settings = () => ({ voiceId: current ? current.id : '', model: model.value, speed: Number(speed.value) });
+  function updateSpeakButton() {
+    const resume = job && job.matches(text.value.trim(), settings());
+    speakBtn.textContent = resume ? (job.blobs.length ? 'Kaldığın yerden devam et' : 'Tekrar dene') : 'Seslendir';
   }
+  text.addEventListener('input', updateSpeakButton);
+  model.addEventListener('change', updateSpeakButton);
+  speed.addEventListener('input', updateSpeakButton);
+  pauseBtn.addEventListener('click', () => {
+    job.pause = true;
+    pauseBtn.disabled = true;
+    pauseBtn.textContent = 'Parça bitince duracak';
+  });
 
-  // Uzun metni cümle sınırlarından, her biri PART_BYTES'ı aşmayan parçalara böler.
-  function split(t, limit = PART_BYTES) {
-    const sentences = t.replace(/\r/g, '').match(/[^.!?…\n]+[.!?…]*["'”’)]*\s*|\n+/g) || [t];
-    const parts = [];
-    let cur = '';
-    const push = () => { if (cur.trim()) parts.push(cur.trim()); cur = ''; };
-    for (const s of sentences) {
-      if (bytes(cur + s) <= limit) { cur += s; continue; }
-      push();
-      if (bytes(s) <= limit) { cur = s; continue; }
-      for (const w of s.split(/(\s+)/)) {          // tek cümle çok uzunsa kelimelerden böl
-        if (bytes(cur + w) > limit) push();
-        cur += w;
-      }
-    }
-    push();
-    return balance(parts);
+  function displayAudio(partial) {
+    if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+    ttsUrl = URL.createObjectURL(job.audio());
+    ttsAudio.src = ttsUrl;
+    ttsDl.href = ttsUrl;
+    ttsDl.download = partial ? 'seslendirme-kismi.mp3' : 'seslendirme.mp3';
+    ttsDl.textContent = partial ? 'Biten kısmı indir' : 'MP3 indir';
+    ttsOut.hidden = false;
   }
 
   speakBtn.addEventListener('click', async () => {
     show(ttsErr, '');
     const t = text.value.trim();
     if (!t) { show(ttsErr, 'Seslendirilecek metni yaz.'); text.focus(); return; }
-    const parts = split(t);
+    const opts = settings();
+    if (!job || !job.matches(t, opts)) {
+      if (job?.blobs.length && !confirm('Metin veya ses ayarları değişti. Yarım kalan seslendirmeyi bırakıp baştan başlamak istiyor musun?')) return;
+      job = new SpeechJob(t, opts, MAX_BYTES);
+    }
     busy(speakBtn, true);
-    const blobs = [];
+    ttsAudio.pause();
+    ttsOut.hidden = true;
+    pauseBtn.hidden = job.parts.length < 2;
+    pauseBtn.disabled = false;
+    pauseBtn.textContent = 'Parça bitince dur';
+    let timer;
     try {
-      for (let i = 0; i < parts.length; i++) {
-        ttsStatus.textContent = parts.length > 1 ? `Seslendiriliyor… ${i + 1}/${parts.length}` : 'Seslendiriliyor…';
-        let res;
-        try {
-          res = await api('/api/ses/seslendir', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: parts[i], voiceId: current ? current.id : '', model: model.value, speed: Number(speed.value) }),
-          });
-        } catch (e) {
-          // Zaman aşımında parçayı yarıya bölüp yeniden dene.
-          const half = Math.floor(bytes(parts[i]) / 2);
-          const late = e.status === 502 || e.status === 504;
-          if (!late || half < MIN_PART_BYTES) throw e;
-          const smaller = split(parts[i], half);
-          if (smaller.length < 2) throw e;
-          parts.splice(i, 1, ...smaller);
-          i--;
-          continue;
-        }
-        blobs.push(await res.blob());
-      }
-      if (ttsUrl) URL.revokeObjectURL(ttsUrl);
-      ttsUrl = URL.createObjectURL(new Blob(blobs, { type: 'audio/mpeg' }));
-      ttsAudio.src = ttsUrl;
-      ttsDl.href = ttsUrl;
-      ttsOut.hidden = false;
-      ttsStatus.textContent = 'Hazır.';
+      await job.run((i, n, attempt) => {
+        clearInterval(timer);
+        const start = Date.now();
+        const tick = () => {
+          const sec = Math.floor((Date.now() - start) / 1000);
+          ttsStatus.textContent = `${attempt ? 'Tekrar deneniyor' : 'Seslendiriliyor'} · ${i}/${n} · ${sec} sn`;
+        };
+        tick();
+        timer = setInterval(tick, 1000);
+      });
     } catch (e) {
-      ttsStatus.textContent = blobs.length ? `${blobs.length}/${parts.length} parça bitti, kalanı yapılamadı.` : '';
       show(ttsErr, e.message);
-    } finally { busy(speakBtn, false); }
+    } finally {
+      clearInterval(timer);
+      pauseBtn.hidden = true;
+      busy(speakBtn, false);
+      if (job.blobs.length) displayAudio(!job.done);
+      ttsStatus.textContent = job.done ? 'Hazır.' : `${job.blobs.length}/${job.parts.length} parça hazır. İlerleme bu sekmede korunuyor.`;
+      if (job.done) job = null;
+      updateSpeakButton();
+    }
   });
 
   // ---------- Ses kaydını WAV'a çevirme ----------
